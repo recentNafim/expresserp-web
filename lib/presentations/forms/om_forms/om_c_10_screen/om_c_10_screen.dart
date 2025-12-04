@@ -338,20 +338,18 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
                         return Dismissible(
                           key: ValueKey("${data.lotno}_${data.itemname}_$index"),
-                          direction: DismissDirection.endToStart, // right to left swipe
+                          direction: DismissDirection.endToStart,
                           background: Container(
                             alignment: Alignment.centerRight,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             color: Colors.red,
                             child: const Icon(
-                              Icons.delete,
-                              color: Colors.white,
+                              Icons.delete, color: Colors.white,
                             ),
                           ),
                           onDismissed: (direction) {
-                            // ekhane bloc diye delete event pathao
                             context.read<OutChalanItemBloc>().add(
-                              RemoveChalanItem(item: data),
+                              RemoveChalanItem(index: index), // 🔹 ekhon index pathacchi
                             );
 
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -368,7 +366,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  // Header row
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
@@ -384,10 +381,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                     ],
                                   ),
                                   const SizedBox(height: 8),
-
                                   const SizedBox(height: 8),
-
-                                  // PO & Lot No
                                   Row(
                                     children: [
                                       Expanded(
@@ -410,6 +404,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                           ),
                         );
                       },
+
 
 
                       // itemBuilder: (context, index) {
