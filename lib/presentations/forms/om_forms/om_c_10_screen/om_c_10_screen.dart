@@ -344,18 +344,48 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             color: Colors.red,
                             child: const Icon(
-                              Icons.delete, color: Colors.white,
+                              Icons.delete,
+                              color: Colors.white,
                             ),
                           ),
-                          onDismissed: (direction) {
-                            context.read<OutChalanItemBloc>().add(
-                              RemoveChalanItem(index: index), // 🔹 ekhon index pathacchi
+
+                          // ✅ sob kichu ekhanei handle korbo
+                          confirmDismiss: (direction) async {
+                            final result = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) {
+                                return AlertDialog(
+                                  title: const Text("Delete item"),
+                                  content: const Text("Do you want to delete this item?"),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.of(ctx).pop(false),
+                                      child: const Text("No"),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.of(ctx).pop(true),
+                                      child: const Text("Yes"),
+                                    ),
+                                  ],
+                                );
+                              },
                             );
 
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Item removed")),
-                            );
+                            if (result == true) {
+                              // user "Yes" boleche → Bloc diye item remove
+                              context.read<OutChalanItemBloc>().add(
+                                RemoveChalanItem(index: index),
+                              );
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("Item removed")),
+                              );
+                            }
+
+
+                            return false;
                           },
+
                           child: Card(
                             elevation: 3,
                             shape: RoundedRectangleBorder(
@@ -403,6 +433,86 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                             ),
                           ),
                         );
+
+
+
+
+
+
+
+
+                        //   Dismissible(
+                        //   key: ValueKey("${data.lotno}_${data.itemname}_$index"),
+                        //   direction: DismissDirection.endToStart,
+                        //   background: Container(
+                        //     alignment: Alignment.centerRight,
+                        //     padding: const EdgeInsets.symmetric(horizontal: 20),
+                        //     color: Colors.red,
+                        //     child: const Icon(
+                        //       Icons.delete, color: Colors.white,
+                        //     ),
+                        //   ),
+                        //   onDismissed: (direction) {
+                        //     context.read<OutChalanItemBloc>().add(
+                        //       RemoveChalanItem(index: index), // 🔹 ekhon index pathacchi
+                        //     );
+                        //
+                        //     ScaffoldMessenger.of(context).showSnackBar(
+                        //       const SnackBar(content: Text("Item removed")),
+                        //     );
+                        //   },
+                        //   child: Card(
+                        //     elevation: 3,
+                        //     shape: RoundedRectangleBorder(
+                        //       borderRadius: BorderRadius.circular(16),
+                        //     ),
+                        //     child: Padding(
+                        //       padding: const EdgeInsets.all(16.0),
+                        //       child: Column(
+                        //         crossAxisAlignment: CrossAxisAlignment.start,
+                        //         children: [
+                        //           Row(
+                        //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        //             children: [
+                        //               Expanded(
+                        //                 child: Text(
+                        //                   data.itemname ?? "-",
+                        //                   style: const TextStyle(
+                        //                     fontSize: 16,
+                        //                     fontWeight: FontWeight.bold,
+                        //                   ),
+                        //                 ),
+                        //               ),
+                        //             ],
+                        //           ),
+                        //           const SizedBox(height: 8),
+                        //           const SizedBox(height: 8),
+                        //           Row(
+                        //             children: [
+                        //               Expanded(
+                        //                 child: _buildInfoTile(
+                        //                   "Lot No",
+                        //                   data.lotno,
+                        //                 ),
+                        //               ),
+                        //               Expanded(
+                        //                 child: _buildInfoTile(
+                        //                   "Good Qty",
+                        //                   data.goodQty?.toString(),
+                        //                 ),
+                        //               ),
+                        //             ],
+                        //           ),
+                        //         ],
+                        //       ),
+                        //     ),
+                        //   ),
+                        // );
+
+
+
+
+
                       },
 
 
