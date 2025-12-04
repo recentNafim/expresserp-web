@@ -46,6 +46,9 @@ class UserQrPrintResponse {
       };
 }
 
+
+
+
 class UserBatchQrData {
   final String? itemname;
   final String? custname;
@@ -59,6 +62,7 @@ class UserBatchQrData {
   final String? createdDate;
   final String? locLocator;
   final String? batchNo;
+
 
   UserBatchQrData({
     this.itemname,

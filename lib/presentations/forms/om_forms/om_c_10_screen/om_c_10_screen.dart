@@ -49,6 +49,16 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     super.initState();
   }
 
+
+
+  String? _selectedFromData;
+  String? _selectedToData;
+  final List<String> _dataList = [
+    'Rangpur',
+    'Dhaka',
+    'Narshindi',
+  ];
+
   @override
   void dispose() {
     super.dispose();
@@ -75,6 +85,71 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const SizedBox(height: 10),
+
+
+
+
+
+              DropdownButtonFormField<String>(
+                value: _selectedFromData,
+                decoration: const InputDecoration(
+                  labelText: 'Select from Depot',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: _dataList
+                    .map(
+                      (e) => DropdownMenuItem<String>(
+                    value: e,
+                    child: Text(e),
+                  ),
+                )
+                    .toList(),
+                onChanged: (value) {
+                  setState(() {
+                    _selectedFromData = value;
+                  });
+
+                  // jodi dropdown change hole kono logic chalate chao, ekhane likho
+                  // example:
+                  // print("Selected: $value");
+                },
+              ),
+
+              const SizedBox(height: 20,),
+
+              DropdownButtonFormField<String>(
+                value: _selectedToData,
+                decoration: const InputDecoration(
+                  labelText: 'Select to Depot',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: _dataList
+                    .map(
+                      (e) => DropdownMenuItem<String>(
+                    value: e,
+                    child: Text(e),
+                  ),
+                )
+                    .toList(),
+                onChanged: (value) {
+                  setState(() {
+                    _selectedToData = value;
+                  });
+
+                  // jodi dropdown change hole kono logic chalate chao, ekhane likho
+                  // example:
+                  // print("Selected: $value");
+                },
+              ),
+
+
+
+
+
+
+
               Row(
                 children: [
                   Expanded(
@@ -86,6 +161,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                           context.read<ItemQrCubit>().setItemData(
                             itemQrData: data,
                           );
+
+                          print('+++++++++++++++++$data++++++++++++++++++++++');
                         }
                       },
                     ),
@@ -386,50 +463,44 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                             return false;
                           },
 
-                          child: Card(
-                            elevation: 3,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16.0),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          data.itemname ?? "-",
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        data.itemname ?? "-",
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: _buildInfoTile(
-                                          "Lot No",
-                                          data.lotno,
-                                        ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _buildInfoTile(
+                                        "Lot No",
+                                        data.lotno,
                                       ),
-                                      Expanded(
-                                        child: _buildInfoTile(
-                                          "Good Qty",
-                                          data.goodQty?.toString(),
-                                        ),
+                                    ),
+                                    Expanded(
+                                      child: _buildInfoTile(
+                                        "Good Qty",
+                                        data.goodQty?.toString(),
                                       ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         );
@@ -583,6 +654,10 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                   );
                 },
               ),
+
+              ElevatedButton(onPressed: (){}, child: const Text('Submit',style: TextStyle(color: Colors.white),)),
+
+              const SizedBox(height: 45,)
             ],
           ),
         ),
