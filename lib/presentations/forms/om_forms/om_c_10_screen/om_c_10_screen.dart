@@ -67,6 +67,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
       body: BlocListener<ItemQrCubit, ItemQrState>(
         listener: (context, state) {
@@ -397,265 +398,410 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 },
               ),
               const SizedBox(height: 15),
-              BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
-                builder: (context, state) {
-                  if (state.chalanItems.isEmpty) {
-                    return const Center(child: Text("No items added"));
-                  }
-                  return Expanded(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.all(12),
-                      itemCount: state.chalanItems.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 12),
 
 
-                      itemBuilder: (context, index) {
-                        final data = state.chalanItems[index];
 
-                        return Dismissible(
-                          key: ValueKey("${data.lotno}_${data.itemname}_$index"),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            color: Colors.red,
-                            child: const Icon(
-                              Icons.delete,
-                              color: Colors.white,
+
+              // ager: BlocBuilder<OutChalanItemBloc, OutChalanItemState>( ... ),
+// ekhane diye daw:
+              Expanded(
+                child: BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
+                  builder: (context, state) {
+                    if (state.chalanItems.isEmpty) {
+                      // list nai -> listview, button duita e dorkar nai
+                      return const Center(child: Text("No items added"));
+                    }
+
+                    // list ase -> ListView + Submit button duita e dekhabo
+                    return Column(
+                      children: [
+                        // scroll part
+                        Expanded(
+                          child: ListView.separated(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: state.chalanItems.length,
+                            separatorBuilder: (context, index) =>
+                            const SizedBox(height: 12),
+                            itemBuilder: (context, index) {
+                              final data = state.chalanItems[index];
+
+                              return Dismissible(
+                                key: ValueKey("${data.lotno}_${data.itemname}_$index"),
+                                direction: DismissDirection.endToStart,
+                                background: Container(
+                                  alignment: Alignment.centerRight,
+                                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                                  color: Colors.red,
+                                  child: const Icon(
+                                    Icons.delete,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                confirmDismiss: (direction) async {
+                                  final result = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) {
+                                      return AlertDialog(
+                                        title: const Text("Delete item"),
+                                        content: const Text(
+                                            "Do you want to delete this item?"),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(ctx).pop(false),
+                                            child: const Text("No"),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(ctx).pop(true),
+                                            child: const Text("Yes"),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  );
+
+                                  if (result == true) {
+                                    context.read<OutChalanItemBloc>().add(
+                                      RemoveChalanItem(index: index),
+                                    );
+
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text("Item removed")),
+                                    );
+                                  }
+
+                                  return false; // Dismissible nijer theke remove korbe na
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16.0),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              data.itemname ?? "-",
+                                              style: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _buildInfoTile(
+                                              "Lot No",
+                                              data.lotno,
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: _buildInfoTile(
+                                              "Good Qty",
+                                              data.goodQty?.toString(),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              // ekhane Submit logic diba
+                              // final items = context.read<OutChalanItemBloc>().state.chalanItems;
+                            },
+                            child: const Text(
+                              'Submit',
+                              style: TextStyle(color: Colors.white),
                             ),
                           ),
-
-                          // ✅ sob kichu ekhanei handle korbo
-                          confirmDismiss: (direction) async {
-                            final result = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) {
-                                return AlertDialog(
-                                  title: const Text("Delete item"),
-                                  content: const Text("Do you want to delete this item?"),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.of(ctx).pop(false),
-                                      child: const Text("No"),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.of(ctx).pop(true),
-                                      child: const Text("Yes"),
-                                    ),
-                                  ],
-                                );
-                              },
-                            );
-
-                            if (result == true) {
-                              // user "Yes" boleche → Bloc diye item remove
-                              context.read<OutChalanItemBloc>().add(
-                                RemoveChalanItem(index: index),
-                              );
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Item removed")),
-                              );
-                            }
-
-
-                            return false;
-                          },
-
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        data.itemname ?? "-",
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _buildInfoTile(
-                                        "Lot No",
-                                        data.lotno,
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: _buildInfoTile(
-                                        "Good Qty",
-                                        data.goodQty?.toString(),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-
-
-
-
-
-
-
-
-                        //   Dismissible(
-                        //   key: ValueKey("${data.lotno}_${data.itemname}_$index"),
-                        //   direction: DismissDirection.endToStart,
-                        //   background: Container(
-                        //     alignment: Alignment.centerRight,
-                        //     padding: const EdgeInsets.symmetric(horizontal: 20),
-                        //     color: Colors.red,
-                        //     child: const Icon(
-                        //       Icons.delete, color: Colors.white,
-                        //     ),
-                        //   ),
-                        //   onDismissed: (direction) {
-                        //     context.read<OutChalanItemBloc>().add(
-                        //       RemoveChalanItem(index: index), // 🔹 ekhon index pathacchi
-                        //     );
-                        //
-                        //     ScaffoldMessenger.of(context).showSnackBar(
-                        //       const SnackBar(content: Text("Item removed")),
-                        //     );
-                        //   },
-                        //   child: Card(
-                        //     elevation: 3,
-                        //     shape: RoundedRectangleBorder(
-                        //       borderRadius: BorderRadius.circular(16),
-                        //     ),
-                        //     child: Padding(
-                        //       padding: const EdgeInsets.all(16.0),
-                        //       child: Column(
-                        //         crossAxisAlignment: CrossAxisAlignment.start,
-                        //         children: [
-                        //           Row(
-                        //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        //             children: [
-                        //               Expanded(
-                        //                 child: Text(
-                        //                   data.itemname ?? "-",
-                        //                   style: const TextStyle(
-                        //                     fontSize: 16,
-                        //                     fontWeight: FontWeight.bold,
-                        //                   ),
-                        //                 ),
-                        //               ),
-                        //             ],
-                        //           ),
-                        //           const SizedBox(height: 8),
-                        //           const SizedBox(height: 8),
-                        //           Row(
-                        //             children: [
-                        //               Expanded(
-                        //                 child: _buildInfoTile(
-                        //                   "Lot No",
-                        //                   data.lotno,
-                        //                 ),
-                        //               ),
-                        //               Expanded(
-                        //                 child: _buildInfoTile(
-                        //                   "Good Qty",
-                        //                   data.goodQty?.toString(),
-                        //                 ),
-                        //               ),
-                        //             ],
-                        //           ),
-                        //         ],
-                        //       ),
-                        //     ),
-                        //   ),
-                        // );
-
-
-
-
-
-                      },
-
-
-
-                      // itemBuilder: (context, index) {
-                      //   final data = state.chalanItems[index];
-                      //   return Card(
-                      //     elevation: 3,
-                      //     shape: RoundedRectangleBorder(
-                      //       borderRadius: BorderRadius.circular(16),
-                      //     ),
-                      //     child: Padding(
-                      //       padding: const EdgeInsets.all(16.0),
-                      //       child: Column(
-                      //         crossAxisAlignment: CrossAxisAlignment.start,
-                      //         children: [
-                      //           // Header row
-                      //           Row(
-                      //             mainAxisAlignment:
-                      //                 MainAxisAlignment.spaceBetween,
-                      //             children: [
-                      //               Expanded(
-                      //                 child: Text(
-                      //                   data.itemname ?? "-",
-                      //                   style: const TextStyle(
-                      //                     fontSize: 16,
-                      //                     fontWeight: FontWeight.bold,
-                      //                   ),
-                      //                 ),
-                      //               ),
-                      //             ],
-                      //           ),
-                      //           const SizedBox(height: 8),
-                      //
-                      //           const SizedBox(height: 8),
-                      //
-                      //           // PO & Lot No
-                      //           Row(
-                      //             children: [
-                      //               Expanded(
-                      //                 child: _buildInfoTile(
-                      //                   "Lot No",
-                      //                   data.lotno,
-                      //                 ),
-                      //               ),
-                      //               Expanded(
-                      //                 child: _buildInfoTile(
-                      //                   "Good Qty",
-                      //                   data.goodQty?.toString(),
-                      //                 ),
-                      //               ),
-                      //             ],
-                      //           ),
-                      //         ],
-                      //       ),
-                      //     ),
-                      //   );
-                      // },
-
-
-
-
-
-
-
-
-                    ),
-                  );
-                },
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
 
-              ElevatedButton(onPressed: (){}, child: const Text('Submit',style: TextStyle(color: Colors.white),)),
+
+
+
+              // BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
+              //   builder: (context, state) {
+              //     if (state.chalanItems.isEmpty) {
+              //       return const Center(child: Text("No items added"));
+              //     }
+              //     return Expanded(
+              //       child: ListView.separated(
+              //         padding: const EdgeInsets.all(12),
+              //         itemCount: state.chalanItems.length,
+              //         separatorBuilder: (context, index) =>
+              //             const SizedBox(height: 12),
+              //
+              //
+              //         itemBuilder: (context, index) {
+              //           final data = state.chalanItems[index];
+              //
+              //           return Dismissible(
+              //             key: ValueKey("${data.lotno}_${data.itemname}_$index"),
+              //             direction: DismissDirection.endToStart,
+              //             background: Container(
+              //               alignment: Alignment.centerRight,
+              //               padding: const EdgeInsets.symmetric(horizontal: 20),
+              //               color: Colors.red,
+              //               child: const Icon(
+              //                 Icons.delete,
+              //                 color: Colors.white,
+              //               ),
+              //             ),
+              //
+              //             // ✅ sob kichu ekhanei handle korbo
+              //             confirmDismiss: (direction) async {
+              //               final result = await showDialog<bool>(
+              //                 context: context,
+              //                 builder: (ctx) {
+              //                   return AlertDialog(
+              //                     title: const Text("Delete item"),
+              //                     content: const Text("Do you want to delete this item?"),
+              //                     actions: [
+              //                       TextButton(
+              //                         onPressed: () => Navigator.of(ctx).pop(false),
+              //                         child: const Text("No"),
+              //                       ),
+              //                       TextButton(
+              //                         onPressed: () => Navigator.of(ctx).pop(true),
+              //                         child: const Text("Yes"),
+              //                       ),
+              //                     ],
+              //                   );
+              //                 },
+              //               );
+              //
+              //               if (result == true) {
+              //                 // user "Yes" boleche → Bloc diye item remove
+              //                 context.read<OutChalanItemBloc>().add(
+              //                   RemoveChalanItem(index: index),
+              //                 );
+              //
+              //                 ScaffoldMessenger.of(context).showSnackBar(
+              //                   const SnackBar(content: Text("Item removed")),
+              //                 );
+              //               }
+              //
+              //
+              //               return false;
+              //             },
+              //
+              //             child: Padding(
+              //               padding: const EdgeInsets.all(16.0),
+              //               child: Column(
+              //                 crossAxisAlignment: CrossAxisAlignment.start,
+              //                 children: [
+              //                   Row(
+              //                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              //                     children: [
+              //                       Expanded(
+              //                         child: Text(
+              //                           data.itemname ?? "-",
+              //                           style: const TextStyle(
+              //                             fontSize: 16,
+              //                             fontWeight: FontWeight.bold,
+              //                           ),
+              //                         ),
+              //                       ),
+              //                     ],
+              //                   ),
+              //                   const SizedBox(height: 8),
+              //                   const SizedBox(height: 8),
+              //                   Row(
+              //                     children: [
+              //                       Expanded(
+              //                         child: _buildInfoTile(
+              //                           "Lot No",
+              //                           data.lotno,
+              //                         ),
+              //                       ),
+              //                       Expanded(
+              //                         child: _buildInfoTile(
+              //                           "Good Qty",
+              //                           data.goodQty?.toString(),
+              //                         ),
+              //                       ),
+              //                     ],
+              //                   ),
+              //                 ],
+              //               ),
+              //             ),
+              //           );
+              //
+              //
+              //
+              //
+              //
+              //
+              //
+              //
+              //           //   Dismissible(
+              //           //   key: ValueKey("${data.lotno}_${data.itemname}_$index"),
+              //           //   direction: DismissDirection.endToStart,
+              //           //   background: Container(
+              //           //     alignment: Alignment.centerRight,
+              //           //     padding: const EdgeInsets.symmetric(horizontal: 20),
+              //           //     color: Colors.red,
+              //           //     child: const Icon(
+              //           //       Icons.delete, color: Colors.white,
+              //           //     ),
+              //           //   ),
+              //           //   onDismissed: (direction) {
+              //           //     context.read<OutChalanItemBloc>().add(
+              //           //       RemoveChalanItem(index: index), // 🔹 ekhon index pathacchi
+              //           //     );
+              //           //
+              //           //     ScaffoldMessenger.of(context).showSnackBar(
+              //           //       const SnackBar(content: Text("Item removed")),
+              //           //     );
+              //           //   },
+              //           //   child: Card(
+              //           //     elevation: 3,
+              //           //     shape: RoundedRectangleBorder(
+              //           //       borderRadius: BorderRadius.circular(16),
+              //           //     ),
+              //           //     child: Padding(
+              //           //       padding: const EdgeInsets.all(16.0),
+              //           //       child: Column(
+              //           //         crossAxisAlignment: CrossAxisAlignment.start,
+              //           //         children: [
+              //           //           Row(
+              //           //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              //           //             children: [
+              //           //               Expanded(
+              //           //                 child: Text(
+              //           //                   data.itemname ?? "-",
+              //           //                   style: const TextStyle(
+              //           //                     fontSize: 16,
+              //           //                     fontWeight: FontWeight.bold,
+              //           //                   ),
+              //           //                 ),
+              //           //               ),
+              //           //             ],
+              //           //           ),
+              //           //           const SizedBox(height: 8),
+              //           //           const SizedBox(height: 8),
+              //           //           Row(
+              //           //             children: [
+              //           //               Expanded(
+              //           //                 child: _buildInfoTile(
+              //           //                   "Lot No",
+              //           //                   data.lotno,
+              //           //                 ),
+              //           //               ),
+              //           //               Expanded(
+              //           //                 child: _buildInfoTile(
+              //           //                   "Good Qty",
+              //           //                   data.goodQty?.toString(),
+              //           //                 ),
+              //           //               ),
+              //           //             ],
+              //           //           ),
+              //           //         ],
+              //           //       ),
+              //           //     ),
+              //           //   ),
+              //           // );
+              //
+              //
+              //
+              //
+              //
+              //         },
+              //
+              //
+              //
+              //         // itemBuilder: (context, index) {
+              //         //   final data = state.chalanItems[index];
+              //         //   return Card(
+              //         //     elevation: 3,
+              //         //     shape: RoundedRectangleBorder(
+              //         //       borderRadius: BorderRadius.circular(16),
+              //         //     ),
+              //         //     child: Padding(
+              //         //       padding: const EdgeInsets.all(16.0),
+              //         //       child: Column(
+              //         //         crossAxisAlignment: CrossAxisAlignment.start,
+              //         //         children: [
+              //         //           // Header row
+              //         //           Row(
+              //         //             mainAxisAlignment:
+              //         //                 MainAxisAlignment.spaceBetween,
+              //         //             children: [
+              //         //               Expanded(
+              //         //                 child: Text(
+              //         //                   data.itemname ?? "-",
+              //         //                   style: const TextStyle(
+              //         //                     fontSize: 16,
+              //         //                     fontWeight: FontWeight.bold,
+              //         //                   ),
+              //         //                 ),
+              //         //               ),
+              //         //             ],
+              //         //           ),
+              //         //           const SizedBox(height: 8),
+              //         //
+              //         //           const SizedBox(height: 8),
+              //         //
+              //         //           // PO & Lot No
+              //         //           Row(
+              //         //             children: [
+              //         //               Expanded(
+              //         //                 child: _buildInfoTile(
+              //         //                   "Lot No",
+              //         //                   data.lotno,
+              //         //                 ),
+              //         //               ),
+              //         //               Expanded(
+              //         //                 child: _buildInfoTile(
+              //         //                   "Good Qty",
+              //         //                   data.goodQty?.toString(),
+              //         //                 ),
+              //         //               ),
+              //         //             ],
+              //         //           ),
+              //         //         ],
+              //         //       ),
+              //         //     ),
+              //         //   );
+              //         // },
+              //
+              //
+              //
+              //
+              //
+              //
+              //
+              //
+              //       ),
+              //     );
+              //   },
+              // ),
+              //
+              // ElevatedButton(onPressed: (){}, child: const Text('Submit',style: TextStyle(color: Colors.white),)),
 
               const SizedBox(height: 45,)
             ],
