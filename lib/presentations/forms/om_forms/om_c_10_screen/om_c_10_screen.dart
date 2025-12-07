@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
@@ -12,6 +15,8 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_1_screen/bloc/lot_trn_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_9_screen/bloc/out_chalan_item_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_25_screen/opm_c_25_screen.dart';
+
+import '../../../../app_data/models/depot_model.dart';
 
 class OmC10Screen extends StatelessWidget {
   const OmC10Screen({super.key, required this.fromName});
@@ -37,35 +42,106 @@ class OmC9ScreenBody extends StatefulWidget {
   State<OmC9ScreenBody> createState() => _OmC8ScreenBodyState();
 }
 
-class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
+
+
+
+
+
+
+
+
+
+
+
+class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
   final TextEditingController _goodQtyController = TextEditingController();
   late UserInfoModel loggedUser;
   UserBatchQrData? itemQrData;
-  @override
-  void initState() {
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-
-    super.initState();
-  }
-
-
 
   String? _selectedFromData;
   String? _selectedToData;
-  final List<String> _dataList = [
-    'Rangpur',
-    'Dhaka',
-    'Narshindi',
-  ];
+  List<DepotModel> _depotList = [];
+  DepotModel? _selectedFromDepot;
+  DepotModel? _selectedToDepot;
+  bool _isLoadingDepot = false; // 🔹 loading flag
+
+  @override
+  void initState() {
+    super.initState();
+
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    _fetchDepotList(); // 🔹 একবারই call
+  }
+
+  Future<void> _fetchDepotList() async {
+    try {
+      setState(() {
+        _isLoadingDepot = true;
+      });
+
+      final res = await http.get(
+        Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List'),
+      );
+
+      print("RAW DEPOT RESPONSE: ${res.body}");
+
+      if (res.statusCode == 200) {
+        final body = res.body;
+
+        // 🔹 server যদি `{ [ ... ] }` এরকম দেয়, শুধু array অংশটা কেটে নেই
+        final start = body.indexOf('[');
+        final end = body.lastIndexOf(']');
+
+        if (start == -1 || end == -1 || end <= start) {
+          debugPrint('Depot list error: Could not find JSON array in response');
+          return;
+        }
+
+        final listJson = body.substring(start, end + 1);
+
+        // 👉 এখন এটা pure JSON array
+        final List<dynamic> data = jsonDecode(listJson);
+
+        final depots = data
+            .map((e) => DepotModel.fromJson(e as Map<String, dynamic>))
+            .where((d) => d.organizationName.trim().isNotEmpty)
+            .toList();
+
+        print("Depot loaded: ${depots.length}");
+
+        if (!mounted) return;
+
+        setState(() {
+          _depotList = depots;
+        });
+      } else {
+        debugPrint('Depot list load failed: ${res.statusCode}');
+      }
+    } catch (e) {
+      debugPrint('Depot list error: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingDepot = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
+    _goodQtyController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // ❌ এখানে আর _fetchDepotList() নেই
+
+
+
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
@@ -87,69 +163,68 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
             children: [
               const SizedBox(height: 10),
 
-
-
-
-
-              DropdownButtonFormField<String>(
-                value: _selectedFromData,
+              /// FROM DEPOT
+              DropdownButtonFormField<DepotModel>(
+                value: _selectedFromDepot,
                 decoration: const InputDecoration(
                   labelText: 'Select from Depot',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
-                items: _dataList
+                isExpanded: true,
+                items: _depotList
                     .map(
-                      (e) => DropdownMenuItem<String>(
-                    value: e,
-                    child: Text(e),
+                      (d) => DropdownMenuItem<DepotModel>(
+                    value: d,
+                    child: Text(d.organizationName),
                   ),
                 )
                     .toList(),
-                onChanged: (value) {
+                onChanged: _depotList.isEmpty
+                    ? null // list না আসা পর্যন্ত disabled
+                    : (value) {
                   setState(() {
-                    _selectedFromData = value;
+                    _selectedFromDepot = value;
                   });
-
-                  // jodi dropdown change hole kono logic chalate chao, ekhane likho
-                  // example:
-                  // print("Selected: $value");
                 },
               ),
 
-              const SizedBox(height: 20,),
+              const SizedBox(height: 20),
 
-              DropdownButtonFormField<String>(
-                value: _selectedToData,
+              /// TO DEPOT
+              DropdownButtonFormField<DepotModel>(
+                value: _selectedToDepot,
                 decoration: const InputDecoration(
                   labelText: 'Select to Depot',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
-                items: _dataList
+                isExpanded: true,
+                items: _depotList
                     .map(
-                      (e) => DropdownMenuItem<String>(
-                    value: e,
-                    child: Text(e),
+                      (d) => DropdownMenuItem<DepotModel>(
+                    value: d,
+                    child: Text(d.organizationName),
                   ),
                 )
                     .toList(),
-                onChanged: (value) {
+                onChanged: _depotList.isEmpty
+                    ? null
+                    : (value) {
                   setState(() {
-                    _selectedToData = value;
+                    _selectedToDepot = value;
                   });
-
-                  // jodi dropdown change hole kono logic chalate chao, ekhane likho
-                  // example:
-                  // print("Selected: $value");
                 },
               ),
 
-
-
-
-
-
+              if (_isLoadingDepot)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6.0),
+                  child: Text(
+                    "Loading depot list...",
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
 
               Row(
                 children: [
@@ -171,6 +246,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 ],
               ),
               const SizedBox(height: 10),
+
               BlocConsumer<ItemQrCubit, ItemQrState>(
                 listener: (context, state) {},
                 builder: (context, state) {
@@ -180,7 +256,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                   if (state is ItemQrDataLoaded) {
                     itemQrData = state.userBatchQrData;
 
-                    _goodQtyController.text = itemQrData?.goodQty?.toString() ?? "";
+                    _goodQtyController.text =
+                        itemQrData?.goodQty?.toString() ?? "";
 
                     return Container(
                       padding: const EdgeInsets.symmetric(
@@ -233,29 +310,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                   children: [
                                     Text("Qty: ", style: textTheme.bodyMedium),
                                     const SizedBox(width: 5),
-
-
-
-
-
-
-
-
-
-
-
-
-
-                                    // Expanded(
-                                    //   child: Text(
-                                    //     itemQrData?.goodQty.toString() ?? "",
-                                    //     textAlign: TextAlign.right,
-                                    //     style: textTheme.bodyMedium,
-                                    //   ),
-                                    // ),
-
-
-
                                     Expanded(
                                       child: TextField(
                                         controller: _goodQtyController,
@@ -268,19 +322,11 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                           enabledBorder: InputBorder.none,
                                           focusedBorder: InputBorder.none,
                                           disabledBorder: InputBorder.none,
-                                          contentPadding: EdgeInsets.zero, // extra height o chole jabe
-                                          hintText: "Qty", // chaile eta o remove korte paro
+                                          contentPadding: EdgeInsets.zero,
+                                          hintText: "Qty",
                                         ),
                                       ),
                                     ),
-
-
-
-
-
-
-
-
                                   ],
                                 ),
                               ),
@@ -302,31 +348,24 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                     return Align(
                       alignment: Alignment.centerRight,
                       child: ElevatedButton(
-
-
-
-
-
                         onPressed: () {
                           if (itemQrData != null) {
-                            // original scanned quantity
                             final originalQty = itemQrData!.goodQty ?? 0;
+                            final editedQty = int.tryParse(
+                                _goodQtyController.text.trim());
 
-                            // user je value type korse
-                            final editedQty = int.tryParse(_goodQtyController.text.trim());
-
-                            // invalid number hole
                             if (editedQty == null) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Please enter a valid quantity")),
+                                const SnackBar(
+                                    content:
+                                    Text("Please enter a valid quantity")),
                               );
                               return;
                             }
 
-                            // 👉 edited qty kokhono original er chaite beshi hote parbe na
                             if (editedQty > originalQty) {
-                              // text field abar max quantity te reset kore dilam
-                              _goodQtyController.text = originalQty.toString();
+                              _goodQtyController.text =
+                                  originalQty.toString();
 
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
@@ -335,13 +374,12 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                   ),
                                 ),
                               );
-                              return; // Add korbo na
+                              return;
                             }
 
-                            // ekhane ashle safe: editedQty <= originalQty
                             try {
-                              // jodi UserBatchQrData te copyWith thake:
-                              final updatedItem = itemQrData!.copyWith(goodQty: editedQty);
+                              final updatedItem =
+                              itemQrData!.copyWith(goodQty: editedQty);
 
                               context.read<OutChalanItemBloc>().add(
                                 AddChalanItem(
@@ -350,8 +388,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                 ),
                               );
                             } catch (_) {
-                              // jodi copyWith na thake & model mutable hoy:
-                              // itemQrData!.goodQty = editedQty;
                               context.read<OutChalanItemBloc>().add(
                                 AddChalanItem(
                                   userId: loggedUser.userId,
@@ -360,31 +396,10 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                               );
                             }
 
-                            // success hole field clear + QR reset
                             _goodQtyController.clear();
                             context.read<ItemQrCubit>().resetItemData();
                           }
                         },
-
-
-
-
-                        // onPressed: () {
-                        //   if (itemQrData != null) {
-                        //     context.read<OutChalanItemBloc>().add(
-                        //       AddChalanItem(
-                        //         userId: loggedUser.userId,
-                        //         item: itemQrData!,
-                        //       ),
-                        //     );
-                        //     context.read<ItemQrCubit>().resetItemData();
-                        //   }
-                        // },
-
-
-
-
-
                         child: Text(
                           "Add",
                           style: textTheme.bodyMedium!.copyWith(
@@ -399,23 +414,15 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
               ),
               const SizedBox(height: 15),
 
-
-
-
-              // ager: BlocBuilder<OutChalanItemBloc, OutChalanItemState>( ... ),
-// ekhane diye daw:
               Expanded(
                 child: BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
                   builder: (context, state) {
                     if (state.chalanItems.isEmpty) {
-                      // list nai -> listview, button duita e dorkar nai
                       return const Center(child: Text("No items added"));
                     }
 
-                    // list ase -> ListView + Submit button duita e dekhabo
                     return Column(
                       children: [
-                        // scroll part
                         Expanded(
                           child: ListView.separated(
                             padding: const EdgeInsets.all(12),
@@ -426,11 +433,13 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                               final data = state.chalanItems[index];
 
                               return Dismissible(
-                                key: ValueKey("${data.lotno}_${data.itemname}_$index"),
+                                key: ValueKey(
+                                    "${data.lotno}_${data.itemname}_$index"),
                                 direction: DismissDirection.endToStart,
                                 background: Container(
                                   alignment: Alignment.centerRight,
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 20),
                                   color: Colors.red,
                                   child: const Icon(
                                     Icons.delete,
@@ -467,16 +476,18 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                     );
 
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text("Item removed")),
+                                      const SnackBar(
+                                          content: Text("Item removed")),
                                     );
                                   }
 
-                                  return false; // Dismissible nijer theke remove korbe na
+                                  return false;
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.all(16.0),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         mainAxisAlignment:
@@ -525,8 +536,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                           width: double.infinity,
                           child: ElevatedButton(
                             onPressed: () {
-                              // ekhane Submit logic diba
-                              // final items = context.read<OutChalanItemBloc>().state.chalanItems;
+                              // Submit logic
                             },
                             child: const Text(
                               'Submit',
@@ -540,270 +550,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 ),
               ),
 
-
-
-
-              // BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
-              //   builder: (context, state) {
-              //     if (state.chalanItems.isEmpty) {
-              //       return const Center(child: Text("No items added"));
-              //     }
-              //     return Expanded(
-              //       child: ListView.separated(
-              //         padding: const EdgeInsets.all(12),
-              //         itemCount: state.chalanItems.length,
-              //         separatorBuilder: (context, index) =>
-              //             const SizedBox(height: 12),
-              //
-              //
-              //         itemBuilder: (context, index) {
-              //           final data = state.chalanItems[index];
-              //
-              //           return Dismissible(
-              //             key: ValueKey("${data.lotno}_${data.itemname}_$index"),
-              //             direction: DismissDirection.endToStart,
-              //             background: Container(
-              //               alignment: Alignment.centerRight,
-              //               padding: const EdgeInsets.symmetric(horizontal: 20),
-              //               color: Colors.red,
-              //               child: const Icon(
-              //                 Icons.delete,
-              //                 color: Colors.white,
-              //               ),
-              //             ),
-              //
-              //             // ✅ sob kichu ekhanei handle korbo
-              //             confirmDismiss: (direction) async {
-              //               final result = await showDialog<bool>(
-              //                 context: context,
-              //                 builder: (ctx) {
-              //                   return AlertDialog(
-              //                     title: const Text("Delete item"),
-              //                     content: const Text("Do you want to delete this item?"),
-              //                     actions: [
-              //                       TextButton(
-              //                         onPressed: () => Navigator.of(ctx).pop(false),
-              //                         child: const Text("No"),
-              //                       ),
-              //                       TextButton(
-              //                         onPressed: () => Navigator.of(ctx).pop(true),
-              //                         child: const Text("Yes"),
-              //                       ),
-              //                     ],
-              //                   );
-              //                 },
-              //               );
-              //
-              //               if (result == true) {
-              //                 // user "Yes" boleche → Bloc diye item remove
-              //                 context.read<OutChalanItemBloc>().add(
-              //                   RemoveChalanItem(index: index),
-              //                 );
-              //
-              //                 ScaffoldMessenger.of(context).showSnackBar(
-              //                   const SnackBar(content: Text("Item removed")),
-              //                 );
-              //               }
-              //
-              //
-              //               return false;
-              //             },
-              //
-              //             child: Padding(
-              //               padding: const EdgeInsets.all(16.0),
-              //               child: Column(
-              //                 crossAxisAlignment: CrossAxisAlignment.start,
-              //                 children: [
-              //                   Row(
-              //                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              //                     children: [
-              //                       Expanded(
-              //                         child: Text(
-              //                           data.itemname ?? "-",
-              //                           style: const TextStyle(
-              //                             fontSize: 16,
-              //                             fontWeight: FontWeight.bold,
-              //                           ),
-              //                         ),
-              //                       ),
-              //                     ],
-              //                   ),
-              //                   const SizedBox(height: 8),
-              //                   const SizedBox(height: 8),
-              //                   Row(
-              //                     children: [
-              //                       Expanded(
-              //                         child: _buildInfoTile(
-              //                           "Lot No",
-              //                           data.lotno,
-              //                         ),
-              //                       ),
-              //                       Expanded(
-              //                         child: _buildInfoTile(
-              //                           "Good Qty",
-              //                           data.goodQty?.toString(),
-              //                         ),
-              //                       ),
-              //                     ],
-              //                   ),
-              //                 ],
-              //               ),
-              //             ),
-              //           );
-              //
-              //
-              //
-              //
-              //
-              //
-              //
-              //
-              //           //   Dismissible(
-              //           //   key: ValueKey("${data.lotno}_${data.itemname}_$index"),
-              //           //   direction: DismissDirection.endToStart,
-              //           //   background: Container(
-              //           //     alignment: Alignment.centerRight,
-              //           //     padding: const EdgeInsets.symmetric(horizontal: 20),
-              //           //     color: Colors.red,
-              //           //     child: const Icon(
-              //           //       Icons.delete, color: Colors.white,
-              //           //     ),
-              //           //   ),
-              //           //   onDismissed: (direction) {
-              //           //     context.read<OutChalanItemBloc>().add(
-              //           //       RemoveChalanItem(index: index), // 🔹 ekhon index pathacchi
-              //           //     );
-              //           //
-              //           //     ScaffoldMessenger.of(context).showSnackBar(
-              //           //       const SnackBar(content: Text("Item removed")),
-              //           //     );
-              //           //   },
-              //           //   child: Card(
-              //           //     elevation: 3,
-              //           //     shape: RoundedRectangleBorder(
-              //           //       borderRadius: BorderRadius.circular(16),
-              //           //     ),
-              //           //     child: Padding(
-              //           //       padding: const EdgeInsets.all(16.0),
-              //           //       child: Column(
-              //           //         crossAxisAlignment: CrossAxisAlignment.start,
-              //           //         children: [
-              //           //           Row(
-              //           //             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              //           //             children: [
-              //           //               Expanded(
-              //           //                 child: Text(
-              //           //                   data.itemname ?? "-",
-              //           //                   style: const TextStyle(
-              //           //                     fontSize: 16,
-              //           //                     fontWeight: FontWeight.bold,
-              //           //                   ),
-              //           //                 ),
-              //           //               ),
-              //           //             ],
-              //           //           ),
-              //           //           const SizedBox(height: 8),
-              //           //           const SizedBox(height: 8),
-              //           //           Row(
-              //           //             children: [
-              //           //               Expanded(
-              //           //                 child: _buildInfoTile(
-              //           //                   "Lot No",
-              //           //                   data.lotno,
-              //           //                 ),
-              //           //               ),
-              //           //               Expanded(
-              //           //                 child: _buildInfoTile(
-              //           //                   "Good Qty",
-              //           //                   data.goodQty?.toString(),
-              //           //                 ),
-              //           //               ),
-              //           //             ],
-              //           //           ),
-              //           //         ],
-              //           //       ),
-              //           //     ),
-              //           //   ),
-              //           // );
-              //
-              //
-              //
-              //
-              //
-              //         },
-              //
-              //
-              //
-              //         // itemBuilder: (context, index) {
-              //         //   final data = state.chalanItems[index];
-              //         //   return Card(
-              //         //     elevation: 3,
-              //         //     shape: RoundedRectangleBorder(
-              //         //       borderRadius: BorderRadius.circular(16),
-              //         //     ),
-              //         //     child: Padding(
-              //         //       padding: const EdgeInsets.all(16.0),
-              //         //       child: Column(
-              //         //         crossAxisAlignment: CrossAxisAlignment.start,
-              //         //         children: [
-              //         //           // Header row
-              //         //           Row(
-              //         //             mainAxisAlignment:
-              //         //                 MainAxisAlignment.spaceBetween,
-              //         //             children: [
-              //         //               Expanded(
-              //         //                 child: Text(
-              //         //                   data.itemname ?? "-",
-              //         //                   style: const TextStyle(
-              //         //                     fontSize: 16,
-              //         //                     fontWeight: FontWeight.bold,
-              //         //                   ),
-              //         //                 ),
-              //         //               ),
-              //         //             ],
-              //         //           ),
-              //         //           const SizedBox(height: 8),
-              //         //
-              //         //           const SizedBox(height: 8),
-              //         //
-              //         //           // PO & Lot No
-              //         //           Row(
-              //         //             children: [
-              //         //               Expanded(
-              //         //                 child: _buildInfoTile(
-              //         //                   "Lot No",
-              //         //                   data.lotno,
-              //         //                 ),
-              //         //               ),
-              //         //               Expanded(
-              //         //                 child: _buildInfoTile(
-              //         //                   "Good Qty",
-              //         //                   data.goodQty?.toString(),
-              //         //                 ),
-              //         //               ),
-              //         //             ],
-              //         //           ),
-              //         //         ],
-              //         //       ),
-              //         //     ),
-              //         //   );
-              //         // },
-              //
-              //
-              //
-              //
-              //
-              //
-              //
-              //
-              //       ),
-              //     );
-              //   },
-              // ),
-              //
-              // ElevatedButton(onPressed: (){}, child: const Text('Submit',style: TextStyle(color: Colors.white),)),
-
-              const SizedBox(height: 45,)
+              const SizedBox(height: 45),
             ],
           ),
         ),
@@ -815,13 +562,25 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        Text(label,
+            style: const TextStyle(fontSize: 12, color: Colors.grey)),
         const SizedBox(height: 2),
         Text(
           value ?? "-",
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          style: const TextStyle(
+              fontSize: 14, fontWeight: FontWeight.w500),
         ),
       ],
     );
   }
 }
+
+
+
+
+
+
+
+
+
+

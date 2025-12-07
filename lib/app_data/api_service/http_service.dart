@@ -8,6 +8,11 @@ import 'package:pran_rfl_erp/core/exceptions/api_exceptions.dart';
 import 'package:pran_rfl_erp/core/exceptions/custom_exception.dart';
 import 'package:logging/logging.dart';
 
+
+
+
+
+
 class HttpService with HttpDecoderServiceMixin {
   final AppConfig appConfig;
 
@@ -77,6 +82,10 @@ class HttpService with HttpDecoderServiceMixin {
     return await decodeResponse(response);
   }
 
+
+
+
+
   Future<String> deleteCall({
     required String endPoint,
     required Map<String, dynamic> parameters,
@@ -92,6 +101,10 @@ class HttpService with HttpDecoderServiceMixin {
     log(request.toString());
     return await decodeResponse(response);
   }
+
+
+
+
 
   Future<String> manualCall({
     required String url,
