@@ -135,6 +135,43 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     super.dispose();
   }
 
+
+
+
+  Future<bool> _handleWillPop() async {
+    final chalanState = context.read<OutChalanItemBloc>().state;
+
+    // Jodi kono item na thake -> direct back allow
+    if (chalanState.chalanItems.isEmpty) {
+      return true;
+    }
+
+    // Jodi item thake -> confirm dialog
+    final shouldLeave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Confirmation"),
+        content: const Text("Do you want to go back without submitting???"),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false), // NO -> stay
+            child: const Text("No"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true), // YES -> go back
+            child: const Text("Yes"),
+          ),
+        ],
+      ),
+    );
+
+    return shouldLeave ?? false; // null holeo false dhorlam (stay on page)
+  }
+
+
+
+
+
   @override
   Widget build(BuildContext context) {
     // ❌ এখানে আর _fetchDepotList() নেই
@@ -142,416 +179,419 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
 
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
-      body: BlocListener<ItemQrCubit, ItemQrState>(
-        listener: (context, state) {
-          if (state is ItemQrDataError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text("Unable to Get Item QR Data"),
-                backgroundColor: Colors.red,
-              ),
-            );
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 10),
-
-              /// FROM DEPOT
-              DropdownButtonFormField<DepotModel>(
-                value: _selectedFromDepot,
-                decoration: const InputDecoration(
-                  labelText: 'Select from Depot',
-                  border: OutlineInputBorder(),
-                  isDense: true,
+    return WillPopScope(
+      onWillPop: _handleWillPop,
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
+        body: BlocListener<ItemQrCubit, ItemQrState>(
+          listener: (context, state) {
+            if (state is ItemQrDataError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text("Unable to Get Item QR Data"),
+                  backgroundColor: Colors.red,
                 ),
-                isExpanded: true,
-                items: _depotList
-                    .map(
-                      (d) => DropdownMenuItem<DepotModel>(
-                    value: d,
-                    child: Text(d.organizationName),
-                  ),
-                )
-                    .toList(),
-                onChanged: _depotList.isEmpty
-                    ? null // list না আসা পর্যন্ত disabled
-                    : (value) {
-                  setState(() {
-                    _selectedFromDepot = value;
-                  });
-                },
-              ),
+              );
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SizedBox(height: 10),
 
-              const SizedBox(height: 20),
-
-              /// TO DEPOT
-              DropdownButtonFormField<DepotModel>(
-                value: _selectedToDepot,
-                decoration: const InputDecoration(
-                  labelText: 'Select to Depot',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                isExpanded: true,
-                items: _depotList
-                    .map(
-                      (d) => DropdownMenuItem<DepotModel>(
-                    value: d,
-                    child: Text(d.organizationName),
+                /// FROM DEPOT
+                DropdownButtonFormField<DepotModel>(
+                  value: _selectedFromDepot,
+                  decoration: const InputDecoration(
+                    labelText: 'Select from Depot',
+                    border: OutlineInputBorder(),
+                    isDense: true,
                   ),
-                )
-                    .toList(),
-                onChanged: _depotList.isEmpty
-                    ? null
-                    : (value) {
-                  setState(() {
-                    _selectedToDepot = value;
-                  });
-                },
-              ),
-
-              if (_isLoadingDepot)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6.0),
-                  child: Text(
-                    "Loading depot list...",
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
+                  isExpanded: true,
+                  items: _depotList
+                      .map(
+                        (d) => DropdownMenuItem<DepotModel>(
+                      value: d,
+                      child: Text(d.organizationName),
+                    ),
+                  )
+                      .toList(),
+                  onChanged: _depotList.isEmpty
+                      ? null // list না আসা পর্যন্ত disabled
+                      : (value) {
+                    setState(() {
+                      _selectedFromDepot = value;
+                    });
+                  },
                 ),
 
-              Row(
-                children: [
-                  Expanded(
-                    child: ReadQrWidget(
-                      qrType: "Item QR",
-                      onPressed: () async {
-                        var data = await buildScanner(context, controller);
-                        if (context.mounted) {
-                          context.read<ItemQrCubit>().setItemData(
-                            itemQrData: data,
-                          );
+                const SizedBox(height: 20),
 
-                          print('+++++++++++++++++$data++++++++++++++++++++++');
-                        }
-                      },
+                /// TO DEPOT
+                DropdownButtonFormField<DepotModel>(
+                  value: _selectedToDepot,
+                  decoration: const InputDecoration(
+                    labelText: 'Select to Depot',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  isExpanded: true,
+                  items: _depotList
+                      .map(
+                        (d) => DropdownMenuItem<DepotModel>(
+                      value: d,
+                      child: Text(d.organizationName),
+                    ),
+                  )
+                      .toList(),
+                  onChanged: _depotList.isEmpty
+                      ? null
+                      : (value) {
+                    setState(() {
+                      _selectedToDepot = value;
+                    });
+                  },
+                ),
+
+                if (_isLoadingDepot)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6.0),
+                    child: Text(
+                      "Loading depot list...",
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
 
-              BlocConsumer<ItemQrCubit, ItemQrState>(
-                listener: (context, state) {},
-                builder: (context, state) {
-                  if (state is ItemQrInitial) {
-                    itemQrData = null;
-                  }
-                  if (state is ItemQrDataLoaded) {
-                    itemQrData = state.userBatchQrData;
+                Row(
+                  children: [
+                    Expanded(
+                      child: ReadQrWidget(
+                        qrType: "Item QR",
+                        onPressed: () async {
+                          var data = await buildScanner(context, controller);
+                          if (context.mounted) {
+                            context.read<ItemQrCubit>().setItemData(
+                              itemQrData: data,
+                            );
 
-                    _goodQtyController.text =
-                        itemQrData?.goodQty?.toString() ?? "";
-
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: appTheme.primary.withOpacity(0.2),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            itemQrData?.itemname ?? "",
-                            style: textTheme.bodyMedium,
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                itemQrData?.custname ?? "",
-                                style: textTheme.bodyMedium,
-                              ),
-                            ],
-                          ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                flex: 2,
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text("Lot: ", style: textTheme.bodyMedium),
-                                    const SizedBox(width: 5),
-                                    Expanded(
-                                      child: Text(
-                                        itemQrData?.lotno ?? "",
-                                        style: textTheme.bodyMedium,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Flexible(
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text("Qty: ", style: textTheme.bodyMedium),
-                                    const SizedBox(width: 5),
-                                    Expanded(
-                                      child: TextField(
-                                        controller: _goodQtyController,
-                                        keyboardType: TextInputType.number,
-                                        textAlign: TextAlign.right,
-                                        style: textTheme.bodyMedium,
-                                        decoration: const InputDecoration(
-                                          isDense: true,
-                                          border: InputBorder.none,
-                                          enabledBorder: InputBorder.none,
-                                          focusedBorder: InputBorder.none,
-                                          disabledBorder: InputBorder.none,
-                                          contentPadding: EdgeInsets.zero,
-                                          hintText: "Qty",
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  return Container();
-                },
-              ),
-              const SizedBox(height: 15),
-
-              BlocBuilder<ItemQrCubit, ItemQrState>(
-                builder: (context, state) {
-                  if (state is ItemQrDataLoaded) {
-                    itemQrData = state.userBatchQrData;
-                    return Align(
-                      alignment: Alignment.centerRight,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          if (itemQrData != null) {
-                            final originalQty = itemQrData!.goodQty ?? 0;
-                            final editedQty = int.tryParse(
-                                _goodQtyController.text.trim());
-
-                            if (editedQty == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                    content:
-                                    Text("Please enter a valid quantity")),
-                              );
-                              return;
-                            }
-
-                            if (editedQty > originalQty) {
-                              _goodQtyController.text =
-                                  originalQty.toString();
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    "Qty cannot be greater than scanned qty ($originalQty).",
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-
-                            try {
-                              final updatedItem =
-                              itemQrData!.copyWith(goodQty: editedQty);
-
-                              context.read<OutChalanItemBloc>().add(
-                                AddChalanItem(
-                                  userId: loggedUser.userId,
-                                  item: updatedItem,
-                                ),
-                              );
-                            } catch (_) {
-                              context.read<OutChalanItemBloc>().add(
-                                AddChalanItem(
-                                  userId: loggedUser.userId,
-                                  item: itemQrData!,
-                                ),
-                              );
-                            }
-
-                            _goodQtyController.clear();
-                            context.read<ItemQrCubit>().resetItemData();
+                            print('+++++++++++++++++$data++++++++++++++++++++++');
                           }
                         },
-                        child: Text(
-                          "Add",
-                          style: textTheme.bodyMedium!.copyWith(
-                            color: appTheme.white,
-                          ),
-                        ),
                       ),
-                    );
-                  }
-                  return Container();
-                },
-              ),
-              const SizedBox(height: 15),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
 
-              Expanded(
-                child: BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
+                BlocConsumer<ItemQrCubit, ItemQrState>(
+                  listener: (context, state) {},
                   builder: (context, state) {
-                    if (state.chalanItems.isEmpty) {
-                      return const Center(child: Text("No items added"));
+                    if (state is ItemQrInitial) {
+                      itemQrData = null;
                     }
+                    if (state is ItemQrDataLoaded) {
+                      itemQrData = state.userBatchQrData;
 
-                    return Column(
-                      children: [
-                        Expanded(
-                          child: ListView.separated(
-                            padding: const EdgeInsets.all(12),
-                            itemCount: state.chalanItems.length,
-                            separatorBuilder: (context, index) =>
-                            const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final data = state.chalanItems[index];
+                      _goodQtyController.text =
+                          itemQrData?.goodQty?.toString() ?? "";
 
-                              return Dismissible(
-                                key: ValueKey(
-                                    "${data.lotno}_${data.itemname}_$index"),
-                                direction: DismissDirection.endToStart,
-                                background: Container(
-                                  alignment: Alignment.centerRight,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 20),
-                                  color: Colors.red,
-                                  child: const Icon(
-                                    Icons.delete,
-                                    color: Colors.white,
-                                  ),
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          color: appTheme.primary.withOpacity(0.2),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              itemQrData?.itemname ?? "",
+                              style: textTheme.bodyMedium,
+                            ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  itemQrData?.custname ?? "",
+                                  style: textTheme.bodyMedium,
                                 ),
-                                confirmDismiss: (direction) async {
-                                  final result = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) {
-                                      return AlertDialog(
-                                        title: const Text("Delete item"),
-                                        content: const Text(
-                                            "Do you want to delete this item?"),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(ctx).pop(false),
-                                            child: const Text("No"),
-                                          ),
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.of(ctx).pop(true),
-                                            child: const Text("Yes"),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  );
-
-                                  if (result == true) {
-                                    context.read<OutChalanItemBloc>().add(
-                                      RemoveChalanItem(index: index),
-                                    );
-
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                          content: Text("Item removed")),
-                                    );
-                                  }
-
-                                  return false;
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                    CrossAxisAlignment.start,
+                              ],
+                            ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  flex: 2,
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              data.itemname ?? "-",
-                                              style: const TextStyle(
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: _buildInfoTile(
-                                              "Lot No",
-                                              data.lotno,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: _buildInfoTile(
-                                              "Good Qty",
-                                              data.goodQty?.toString(),
-                                            ),
-                                          ),
-                                        ],
+                                      Text("Lot: ", style: textTheme.bodyMedium),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          itemQrData?.lotno ?? "",
+                                          style: textTheme.bodyMedium,
+                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              );
-                            },
-                          ),
+                                Flexible(
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text("Qty: ", style: textTheme.bodyMedium),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: TextField(
+                                          controller: _goodQtyController,
+                                          keyboardType: TextInputType.number,
+                                          textAlign: TextAlign.right,
+                                          style: textTheme.bodyMedium,
+                                          decoration: const InputDecoration(
+                                            isDense: true,
+                                            border: InputBorder.none,
+                                            enabledBorder: InputBorder.none,
+                                            focusedBorder: InputBorder.none,
+                                            disabledBorder: InputBorder.none,
+                                            contentPadding: EdgeInsets.zero,
+                                            hintText: "Qty",
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
+                      );
+                    }
+                    return Container();
+                  },
+                ),
+                const SizedBox(height: 15),
 
-                        const SizedBox(height: 12),
+                BlocBuilder<ItemQrCubit, ItemQrState>(
+                  builder: (context, state) {
+                    if (state is ItemQrDataLoaded) {
+                      itemQrData = state.userBatchQrData;
+                      return Align(
+                        alignment: Alignment.centerRight,
+                        child: ElevatedButton(
+                          onPressed: () {
+                            if (itemQrData != null) {
+                              final originalQty = itemQrData!.goodQty ?? 0;
+                              final editedQty = int.tryParse(
+                                  _goodQtyController.text.trim());
 
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: () {
-                              // Submit logic
-                            },
-                            child: const Text(
-                              'Submit',
-                              style: TextStyle(color: Colors.white),
+                              if (editedQty == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                      content:
+                                      Text("Please enter a valid quantity")),
+                                );
+                                return;
+                              }
+
+                              if (editedQty > originalQty) {
+                                _goodQtyController.text =
+                                    originalQty.toString();
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      "Qty cannot be greater than scanned qty ($originalQty).",
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+
+                              try {
+                                final updatedItem =
+                                itemQrData!.copyWith(goodQty: editedQty);
+
+                                context.read<OutChalanItemBloc>().add(
+                                  AddChalanItem(
+                                    userId: loggedUser.userId,
+                                    item: updatedItem,
+                                  ),
+                                );
+                              } catch (_) {
+                                context.read<OutChalanItemBloc>().add(
+                                  AddChalanItem(
+                                    userId: loggedUser.userId,
+                                    item: itemQrData!,
+                                  ),
+                                );
+                              }
+
+                              _goodQtyController.clear();
+                              context.read<ItemQrCubit>().resetItemData();
+                            }
+                          },
+                          child: Text(
+                            "Add",
+                            style: textTheme.bodyMedium!.copyWith(
+                              color: appTheme.white,
                             ),
                           ),
                         ),
-                      ],
-                    );
+                      );
+                    }
+                    return Container();
                   },
                 ),
-              ),
+                const SizedBox(height: 15),
 
-              const SizedBox(height: 45),
-            ],
+                Expanded(
+                  child: BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
+                    builder: (context, state) {
+                      if (state.chalanItems.isEmpty) {
+                        return const Center(child: Text("No items added"));
+                      }
+
+                      return Column(
+                        children: [
+                          Expanded(
+                            child: ListView.separated(
+                              padding: const EdgeInsets.all(12),
+                              itemCount: state.chalanItems.length,
+                              separatorBuilder: (context, index) =>
+                              const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final data = state.chalanItems[index];
+
+                                return Dismissible(
+                                  key: ValueKey(
+                                      "${data.lotno}_${data.itemname}_$index"),
+                                  direction: DismissDirection.endToStart,
+                                  background: Container(
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 20),
+                                    color: Colors.red,
+                                    child: const Icon(
+                                      Icons.delete,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  confirmDismiss: (direction) async {
+                                    final result = await showDialog<bool>(
+                                      context: context,
+                                      builder: (ctx) {
+                                        return AlertDialog(
+                                          title: const Text("Delete item"),
+                                          content: const Text(
+                                              "Do you want to delete this item?"),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.of(ctx).pop(false),
+                                              child: const Text("No"),
+                                            ),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.of(ctx).pop(true),
+                                              child: const Text("Yes"),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    );
+
+                                    if (result == true) {
+                                      context.read<OutChalanItemBloc>().add(
+                                        RemoveChalanItem(index: index),
+                                      );
+
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                            content: Text("Item removed")),
+                                      );
+                                    }
+
+                                    return false;
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16.0),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                data.itemname ?? "-",
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: _buildInfoTile(
+                                                "Lot No",
+                                                data.lotno,
+                                              ),
+                                            ),
+                                            Expanded(
+                                              child: _buildInfoTile(
+                                                "Good Qty",
+                                                data.goodQty?.toString(),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                // Submit logic
+                              },
+                              child: const Text(
+                                'Submit',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+
+                const SizedBox(height: 45),
+              ],
+            ),
           ),
         ),
       ),
