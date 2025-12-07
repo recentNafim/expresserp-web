@@ -1,7 +1,629 @@
+// import 'dart:convert';
+//
+// import 'package:flutter/material.dart';
+// import 'package:flutter_bloc/flutter_bloc.dart';
+// import 'package:http/http.dart' as http;
+// import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+// import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
+// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+// import 'package:pran_rfl_erp/common_widgets/read_qr_widget.dart';
+// import 'package:pran_rfl_erp/core/theme/app_theme.dart';
+// import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+// import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_1_screen/bloc/lot_trn_bloc.dart';
+// import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_9_screen/bloc/out_chalan_item_bloc.dart';
+// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_25_screen/opm_c_25_screen.dart';
+//
+// import '../../../../app_data/models/depot_model.dart';
+
+// class OmC10Screen extends StatelessWidget {
+//   const OmC10Screen({super.key, required this.fromName});
+//   static const String routeName = "OM-C-9-SCREEN";
+//   static const String routePath = "/OM-C-9-SCREEN";
+//   final String fromName;
+//   @override
+//   Widget build(BuildContext context) {
+//     return MultiBlocProvider(
+//       providers: [
+//         BlocProvider(create: (context) => ItemQrCubit()),
+//         BlocProvider(create: (context) => OutChalanItemBloc(getService())),
+//       ],
+//       child: OmC9ScreenBody(fromName: fromName),
+//     );
+//   }
+// }
+//
+// class OmC9ScreenBody extends StatefulWidget {
+//   const OmC9ScreenBody({super.key, required this.fromName});
+//   final String fromName;
+//   @override
+//   State<OmC9ScreenBody> createState() => _OmC8ScreenBodyState();
+// }
+//
+//
+// class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
+//   final TextEditingController _goodQtyController = TextEditingController();
+//   late UserInfoModel loggedUser;
+//   UserBatchQrData? itemQrData;
+//
+//   String? _selectedFromData;
+//   String? _selectedToData;
+//   List<DepotModel> _depotList = [];
+//   DepotModel? _selectedFromDepot;
+//   DepotModel? _selectedToDepot;
+//   bool _isLoadingDepot = false; // 🔹 loading flag
+//
+//   @override
+//   void initState() {
+//     super.initState();
+//
+//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+//     _fetchDepotList(); // 🔹 একবারই call
+//   }
+//
+//   Future<void> _fetchDepotList() async {
+//     try {
+//       setState(() {
+//         _isLoadingDepot = true;
+//       });
+//
+//       final res = await http.get(
+//         Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List'),
+//       );
+//
+//       print("RAW DEPOT RESPONSE: ${res.body}");
+//
+//       if (res.statusCode == 200) {
+//         final body = res.body;
+//
+//         // 🔹 server যদি `{ [ ... ] }` এরকম দেয়, শুধু array অংশটা কেটে নেই
+//         final start = body.indexOf('[');
+//         final end = body.lastIndexOf(']');
+//
+//         if (start == -1 || end == -1 || end <= start) {
+//           debugPrint('Depot list error: Could not find JSON array in response');
+//           return;
+//         }
+//
+//         final listJson = body.substring(start, end + 1);
+//
+//         // 👉 এখন এটা pure JSON array
+//         final List<dynamic> data = jsonDecode(listJson);
+//
+//         final depots = data
+//             .map((e) => DepotModel.fromJson(e as Map<String, dynamic>))
+//             .where((d) => d.organizationName.trim().isNotEmpty)
+//             .toList();
+//
+//         print("Depot loaded: ${depots.length}");
+//
+//         if (!mounted) return;
+//
+//         setState(() {
+//           _depotList = depots;
+//         });
+//       } else {
+//         debugPrint('Depot list load failed: ${res.statusCode}');
+//       }
+//     } catch (e) {
+//       debugPrint('Depot list error: $e');
+//     } finally {
+//       if (mounted) {
+//         setState(() {
+//           _isLoadingDepot = false;
+//         });
+//       }
+//     }
+//   }
+//
+//   @override
+//   void dispose() {
+//     _goodQtyController.dispose();
+//     super.dispose();
+//   }
+//
+//
+//
+//
+//   Future<bool> _handleWillPop() async {
+//     final chalanState = context.read<OutChalanItemBloc>().state;
+//
+//     // Jodi kono item na thake -> direct back allow
+//     if (chalanState.chalanItems.isEmpty) {
+//       return true;
+//     }
+//
+//     // Jodi item thake -> confirm dialog
+//     final shouldLeave = await showDialog<bool>(
+//       context: context,
+//       builder: (ctx) => AlertDialog(
+//         title: const Text("Confirmation"),
+//         content: const Text("Do you want to go back without submitting???"),
+//         actions: [
+//           TextButton(
+//             onPressed: () => Navigator.of(ctx).pop(false), // NO -> stay
+//             child: const Text("No"),
+//           ),
+//           TextButton(
+//             onPressed: () => Navigator.of(ctx).pop(true), // YES -> go back
+//             child: const Text("Yes"),
+//           ),
+//         ],
+//       ),
+//     );
+//
+//     return shouldLeave ?? false; // null holeo false dhorlam (stay on page)
+//   }
+//
+//
+//
+//
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     // ❌ এখানে আর _fetchDepotList() নেই
+//
+//
+//
+//
+//     return WillPopScope(
+//       onWillPop: _handleWillPop,
+//       child: Scaffold(
+//         resizeToAvoidBottomInset: false,
+//         appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
+//         body: BlocListener<ItemQrCubit, ItemQrState>(
+//           listener: (context, state) {
+//             if (state is ItemQrDataError) {
+//               ScaffoldMessenger.of(context).showSnackBar(
+//                 const SnackBar(
+//                   content: Text("Unable to Get Item QR Data"),
+//                   backgroundColor: Colors.red,
+//                 ),
+//               );
+//             }
+//           },
+//           child: Container(
+//             padding: const EdgeInsets.symmetric(horizontal: 15),
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.center,
+//               children: [
+//                 const SizedBox(height: 10),
+//
+//                 /// FROM DEPOT
+//                 DropdownButtonFormField<DepotModel>(
+//                   value: _selectedFromDepot,
+//                   decoration: const InputDecoration(
+//                     labelText: 'Select from Depot',
+//                     border: OutlineInputBorder(),
+//                     isDense: true,
+//                   ),
+//                   isExpanded: true,
+//                   items: _depotList
+//                       .map(
+//                         (d) => DropdownMenuItem<DepotModel>(
+//                       value: d,
+//                       child: Text(d.organizationName),
+//                     ),
+//                   )
+//                       .toList(),
+//                   onChanged: _depotList.isEmpty
+//                       ? null // list না আসা পর্যন্ত disabled
+//                       : (value) {
+//                     setState(() {
+//                       _selectedFromDepot = value;
+//                     });
+//                   },
+//                 ),
+//
+//                 const SizedBox(height: 20),
+//
+//                 /// TO DEPOT
+//                 DropdownButtonFormField<DepotModel>(
+//                   value: _selectedToDepot,
+//                   decoration: const InputDecoration(
+//                     labelText: 'Select to Depot',
+//                     border: OutlineInputBorder(),
+//                     isDense: true,
+//                   ),
+//                   isExpanded: true,
+//                   items: _depotList
+//                       .map(
+//                         (d) => DropdownMenuItem<DepotModel>(
+//                       value: d,
+//                       child: Text(d.organizationName),
+//                     ),
+//                   )
+//                       .toList(),
+//                   onChanged: _depotList.isEmpty
+//                       ? null
+//                       : (value) {
+//                     setState(() {
+//                       _selectedToDepot = value;
+//                     });
+//                   },
+//                 ),
+//
+//                 if (_isLoadingDepot)
+//                   const Padding(
+//                     padding: EdgeInsets.only(top: 6.0),
+//                     child: Text(
+//                       "Loading depot list...",
+//                       style: TextStyle(fontSize: 12, color: Colors.grey),
+//                     ),
+//                   ),
+//
+//                 Row(
+//                   children: [
+//                     Expanded(
+//                       child: ReadQrWidget(
+//                         qrType: "Item QR",
+//                         onPressed: () async {
+//                           var data = await buildScanner(context, controller);
+//                           if (context.mounted) {
+//                             context.read<ItemQrCubit>().setItemData(
+//                               itemQrData: data,
+//                             );
+//
+//                             print('+++++++++++++++++$data++++++++++++++++++++++');
+//                           }
+//                         },
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//                 const SizedBox(height: 10),
+//
+//                 BlocConsumer<ItemQrCubit, ItemQrState>(
+//                   listener: (context, state) {},
+//                   builder: (context, state) {
+//                     if (state is ItemQrInitial) {
+//                       itemQrData = null;
+//                     }
+//                     if (state is ItemQrDataLoaded) {
+//                       itemQrData = state.userBatchQrData;
+//
+//                       _goodQtyController.text =
+//                           itemQrData?.goodQty?.toString() ?? "";
+//
+//                       return Container(
+//                         padding: const EdgeInsets.symmetric(
+//                           horizontal: 10,
+//                           vertical: 10,
+//                         ),
+//                         decoration: BoxDecoration(
+//                           borderRadius: BorderRadius.circular(8),
+//                           color: appTheme.primary.withOpacity(0.2),
+//                         ),
+//                         child: Column(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             Text(
+//                               itemQrData?.itemname ?? "",
+//                               style: textTheme.bodyMedium,
+//                             ),
+//                             Row(
+//                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                               children: [
+//                                 Text(
+//                                   itemQrData?.custname ?? "",
+//                                   style: textTheme.bodyMedium,
+//                                 ),
+//                               ],
+//                             ),
+//                             Row(
+//                               crossAxisAlignment: CrossAxisAlignment.start,
+//                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                               children: [
+//                                 Flexible(
+//                                   flex: 2,
+//                                   child: Row(
+//                                     crossAxisAlignment: CrossAxisAlignment.start,
+//                                     children: [
+//                                       Text("Lot: ", style: textTheme.bodyMedium),
+//                                       const SizedBox(width: 5),
+//                                       Expanded(
+//                                         child: Text(
+//                                           itemQrData?.lotno ?? "",
+//                                           style: textTheme.bodyMedium,
+//                                         ),
+//                                       ),
+//                                     ],
+//                                   ),
+//                                 ),
+//                                 Flexible(
+//                                   child: Row(
+//                                     crossAxisAlignment: CrossAxisAlignment.start,
+//                                     children: [
+//                                       Text("Qty: ", style: textTheme.bodyMedium),
+//                                       const SizedBox(width: 5),
+//                                       Expanded(
+//                                         child: TextField(
+//                                           controller: _goodQtyController,
+//                                           keyboardType: TextInputType.number,
+//                                           textAlign: TextAlign.right,
+//                                           style: textTheme.bodyMedium,
+//                                           decoration: const InputDecoration(
+//                                             isDense: true,
+//                                             border: InputBorder.none,
+//                                             enabledBorder: InputBorder.none,
+//                                             focusedBorder: InputBorder.none,
+//                                             disabledBorder: InputBorder.none,
+//                                             contentPadding: EdgeInsets.zero,
+//                                             hintText: "Qty",
+//                                           ),
+//                                         ),
+//                                       ),
+//                                     ],
+//                                   ),
+//                                 ),
+//                               ],
+//                             ),
+//                           ],
+//                         ),
+//                       );
+//                     }
+//                     return Container();
+//                   },
+//                 ),
+//                 const SizedBox(height: 15),
+//
+//                 BlocBuilder<ItemQrCubit, ItemQrState>(
+//                   builder: (context, state) {
+//                     if (state is ItemQrDataLoaded) {
+//                       itemQrData = state.userBatchQrData;
+//                       return Align(
+//                         alignment: Alignment.centerRight,
+//                         child: ElevatedButton(
+//                           onPressed: () {
+//                             if (itemQrData != null) {
+//                               final originalQty = itemQrData!.goodQty ?? 0;
+//                               final editedQty = int.tryParse(
+//                                   _goodQtyController.text.trim());
+//
+//                               if (editedQty == null) {
+//                                 ScaffoldMessenger.of(context).showSnackBar(
+//                                   const SnackBar(
+//                                       content:
+//                                       Text("Please enter a valid quantity")),
+//                                 );
+//                                 return;
+//                               }
+//
+//                               if (editedQty > originalQty) {
+//                                 _goodQtyController.text =
+//                                     originalQty.toString();
+//
+//                                 ScaffoldMessenger.of(context).showSnackBar(
+//                                   SnackBar(
+//                                     content: Text(
+//                                       "Qty cannot be greater than scanned qty ($originalQty).",
+//                                     ),
+//                                   ),
+//                                 );
+//                                 return;
+//                               }
+//
+//                               try {
+//                                 final updatedItem =
+//                                 itemQrData!.copyWith(goodQty: editedQty);
+//
+//                                 context.read<OutChalanItemBloc>().add(
+//                                   AddChalanItem(
+//                                     userId: loggedUser.userId,
+//                                     item: updatedItem,
+//                                   ),
+//                                 );
+//                               } catch (_) {
+//                                 context.read<OutChalanItemBloc>().add(
+//                                   AddChalanItem(
+//                                     userId: loggedUser.userId,
+//                                     item: itemQrData!,
+//                                   ),
+//                                 );
+//                               }
+//
+//                               _goodQtyController.clear();
+//                               context.read<ItemQrCubit>().resetItemData();
+//                             }
+//                           },
+//                           child: Text(
+//                             "Add",
+//                             style: textTheme.bodyMedium!.copyWith(
+//                               color: appTheme.white,
+//                             ),
+//                           ),
+//                         ),
+//                       );
+//                     }
+//                     return Container();
+//                   },
+//                 ),
+//                 const SizedBox(height: 15),
+//
+//                 Expanded(
+//                   child: BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
+//                     builder: (context, state) {
+//                       if (state.chalanItems.isEmpty) {
+//                         return const Center(child: Text("No items added"));
+//                       }
+//
+//                       return Column(
+//                         children: [
+//                           Expanded(
+//                             child: ListView.separated(
+//                               padding: const EdgeInsets.all(12),
+//                               itemCount: state.chalanItems.length,
+//                               separatorBuilder: (context, index) =>
+//                               const SizedBox(height: 12),
+//                               itemBuilder: (context, index) {
+//                                 final data = state.chalanItems[index];
+//
+//                                 return Dismissible(
+//                                   key: ValueKey(
+//                                       "${data.lotno}_${data.itemname}_$index"),
+//                                   direction: DismissDirection.endToStart,
+//                                   background: Container(
+//                                     alignment: Alignment.centerRight,
+//                                     padding: const EdgeInsets.symmetric(
+//                                         horizontal: 20),
+//                                     color: Colors.red,
+//                                     child: const Icon(
+//                                       Icons.delete,
+//                                       color: Colors.white,
+//                                     ),
+//                                   ),
+//                                   confirmDismiss: (direction) async {
+//                                     final result = await showDialog<bool>(
+//                                       context: context,
+//                                       builder: (ctx) {
+//                                         return AlertDialog(
+//                                           title: const Text("Delete item"),
+//                                           content: const Text(
+//                                               "Do you want to delete this item?"),
+//                                           actions: [
+//                                             TextButton(
+//                                               onPressed: () =>
+//                                                   Navigator.of(ctx).pop(false),
+//                                               child: const Text("No"),
+//                                             ),
+//                                             TextButton(
+//                                               onPressed: () =>
+//                                                   Navigator.of(ctx).pop(true),
+//                                               child: const Text("Yes"),
+//                                             ),
+//                                           ],
+//                                         );
+//                                       },
+//                                     );
+//
+//                                     if (result == true) {
+//                                       context.read<OutChalanItemBloc>().add(
+//                                         RemoveChalanItem(index: index),
+//                                       );
+//
+//                                       ScaffoldMessenger.of(context).showSnackBar(
+//                                         const SnackBar(
+//                                             content: Text("Item removed")),
+//                                       );
+//                                     }
+//
+//                                     return false;
+//                                   },
+//                                   child: Padding(
+//                                     padding: const EdgeInsets.all(16.0),
+//                                     child: Column(
+//                                       crossAxisAlignment:
+//                                       CrossAxisAlignment.start,
+//                                       children: [
+//                                         Row(
+//                                           mainAxisAlignment:
+//                                           MainAxisAlignment.spaceBetween,
+//                                           children: [
+//                                             Expanded(
+//                                               child: Text(
+//                                                 data.itemname ?? "-",
+//                                                 style: const TextStyle(
+//                                                   fontSize: 16,
+//                                                   fontWeight: FontWeight.bold,
+//                                                 ),
+//                                               ),
+//                                             ),
+//                                           ],
+//                                         ),
+//                                         const SizedBox(height: 8),
+//                                         const SizedBox(height: 8),
+//                                         Row(
+//                                           children: [
+//                                             Expanded(
+//                                               child: _buildInfoTile(
+//                                                 "Lot No",
+//                                                 data.lotno,
+//                                               ),
+//                                             ),
+//                                             Expanded(
+//                                               child: _buildInfoTile(
+//                                                 "Good Qty",
+//                                                 data.goodQty?.toString(),
+//                                               ),
+//                                             ),
+//                                           ],
+//                                         ),
+//                                       ],
+//                                     ),
+//                                   ),
+//                                 );
+//                               },
+//                             ),
+//                           ),
+//
+//                           const SizedBox(height: 12),
+//
+//                           SizedBox(
+//                             width: double.infinity,
+//                             child: ElevatedButton(
+//                               onPressed: () {
+//                                 // Submit logic
+//                               },
+//                               child: const Text(
+//                                 'Submit',
+//                                 style: TextStyle(color: Colors.white),
+//                               ),
+//                             ),
+//                           ),
+//                         ],
+//                       );
+//                     },
+//                   ),
+//                 ),
+//
+//                 const SizedBox(height: 45),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+//
+//   Widget _buildInfoTile(String label, String? value) {
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         Text(label,
+//             style: const TextStyle(fontSize: 12, color: Colors.grey)),
+//         const SizedBox(height: 2),
+//         Text(
+//           value ?? "-",
+//           style: const TextStyle(
+//               fontSize: 14, fontWeight: FontWeight.w500),
+//         ),
+//       ],
+//     );
+//   }
+// }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
@@ -23,6 +645,7 @@ class OmC10Screen extends StatelessWidget {
   static const String routeName = "OM-C-9-SCREEN";
   static const String routePath = "/OM-C-9-SCREEN";
   final String fromName;
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
@@ -38,21 +661,10 @@ class OmC10Screen extends StatelessWidget {
 class OmC9ScreenBody extends StatefulWidget {
   const OmC9ScreenBody({super.key, required this.fromName});
   final String fromName;
+
   @override
   State<OmC9ScreenBody> createState() => _OmC8ScreenBodyState();
 }
-
-
-
-
-
-
-
-
-
-
-
-
 
 class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
   final TextEditingController _goodQtyController = TextEditingController();
@@ -64,14 +676,27 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
   List<DepotModel> _depotList = [];
   DepotModel? _selectedFromDepot;
   DepotModel? _selectedToDepot;
-  bool _isLoadingDepot = false; // 🔹 loading flag
+  bool _isLoadingDepot = false;
+
+  late Box _chalanBox;          // Hive box
+  bool _isBoxReady = false;     // box open hoyeche naki
 
   @override
   void initState() {
     super.initState();
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-    _fetchDepotList(); // 🔹 একবারই call
+    _fetchDepotList();
+    _initChalanBox();           // 🔴 Option B: ekhanei openBox
+  }
+
+  Future<void> _initChalanBox() async {
+    _chalanBox = await Hive.openBox('out_chalan_items');
+    if (mounted) {
+      setState(() {
+        _isBoxReady = true;
+      });
+    }
   }
 
   Future<void> _fetchDepotList() async {
@@ -81,7 +706,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       });
 
       final res = await http.get(
-        Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List'),
+        Uri.parse(
+            'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List'),
       );
 
       print("RAW DEPOT RESPONSE: ${res.body}");
@@ -89,7 +715,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       if (res.statusCode == 200) {
         final body = res.body;
 
-        // 🔹 server যদি `{ [ ... ] }` এরকম দেয়, শুধু array অংশটা কেটে নেই
         final start = body.indexOf('[');
         final end = body.lastIndexOf(']');
 
@@ -100,7 +725,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
         final listJson = body.substring(start, end + 1);
 
-        // 👉 এখন এটা pure JSON array
         final List<dynamic> data = jsonDecode(listJson);
 
         final depots = data
@@ -135,56 +759,50 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     super.dispose();
   }
 
-
-
-
+  /// back press handle: Hive er data er upor based
   Future<bool> _handleWillPop() async {
-    final chalanState = context.read<OutChalanItemBloc>().state;
+    // box ekhono ready na hole -> simply back
+    if (!_isBoxReady) return true;
 
-    // Jodi kono item na thake -> direct back allow
-    if (chalanState.chalanItems.isEmpty) {
+    if (_chalanBox.isEmpty) {
       return true;
     }
 
-    // Jodi item thake -> confirm dialog
     final shouldLeave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text("Confirmation"),
-        content: const Text("Do you want to go back without submitting???"),
+        content:
+        const Text("Do you want to go back without submitting???"),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false), // NO -> stay
+            onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text("No"),
           ),
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true), // YES -> go back
+            onPressed: () async {
+              await _chalanBox.clear();
+              Navigator.of(ctx).pop(true);
+              },
             child: const Text("Yes"),
           ),
         ],
       ),
     );
 
-    return shouldLeave ?? false; // null holeo false dhorlam (stay on page)
+    return shouldLeave ?? false;
   }
-
-
-
-
 
   @override
   Widget build(BuildContext context) {
-    // ❌ এখানে আর _fetchDepotList() নেই
-
-
-
-
     return WillPopScope(
       onWillPop: _handleWillPop,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
-        body: BlocListener<ItemQrCubit, ItemQrState>(
+        body: !_isBoxReady
+            ? const Center(child: CircularProgressIndicator())
+            : BlocListener<ItemQrCubit, ItemQrState>(
           listener: (context, state) {
             if (state is ItemQrDataError) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -220,7 +838,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                   )
                       .toList(),
                   onChanged: _depotList.isEmpty
-                      ? null // list না আসা পর্যন্ত disabled
+                      ? null
                       : (value) {
                     setState(() {
                       _selectedFromDepot = value;
@@ -271,13 +889,15 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                       child: ReadQrWidget(
                         qrType: "Item QR",
                         onPressed: () async {
-                          var data = await buildScanner(context, controller);
+                          var data =
+                          await buildScanner(context, controller);
                           if (context.mounted) {
-                            context.read<ItemQrCubit>().setItemData(
-                              itemQrData: data,
-                            );
+                            context
+                                .read<ItemQrCubit>()
+                                .setItemData(itemQrData: data);
 
-                            print('+++++++++++++++++$data++++++++++++++++++++++');
+                            print(
+                                '+++++++++++++++++$data++++++++++++++++++++++');
                           }
                         },
                       ),
@@ -286,6 +906,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 ),
                 const SizedBox(height: 10),
 
+                /// ========= QR DATA & QTY EDIT =========
                 BlocConsumer<ItemQrCubit, ItemQrState>(
                   listener: (context, state) {},
                   builder: (context, state) {
@@ -315,7 +936,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                               style: textTheme.bodyMedium,
                             ),
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
                                   itemQrData?.custname ?? "",
@@ -324,15 +946,19 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                               ],
                             ),
                             Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                              mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
                               children: [
                                 Flexible(
                                   flex: 2,
                                   child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                     children: [
-                                      Text("Lot: ", style: textTheme.bodyMedium),
+                                      Text("Lot: ",
+                                          style: textTheme.bodyMedium),
                                       const SizedBox(width: 5),
                                       Expanded(
                                         child: Text(
@@ -345,23 +971,32 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                 ),
                                 Flexible(
                                   child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                     children: [
-                                      Text("Qty: ", style: textTheme.bodyMedium),
+                                      Text("Qty: ",
+                                          style: textTheme.bodyMedium),
                                       const SizedBox(width: 5),
                                       Expanded(
                                         child: TextField(
-                                          controller: _goodQtyController,
-                                          keyboardType: TextInputType.number,
+                                          controller:
+                                          _goodQtyController,
+                                          keyboardType:
+                                          TextInputType.number,
                                           textAlign: TextAlign.right,
                                           style: textTheme.bodyMedium,
-                                          decoration: const InputDecoration(
+                                          decoration:
+                                          const InputDecoration(
                                             isDense: true,
                                             border: InputBorder.none,
-                                            enabledBorder: InputBorder.none,
-                                            focusedBorder: InputBorder.none,
-                                            disabledBorder: InputBorder.none,
-                                            contentPadding: EdgeInsets.zero,
+                                            enabledBorder:
+                                            InputBorder.none,
+                                            focusedBorder:
+                                            InputBorder.none,
+                                            disabledBorder:
+                                            InputBorder.none,
+                                            contentPadding:
+                                            EdgeInsets.zero,
                                             hintText: "Qty",
                                           ),
                                         ),
@@ -380,6 +1015,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 ),
                 const SizedBox(height: 15),
 
+                /// ========= ADD BUTTON (Hive e save) =========
                 BlocBuilder<ItemQrCubit, ItemQrState>(
                   builder: (context, state) {
                     if (state is ItemQrDataLoaded) {
@@ -389,15 +1025,18 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                         child: ElevatedButton(
                           onPressed: () {
                             if (itemQrData != null) {
-                              final originalQty = itemQrData!.goodQty ?? 0;
+                              final originalQty =
+                                  itemQrData!.goodQty ?? 0;
                               final editedQty = int.tryParse(
                                   _goodQtyController.text.trim());
 
                               if (editedQty == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
                                   const SnackBar(
-                                      content:
-                                      Text("Please enter a valid quantity")),
+                                    content: Text(
+                                        "Please enter a valid quantity"),
+                                  ),
                                 );
                                 return;
                               }
@@ -406,7 +1045,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                 _goodQtyController.text =
                                     originalQty.toString();
 
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
                                   SnackBar(
                                     content: Text(
                                       "Qty cannot be greater than scanned qty ($originalQty).",
@@ -416,27 +1056,20 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                 return;
                               }
 
-                              try {
-                                final updatedItem =
-                                itemQrData!.copyWith(goodQty: editedQty);
+                              // Hive e Map store korchi
+                              final mapToStore = {
+                                'itemname': itemQrData?.itemname,
+                                'custname': itemQrData?.custname,
+                                'lotno': itemQrData?.lotno,
+                                'goodQty': editedQty,
+                              };
 
-                                context.read<OutChalanItemBloc>().add(
-                                  AddChalanItem(
-                                    userId: loggedUser.userId,
-                                    item: updatedItem,
-                                  ),
-                                );
-                              } catch (_) {
-                                context.read<OutChalanItemBloc>().add(
-                                  AddChalanItem(
-                                    userId: loggedUser.userId,
-                                    item: itemQrData!,
-                                  ),
-                                );
-                              }
+                              _chalanBox.add(mapToStore);
 
                               _goodQtyController.clear();
-                              context.read<ItemQrCubit>().resetItemData();
+                              context
+                                  .read<ItemQrCubit>()
+                                  .resetItemData();
                             }
                           },
                           child: Text(
@@ -453,31 +1086,47 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 ),
                 const SizedBox(height: 15),
 
+                /// ========= LIST + SUBMIT : Hive theke =========
                 Expanded(
-                  child: BlocBuilder<OutChalanItemBloc, OutChalanItemState>(
-                    builder: (context, state) {
-                      if (state.chalanItems.isEmpty) {
-                        return const Center(child: Text("No items added"));
+                  child: ValueListenableBuilder<Box>(
+                    valueListenable: _chalanBox.listenable(),
+                    builder: (context, box, _) {
+                      if (box.isEmpty) {
+                        return const Center(
+                            child: Text("No items added"));
                       }
+
+                      final items =
+                      box.values.toList().cast<Map>();
 
                       return Column(
                         children: [
                           Expanded(
                             child: ListView.separated(
                               padding: const EdgeInsets.all(12),
-                              itemCount: state.chalanItems.length,
+                              itemCount: items.length,
                               separatorBuilder: (context, index) =>
                               const SizedBox(height: 12),
                               itemBuilder: (context, index) {
-                                final data = state.chalanItems[index];
+                                final data = items[index];
+                                final key = box.keyAt(index);
+                                final itemName =
+                                    (data['itemname'] as String?) ??
+                                        "-";
+                                final lotNo =
+                                data['lotno'] as String?;
+                                final goodQty =
+                                data['goodQty']?.toString();
 
                                 return Dismissible(
-                                  key: ValueKey(
-                                      "${data.lotno}_${data.itemname}_$index"),
-                                  direction: DismissDirection.endToStart,
+                                  key: ValueKey('$lotNo-$itemName-$index'),
+                                  direction:
+                                  DismissDirection.endToStart,
                                   background: Container(
-                                    alignment: Alignment.centerRight,
-                                    padding: const EdgeInsets.symmetric(
+                                    alignment:
+                                    Alignment.centerRight,
+                                    padding: const EdgeInsets
+                                        .symmetric(
                                         horizontal: 20),
                                     color: Colors.red,
                                     child: const Icon(
@@ -485,24 +1134,33 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                       color: Colors.white,
                                     ),
                                   ),
-                                  confirmDismiss: (direction) async {
-                                    final result = await showDialog<bool>(
+                                  confirmDismiss:
+                                      (direction) async {
+                                    final result =
+                                    await showDialog<bool>(
                                       context: context,
                                       builder: (ctx) {
                                         return AlertDialog(
-                                          title: const Text("Delete item"),
+                                          title: const Text(
+                                              "Delete item"),
                                           content: const Text(
                                               "Do you want to delete this item?"),
                                           actions: [
                                             TextButton(
                                               onPressed: () =>
-                                                  Navigator.of(ctx).pop(false),
-                                              child: const Text("No"),
+                                                  Navigator.of(
+                                                      ctx)
+                                                      .pop(false),
+                                              child:
+                                              const Text("No"),
                                             ),
                                             TextButton(
                                               onPressed: () =>
-                                                  Navigator.of(ctx).pop(true),
-                                              child: const Text("Yes"),
+                                                  Navigator.of(
+                                                      ctx)
+                                                      .pop(true),
+                                              child:
+                                              const Text("Yes"),
                                             ),
                                           ],
                                         );
@@ -510,53 +1168,62 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                     );
 
                                     if (result == true) {
-                                      context.read<OutChalanItemBloc>().add(
-                                        RemoveChalanItem(index: index),
-                                      );
+                                      await box.delete(key);
 
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(
+                                          context)
+                                          .showSnackBar(
                                         const SnackBar(
-                                            content: Text("Item removed")),
+                                          content: Text(
+                                              "Item removed"),
+                                        ),
                                       );
                                     }
 
                                     return false;
                                   },
                                   child: Padding(
-                                    padding: const EdgeInsets.all(16.0),
+                                    padding:
+                                    const EdgeInsets.all(16.0),
                                     child: Column(
                                       crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                      CrossAxisAlignment
+                                          .start,
                                       children: [
                                         Row(
                                           mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
+                                          MainAxisAlignment
+                                              .spaceBetween,
                                           children: [
                                             Expanded(
                                               child: Text(
-                                                data.itemname ?? "-",
-                                                style: const TextStyle(
+                                                itemName,
+                                                style:
+                                                const TextStyle(
                                                   fontSize: 16,
-                                                  fontWeight: FontWeight.bold,
+                                                  fontWeight:
+                                                  FontWeight
+                                                      .bold,
                                                 ),
                                               ),
                                             ),
                                           ],
                                         ),
                                         const SizedBox(height: 8),
-                                        const SizedBox(height: 8),
                                         Row(
                                           children: [
                                             Expanded(
-                                              child: _buildInfoTile(
+                                              child:
+                                              _buildInfoTile(
                                                 "Lot No",
-                                                data.lotno,
+                                                lotNo,
                                               ),
                                             ),
                                             Expanded(
-                                              child: _buildInfoTile(
+                                              child:
+                                              _buildInfoTile(
                                                 "Good Qty",
-                                                data.goodQty?.toString(),
+                                                goodQty,
                                               ),
                                             ),
                                           ],
@@ -574,12 +1241,35 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
-                              onPressed: () {
-                                // Submit logic
+                              onPressed: () async {
+                                final itemsToSubmit =
+                                _chalanBox.values
+                                    .toList()
+                                    .cast<Map>();
+
+                                if (itemsToSubmit.isEmpty) {
+                                  ScaffoldMessenger.of(context)
+                                      .showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          "No items to submit"),
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                // TODO: ekhane API / Bloc diye submit korba
+                                // itemsToSubmit e sob Map data ache
+
+                                await _chalanBox.clear();
+
+                                if (!mounted) return;
+                                Navigator.of(context).pop();
                               },
                               child: const Text(
                                 'Submit',
-                                style: TextStyle(color: Colors.white),
+                                style: TextStyle(
+                                    color: Colors.white),
                               ),
                             ),
                           ),
@@ -603,7 +1293,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label,
-            style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            style:
+            const TextStyle(fontSize: 12, color: Colors.grey)),
         const SizedBox(height: 2),
         Text(
           value ?? "-",
@@ -614,13 +1305,4 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     );
   }
 }
-
-
-
-
-
-
-
-
-
 
