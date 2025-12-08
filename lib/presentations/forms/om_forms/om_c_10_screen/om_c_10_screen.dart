@@ -45,12 +45,6 @@ class OmC10Screen extends StatelessWidget {
 
 
 
-
-
-
-
-
-
 class OmC9ScreenBody extends StatefulWidget {
   const OmC9ScreenBody({super.key, required this.fromName});
   final String fromName;
