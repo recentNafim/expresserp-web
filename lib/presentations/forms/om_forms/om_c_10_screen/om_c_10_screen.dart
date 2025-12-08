@@ -517,10 +517,10 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                 return Dismissible(
                                   key: ValueKey('$lotNo-$itemName-$index'),
                                   direction:
-                                  DismissDirection.endToStart,
+                                  DismissDirection.startToEnd,
                                   background: Container(
                                     alignment:
-                                    Alignment.centerRight,
+                                    Alignment.centerLeft,
                                     padding: const EdgeInsets
                                         .symmetric(
                                         horizontal: 20),
