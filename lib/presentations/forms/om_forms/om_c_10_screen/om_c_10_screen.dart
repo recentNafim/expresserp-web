@@ -637,6 +637,10 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.green,
+                             ),
+
                               onPressed: () async {
                                 final itemsToSubmit =
                                 _chalanBox.values
@@ -663,7 +667,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                                 Navigator.of(context).pop();
                               },
                               child: const Text(
-                                'Submit',
+                                'Transect',
                                 style: TextStyle(
                                     color: Colors.white),
                               ),
