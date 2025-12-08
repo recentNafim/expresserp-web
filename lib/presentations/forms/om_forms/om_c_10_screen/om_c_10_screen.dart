@@ -1067,6 +1067,66 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
               children: [
                 const SizedBox(height: 10),
 
+                // /// FROM DEPOT
+                // DropdownButtonFormField<DepotModel>(
+                //   value: _selectedFromDepot,
+                //   decoration: const InputDecoration(
+                //     labelText: 'Select from Depot',
+                //     border: OutlineInputBorder(),
+                //     isDense: true,
+                //   ),
+                //   isExpanded: true,
+                //   items: _depotList
+                //       .map(
+                //         (d) => DropdownMenuItem<DepotModel>(
+                //       value: d,
+                //       child: Text(d.organizationName),
+                //     ),
+                //   )
+                //       .toList(),
+                //   // 🔐 Jodi list-e item thake, dropdown disabled
+                //   onChanged: _depotList.isEmpty || _hasChalanItems
+                //       ? null
+                //       : (value) {
+                //     setState(() {
+                //       _selectedFromDepot = value;
+                //     });
+                //   },
+                // ),
+                //
+                // const SizedBox(height: 20),
+                //
+                // /// TO DEPOT
+                // DropdownButtonFormField<DepotModel>(
+                //   value: _selectedToDepot,
+                //   decoration: const InputDecoration(
+                //     labelText: 'Select to Depot',
+                //     border: OutlineInputBorder(),
+                //     isDense: true,
+                //   ),
+                //   isExpanded: true,
+                //   items: _depotList
+                //       .map(
+                //         (d) => DropdownMenuItem<DepotModel>(
+                //       value: d,
+                //       child: Text(d.organizationName),
+                //     ),
+                //   )
+                //       .toList(),
+                //   // 🔐 Jodi list-e item thake, dropdown disabled
+                //   onChanged: _depotList.isEmpty || _hasChalanItems
+                //       ? null
+                //       : (value) {
+                //     setState(() {
+                //       _selectedToDepot = value;
+                //     });
+                //   },
+                // ),
+
+
+
+
+
                 /// FROM DEPOT
                 DropdownButtonFormField<DepotModel>(
                   value: _selectedFromDepot,
@@ -1077,6 +1137,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                   ),
                   isExpanded: true,
                   items: _depotList
+                  // 🔐 To Depot এ যেটা selected আছে, সেটা list থেকে বাদ
+                      .where((d) => d != _selectedToDepot)
                       .map(
                         (d) => DropdownMenuItem<DepotModel>(
                       value: d,
@@ -1084,12 +1146,17 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                     ),
                   )
                       .toList(),
-                  // 🔐 Jodi list-e item thake, dropdown disabled
+                  // 🔐 Jodi list empty hoy or already items add kora thake -> disabled
                   onChanged: _depotList.isEmpty || _hasChalanItems
                       ? null
                       : (value) {
                     setState(() {
                       _selectedFromDepot = value;
+
+                      // 🔁 jodi same value To Depot-e already thake, oita clear kore dibo
+                      if (_selectedToDepot == _selectedFromDepot) {
+                        _selectedToDepot = null;
+                      }
                     });
                   },
                 ),
@@ -1106,6 +1173,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                   ),
                   isExpanded: true,
                   items: _depotList
+                  // 🔐 From Depot এ যেটা selected আছে, সেটা list থেকে বাদ
+                      .where((d) => d != _selectedFromDepot)
                       .map(
                         (d) => DropdownMenuItem<DepotModel>(
                       value: d,
@@ -1113,15 +1182,31 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                     ),
                   )
                       .toList(),
-                  // 🔐 Jodi list-e item thake, dropdown disabled
                   onChanged: _depotList.isEmpty || _hasChalanItems
                       ? null
                       : (value) {
                     setState(() {
                       _selectedToDepot = value;
+
+                      // 🔁 jodi same value From Depot-e already thake, oita clear kore dibo
+                      if (_selectedFromDepot == _selectedToDepot) {
+                        _selectedFromDepot = null;
+                      }
                     });
                   },
                 ),
+
+
+
+
+
+
+
+
+
+
+
+
 
                 if (_isLoadingDepot)
                   const Padding(
