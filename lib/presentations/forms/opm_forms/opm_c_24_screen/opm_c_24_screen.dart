@@ -126,7 +126,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
                         Text('Lot No : ${data.lotno ?? 0}'),
                         Text('Batch No : ${data.fpono ?? 0}'),
-                        Text('Buyer : ${data.buyername ?? 0}'),
+                        Text("${data?.jobno ?? ""}"),
 
                         // jodi aro field thake (lot, jo, etc.) ekhane add korte paro:
                         // Text('Lot : ${data.lotno ?? ""}'),
