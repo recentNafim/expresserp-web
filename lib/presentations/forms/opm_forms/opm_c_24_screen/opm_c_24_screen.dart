@@ -59,7 +59,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "****"+widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         child: Column(
@@ -74,7 +74,89 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                 }
               },
             ),
+
+
+
+
+
+
+
+
+            const SizedBox(height: 8),
+
+            // 👉 QR scan er data show
+            BlocBuilder<ItemQrCubit, ItemQrState>(
+              builder: (context, state) {
+                // 1) initial hole kichu show korbo na
+                if (state is ItemQrInitial) {
+                  return const SizedBox.shrink();
+                }
+
+                // 2) error hole error text show korte paro
+                if (state is ItemQrDataError) {
+                  return Text(
+                    'Invalid QR / Parse error',
+                    style: textTheme.bodyMedium!
+                        .copyWith(color: Colors.red, fontWeight: FontWeight.bold),
+                  );
+                }
+
+                // 3) data load hoile nice formatted container show
+                if (state is ItemQrDataLoaded) {
+                  final data = state.userBatchQrData;
+
+                  return Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.blueAccent,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          data.itemname ?? '',
+                          style: textTheme.bodyMedium!.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text('Good Qty : ${data.goodQty ?? 0}'),
+
+                        Text('Lot No : ${data.lotno ?? 0}'),
+                        Text('Batch No : ${data.fpono ?? 0}'),
+                        Text('Buyer : ${data.buyername ?? 0}'),
+
+                        // jodi aro field thake (lot, jo, etc.) ekhane add korte paro:
+                        // Text('Lot : ${data.lotno ?? ""}'),
+                        // Text('FPO : ${data.fpo ?? ""}'),
+                      ],
+                    ),
+                  );
+                }
+
+                // safe fallback
+                return const SizedBox.shrink();
+              },
+            ),
+
             const SizedBox(height: 5),
+
+
+
+
+
+
+            const SizedBox(height: 5),
+
+
+
+
+
+
+
+
             Expanded(
               child: BlocBuilder<TestListBloc, TestListState>(
                 builder: (context, state) {
