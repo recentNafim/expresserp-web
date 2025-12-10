@@ -36,7 +36,7 @@ class _ModuleScreenBodyState extends State<ModuleScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.moduleName),
+      appBar: CommonAppBar(appBartitle: "***123***"+widget.moduleName),
       resizeToAvoidBottomInset: false,
       body: CustomPaint(
         painter: CustomShapePainter(),

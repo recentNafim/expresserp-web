@@ -102,7 +102,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: const CommonAppBar(appBartitle: "Sample Create"),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         margin: const EdgeInsets.fromLTRB(0, 8, 0, 50),

@@ -69,6 +69,7 @@ import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_update_screen/user_profile_update_screen.dart';
 
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
+import '../../presentations/forms/opm_forms/opm_c_31_screen/opm_c_31_screen.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -204,6 +205,9 @@ class AppNavigation {
           return const OpmProdSupervisorScreen();
         },
       ),
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: OpmC1Screen.routePath,
@@ -212,6 +216,9 @@ class AppNavigation {
           return OpmC1Screen(fromName: state.extra as String);
         },
       ),
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: OpmC2Screen.routePath,
@@ -349,6 +356,18 @@ class AppNavigation {
           return OpmC30Screen(fromName: state.extra as String);
         },
       ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: OpmC31Screen.routePath,
+        name: OpmC31Screen.routeName,
+        builder: (context, state) {
+          return OpmC31Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: OmC1Screen.routePath,
