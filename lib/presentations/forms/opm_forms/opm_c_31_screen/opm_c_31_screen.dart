@@ -47,8 +47,8 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
   String? _selectedOrganization;
   String? _selectedStockType;
-  late TextEditingController _batchNoController;
-  late FocusNode _batchNoFocusNode;
+  late TextEditingController _SampleNoController;
+  late FocusNode _SampleNoFocusNode;
 
 
   final List<String> _organizationList = [
@@ -82,9 +82,9 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
     super.initState();
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     context.read<TestListBloc>().add(GetTestList());
-    _batchNoController = TextEditingController();
-    _batchNoFocusNode = FocusNode();
-    _batchNoController.addListener(() {
+    _SampleNoController = TextEditingController();
+    _SampleNoFocusNode = FocusNode();
+    _SampleNoController.addListener(() {
       setState(() {});
     });
   }
@@ -105,15 +105,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
         child: Column(
           children: [
             const SizedBox(height: 10),
-            ReadQrWidget(
-              qrType: "Item QR",
-              onPressed: () async {
-                var data = await buildScanner(context, controller);
-                if (context.mounted) {
-                  context.read<ItemQrCubit>().setItemData(itemQrData: data);
-                }
-              },
-            ),
 
 
 
@@ -122,64 +113,8 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
 
 
-            const SizedBox(height: 8),
-
-            // 👉 QR scan er data show
-            BlocBuilder<ItemQrCubit, ItemQrState>(
-              builder: (context, state) {
-                // 1) initial hole kichu show korbo na
-                if (state is ItemQrInitial) {
-                  return const SizedBox.shrink();
-                }
-
-                // 2) error hole error text show korte paro
-                if (state is ItemQrDataError) {
-                  return Text(
-                    'Invalid QR / Parse error',
-                    style: textTheme.bodyMedium!
-                        .copyWith(color: Colors.red, fontWeight: FontWeight.bold),
-                  );
-                }
-
-                // 3) data load hoile nice formatted container show
-                if (state is ItemQrDataLoaded) {
-                  final data = state.userBatchQrData;
-
-                  return Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.blueAccent.shade100,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          data.itemname ?? '',
-                          style: textTheme.bodyMedium!.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text('Good Qty : ${data.goodQty ?? 0}'),
-
-                        Text('Lot No : ${data.lotno ?? 0}'),
 
 
-
-                        // jodi aro field thake (lot, jo, etc.) ekhane add korte paro:
-                        // Text('Lot : ${data.lotno ?? ""}'),
-                        // Text('FPO : ${data.fpo ?? ""}'),
-                      ],
-                    ),
-                  );
-                }
-
-                // safe fallback
-                return const SizedBox.shrink();
-              },
-            ),
 
 
 
@@ -242,15 +177,15 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
 
                   // 🔹 NEW: jodi 'production' select kore tahole Batch No field dekhabo
-                  if (_selectedStockType?.toLowerCase() == 'production') ...[
+
                     const SizedBox(height: 10),
                     CommonTextFieldWidget(
-                      controller: _batchNoController,
-                      focusNode: _batchNoFocusNode,
-                      hintText: "Enter Batch Number",
+                      controller: _SampleNoController,
+                      focusNode: _SampleNoFocusNode,
+                      hintText: "Enter sample Number",
                       // labelText: "Batch Number", // iccha hole use korte paro
                     ),
-                  ],
+
 
                   const SizedBox(height: 12),
 
@@ -277,7 +212,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                         ),
                       ),
 
-                      child:  Text('Create',style: TextStyle(color: _isCreateButtonEnabled==true? Colors.white:Colors.black),),
+                      child:  Text('search',style: TextStyle(color: _isCreateButtonEnabled==true? Colors.white:Colors.black),),
                     ),
                   ),
 

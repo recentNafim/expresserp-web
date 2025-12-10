@@ -32,6 +32,37 @@ class OpmC24Screen extends StatelessWidget {
   }
 }
 
+
+
+class SampleInfo {
+  final String organization;
+  final String stockType;
+  final String? batchNo;
+  final String quantity;
+
+  // NEW: QR theke pawa data
+  final String? itemName;
+  final String? lotNo;
+
+  SampleInfo({
+    required this.organization,
+    required this.stockType,
+    this.batchNo,
+    required this.quantity,
+    this.itemName,
+    this.lotNo,
+  });
+}
+
+
+
+
+
+
+
+
+
+
 class OpmC24ScreenBody extends StatefulWidget {
   const OpmC24ScreenBody({super.key, required this.fromName});
   final String fromName;
@@ -48,7 +79,10 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   String? _selectedOrganization;
   String? _selectedStockType;
   late TextEditingController _batchNoController;
+  late TextEditingController _quantityController;
   late FocusNode _batchNoFocusNode;
+  late FocusNode _quantityFocusNode;
+  final List<SampleInfo> _samples = [];
 
 
   final List<String> _organizationList = [
@@ -74,6 +108,10 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
       return _batchNoController.text.trim().isNotEmpty;
     }
 
+    if (_quantityController.text.trim().isNotEmpty!=true) {
+      return false;
+    }
+
     // onnanno stock type e batch lagbe na
     return true;
   }
@@ -87,8 +125,13 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     context.read<TestListBloc>().add(GetTestList());
     _batchNoController = TextEditingController();
+    _quantityController = TextEditingController();
     _batchNoFocusNode = FocusNode();
+    _quantityFocusNode = FocusNode();
     _batchNoController.addListener(() {
+      setState(() {});
+    });
+    _quantityController.addListener(() {
       setState(() {});
     });
   }
@@ -280,32 +323,64 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
                   const SizedBox(height: 12),
 
+
+
+                    CommonTextFieldWidget(
+                      controller: _quantityController,
+                      focusNode: _quantityFocusNode,
+                      hintText: "Enter Quantity",
+                      // labelText: "Batch Number", // iccha hole use korte paro
+                    ),
+
+
+                  const SizedBox(height: 12),
+
                   // 👉 Create button
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: _isCreateButtonEnabled
                           ? () {
-                        // ekhane tumi nijer sample create logic add korba
-                        // final org = _selectedOrganization;
-                        // final stock = _selectedStockType;
-                        // final batchNo = _batchNoController.text.trim();
+                        // 1) QR state theke item name & lot no nibo
+                        final qrState = context.read<ItemQrCubit>().state;
+                        String? itemName;
+                        String? lotNo;
+
+                        if (qrState is ItemQrDataLoaded) {
+                          itemName = qrState.userBatchQrData.itemname;
+                          lotNo = qrState.userBatchQrData.lotno?.toString();
+                        }
+
+                        // 2) create object from current form + qr data
+                        final sample = SampleInfo(
+                          organization: _selectedOrganization!,
+                          stockType: _selectedStockType!,
+                          batchNo: _selectedStockType?.toLowerCase() == 'production'
+                              ? _batchNoController.text.trim()
+                              : null,
+                          quantity: _quantityController.text.trim(),
+                          itemName: itemName,
+                          lotNo: lotNo,
+                        );
+
+                        setState(() {
+                          _samples.add(sample);
+                        });
+
+                        // 3) field clear kore deya
+                        _batchNoController.clear();
+                        _quantityController.clear();
                       }
                           : null,
-
-                      // 🔹 ALWAYS black text (enabled + disabled)
                       style: ButtonStyle(
                         foregroundColor: MaterialStateProperty.resolveWith<Color>(
-                              (states) {
-                            // enabled or disabled — sob somoy black
-                            return Colors.black;
-                          },
+                              (states) => Colors.black,
                         ),
                       ),
-
-                      child:  Text('Create',style: TextStyle(color: _isCreateButtonEnabled==true? Colors.white:Colors.black),),
+                      child: const Text('Create'),
                     ),
                   ),
+
 
                 ],
               ),
@@ -317,33 +392,74 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
 
 
+            Expanded(
+              child: _samples.isEmpty
+                  ? const SizedBox
+                  .shrink() // iccha hole "No sample added" text dite paro
+                  : ListView.separated(
+                itemCount: _samples.length,
+                separatorBuilder: (_, __) =>
+                const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final sample = _samples[index];
+                  return Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Colors.grey.shade300,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                      children: [
+
+                        Text(
+                          "${sample.itemName}",
+                          style: textTheme.bodyMedium!
+                              .copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+
+                        Text(
+                          "Lot No: ${sample.lotNo}",
+                          style: textTheme.bodyMedium!
+                              .copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+
+                        Text(
+                          "Org: ${sample.organization}",
+                          style: textTheme.bodyMedium!
+                              .copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text("Stock Type: ${sample.stockType}"),
+                        if (sample.batchNo != null &&
+                            sample.batchNo!.isNotEmpty)
+                          Text("Batch No: ${sample.batchNo}"),
+                        Text("Quantity: ${sample.quantity}"),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
 
 
-            // Expanded(
-            //   child: BlocBuilder<TestListBloc, TestListState>(
-            //     builder: (context, state) {
-            //       if (state.fetchStatus == RequestStatus.loading) {
-            //         return const Center(child: CircularProgressIndicator());
-            //       }
-            //       if (state.fetchStatus == RequestStatus.success) {
-            //         return ListView.separated(
-            //           padding: const EdgeInsets.symmetric(vertical: 10),
-            //           itemCount: state.testList.length,
-            //           itemBuilder: (context, index) {
-            //             return QcItemWidget(
-            //               index: index,
-            //               testItem: state.testList[index],
-            //             );
-            //           },
-            //           separatorBuilder: (context, index) {
-            //             return const SizedBox(height: 10);
-            //           },
-            //         );
-            //       }
-            //       return const SizedBox.shrink();
-            //     },
-            //   ),
-            // ),
+
+
+
+
+
 
 
           ],
@@ -515,3 +631,11 @@ class _QcItemWidgetContentState extends State<QcItemWidgetContent> {
     );
   }
 }
+
+
+
+
+
+
+
+
