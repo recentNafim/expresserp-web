@@ -12,7 +12,6 @@ import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/enums.dart';
 import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_24_screen/bloc/test_list_bloc.dart';
 
@@ -44,11 +43,54 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   late UserInfoModel loggedUser;
   MobileScannerController? controller = MobileScannerController();
 
+
+
+  String? _selectedOrganization;
+  String? _selectedStockType;
+  late TextEditingController _batchNoController;
+  late FocusNode _batchNoFocusNode;
+
+
+  final List<String> _organizationList = [
+    'PRAN Factory',
+    'RFL Factory',
+    'Corporate Office',
+    'Other Org',
+  ];
+
+  final List<String> _stockTypeList = [
+    'Inventory',
+    'production',
+  ];
+
+
+  bool get _isCreateButtonEnabled {
+    if (_selectedOrganization == null || _selectedStockType == null) {
+      return false;
+    }
+
+    // jodi 'production' select kore, tahole batch number must lagbe
+    if (_selectedStockType?.toLowerCase() == 'production') {
+      return _batchNoController.text.trim().isNotEmpty;
+    }
+
+    // onnanno stock type e batch lagbe na
+    return true;
+  }
+
+
+
+
   @override
   void initState() {
     super.initState();
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     context.read<TestListBloc>().add(GetTestList());
+    _batchNoController = TextEditingController();
+    _batchNoFocusNode = FocusNode();
+    _batchNoController.addListener(() {
+      setState(() {});
+    });
   }
 
   @override
@@ -59,9 +101,11 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "****"+widget.fromName),
+      resizeToAvoidBottomInset: false,
+      appBar: const CommonAppBar(appBartitle: "Sample Create"),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
+        margin: const EdgeInsets.fromLTRB(0, 8, 0, 50),
         child: Column(
           children: [
             const SizedBox(height: 10),
@@ -109,7 +153,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Colors.blueAccent,
+                      color: Colors.blueAccent.shade100,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Column(
@@ -125,8 +169,8 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                         Text('Good Qty : ${data.goodQty ?? 0}'),
 
                         Text('Lot No : ${data.lotno ?? 0}'),
-                        Text('Batch No : ${data.fpono ?? 0}'),
-                        Text("${data?.jobno ?? ""}"),
+
+
 
                         // jodi aro field thake (lot, jo, etc.) ekhane add korte paro:
                         // Text('Lot : ${data.lotno ?? ""}'),
@@ -141,7 +185,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
               },
             ),
 
-            const SizedBox(height: 5),
 
 
 
@@ -155,33 +198,154 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
 
 
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade200,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey.shade400),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "Sample Info",
+                    style: textTheme.bodyMedium!.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
 
+                  // 👉 Organization dropdown
+                  DropdownButtonFormField<String>(
+                    value: _selectedOrganization,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Select Organization',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: _organizationList
+                        .map(
+                          (org) => DropdownMenuItem<String>(
+                        value: org,
+                        child: Text(org),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedOrganization = value;
+                      });
+                    },
+                  ),
 
-            Expanded(
-              child: BlocBuilder<TestListBloc, TestListState>(
-                builder: (context, state) {
-                  if (state.fetchStatus == RequestStatus.loading) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (state.fetchStatus == RequestStatus.success) {
-                    return ListView.separated(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      itemCount: state.testList.length,
-                      itemBuilder: (context, index) {
-                        return QcItemWidget(
-                          index: index,
-                          testItem: state.testList[index],
-                        );
-                      },
-                      separatorBuilder: (context, index) {
-                        return const SizedBox(height: 10);
-                      },
-                    );
-                  }
-                  return const SizedBox.shrink();
-                },
+                  const SizedBox(height: 10),
+
+                  // 👉 Stock Type dropdown
+                  DropdownButtonFormField<String>(
+                    value: _selectedStockType,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Select Stock Type',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    items: _stockTypeList
+                        .map(
+                          (st) => DropdownMenuItem<String>(
+                        value: st,
+                        child: Text(st),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedStockType = value;
+                      });
+                    },
+                  ),
+
+                  // 🔹 NEW: jodi 'production' select kore tahole Batch No field dekhabo
+                  if (_selectedStockType?.toLowerCase() == 'production') ...[
+                    const SizedBox(height: 10),
+                    CommonTextFieldWidget(
+                      controller: _batchNoController,
+                      focusNode: _batchNoFocusNode,
+                      hintText: "Enter Batch Number",
+                      // labelText: "Batch Number", // iccha hole use korte paro
+                    ),
+                  ],
+
+                  const SizedBox(height: 12),
+
+                  // 👉 Create button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _isCreateButtonEnabled
+                          ? () {
+                        // ekhane tumi nijer sample create logic add korba
+                        // final org = _selectedOrganization;
+                        // final stock = _selectedStockType;
+                        // final batchNo = _batchNoController.text.trim();
+                      }
+                          : null,
+
+                      // 🔹 ALWAYS black text (enabled + disabled)
+                      style: ButtonStyle(
+                        foregroundColor: MaterialStateProperty.resolveWith<Color>(
+                              (states) {
+                            // enabled or disabled — sob somoy black
+                            return Colors.black;
+                          },
+                        ),
+                      ),
+
+                      child:  Text('Create',style: TextStyle(color: _isCreateButtonEnabled==true? Colors.white:Colors.black),),
+                    ),
+                  ),
+
+                ],
               ),
             ),
+
+
+
+
+
+
+
+
+
+            // Expanded(
+            //   child: BlocBuilder<TestListBloc, TestListState>(
+            //     builder: (context, state) {
+            //       if (state.fetchStatus == RequestStatus.loading) {
+            //         return const Center(child: CircularProgressIndicator());
+            //       }
+            //       if (state.fetchStatus == RequestStatus.success) {
+            //         return ListView.separated(
+            //           padding: const EdgeInsets.symmetric(vertical: 10),
+            //           itemCount: state.testList.length,
+            //           itemBuilder: (context, index) {
+            //             return QcItemWidget(
+            //               index: index,
+            //               testItem: state.testList[index],
+            //             );
+            //           },
+            //           separatorBuilder: (context, index) {
+            //             return const SizedBox(height: 10);
+            //           },
+            //         );
+            //       }
+            //       return const SizedBox.shrink();
+            //     },
+            //   ),
+            // ),
+
+
           ],
         ),
       ),
@@ -280,7 +444,7 @@ class _QcItemWidgetContentState extends State<QcItemWidgetContent> {
           //     );
         },
         background: Container(
-          decoration: BoxDecoration(color: Colors.pink.shade800),
+          decoration: BoxDecoration(color: Colors.green.shade400),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
@@ -332,12 +496,16 @@ class _QcItemWidgetContentState extends State<QcItemWidgetContent> {
                     hintText: "Change Quality",
                     items: widget.testItem.testParams,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   CommonTextFieldWidget(
                     controller: addCommentController,
                     focusNode: addCommentFocusNode,
-                    labelText: "Add Comment",
+                    // labelText: "Add Comment",
+                    hintText: "Add Comment",
                   ),
+
+
+
                 ],
               ),
             ),
