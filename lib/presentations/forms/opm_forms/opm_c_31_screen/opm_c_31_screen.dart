@@ -1,3 +1,8 @@
+
+
+
+
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -13,11 +18,12 @@ import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/bloc/
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/bloc/task_save_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/widgets/exAuto_task_save_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/widgets/task_widget_quality.dart';
-import '../../../../app_data/models/task_info_response.dart';
+
+import '../../../../app_data/models/task_info_response.dart'; // ✅ ONLY TaskInfo source
+import '../../../../app_data/models/test_task_info.dart'; // ✅ TestTaskInfo + TaskTestItem
+import '../../../../common_widgets/custom_dropdown_search.dart';
 import '../../../../global_blocs/cubit/variable_state_handler_cubit.dart';
-
-
-
+ // ✅ shared enum
 
 enum TaskStatusType {
   pending("Pending"),
@@ -37,6 +43,7 @@ enum TaskStatusType {
 
 
 
+
 class OpmC31Screen extends StatelessWidget {
   const OpmC31Screen({super.key, required this.fromName});
   static const String routeName = "OPM-C-31-SCREEN";
@@ -49,7 +56,6 @@ class OpmC31Screen extends StatelessWidget {
       providers: [
         BlocProvider(create: (context) => ItemQrCubit()),
         BlocProvider(create: (context) => TestListBloc(getService())),
-        // 🔹 TaskInfoBloc o ekhane provide korlam
         BlocProvider(create: (context) => TaskInfoBloc(getService())),
         BlocProvider(create: (context) => TaskSaveBloc(getService())),
         BlocProvider(create: (context) => ExAutoTaskSaveBloc(getService())),
@@ -67,7 +73,6 @@ class OpmC24ScreenBody extends StatefulWidget {
   State<OpmC24ScreenBody> createState() => _OpmC24ScreenBodyState();
 }
 
-/// ekhaner form er list item model
 class SampleSearchInfo {
   final String organization;
   final String sampleNo;
@@ -82,9 +87,29 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   late UserInfoModel loggedUser;
   MobileScannerController? controller = MobileScannerController();
 
+  /// ✅ helper: make sure list always uses TaskInfo type but can carry tests
+  TaskInfo _ensureTestTask(TaskInfo t) {
+    if (t is TestTaskInfo) return t;
+    return TestTaskInfo(
+      assignedTo: t.assignedTo,
+      tasksid: t.tasksid,
+      taskName: t.taskName,
+      taskDept: t.taskDept,
+      parentTaskName: t.parentTaskName,
+      jobOrderNo: t.jobOrderNo,
+      taskStartDate: t.taskStartDate,
+      taskCreactionDate: t.taskCreactionDate,
+      taskCompletionDate: t.taskCompletionDate,
+      taskStatus: t.taskStatus,
+      projectName: t.projectName,
+      refNo: t.refNo,
+      testList: const [],
+    );
+  }
 
+  /// ✅ IMPORTANT: List<TaskInfo> (NOT List<TestTaskInfo>)
   List<TaskInfo> dummyTaskList = [
-    TaskInfo(
+    TestTaskInfo(
       assignedTo: "Mr. QA User",
       tasksid: 1001,
       taskName: "Dummy - Check raw material quality",
@@ -97,8 +122,18 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
       taskStatus: "Pending",
       projectName: "OPM Demo Project",
       refNo: 1,
+      testList: [
+        TaskTestItem(testName: "Visual OK?", inputType: TestInputType.yesNo),
+        TaskTestItem(testName: "Remarks", inputType: TestInputType.entry),
+        TaskTestItem(
+          testName: "Moisture (%)",
+          inputType: TestInputType.range,
+          minValue: 1,
+          maxValue: 10,
+        ),
+      ],
     ),
-    TaskInfo(
+    TestTaskInfo(
       assignedTo: "Production Incharge",
       tasksid: 1002,
       taskName: "Dummy - Line inspection of Product A",
@@ -111,8 +146,18 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
       taskStatus: "Start",
       projectName: "OPM Demo Project",
       refNo: 2,
+      testList: [
+        TaskTestItem(testName: "Machine Running?", inputType: TestInputType.yesNo),
+        TaskTestItem(testName: "Line Note", inputType: TestInputType.entry),
+        TaskTestItem(
+          testName: "Output Rate",
+          inputType: TestInputType.range,
+          minValue: 50,
+          maxValue: 200,
+        ),
+      ],
     ),
-    TaskInfo(
+    TestTaskInfo(
       assignedTo: "Final QA Officer",
       tasksid: 1003,
       taskName: "Dummy - Approve final batch",
@@ -125,38 +170,42 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
       taskStatus: "Completed",
       projectName: "OPM Demo Project",
       refNo: 3,
+      testList: [
+        TaskTestItem(testName: "Packaging OK?", inputType: TestInputType.yesNo),
+        TaskTestItem(testName: "Final Comment", inputType: TestInputType.entry),
+        TaskTestItem(
+          testName: "Weight (gm)",
+          inputType: TestInputType.range,
+          minValue: 950,
+          maxValue: 1050,
+        ),
+      ],
     ),
   ];
+
+  String _taskSearchQuery = "";
+
+  void _applyTaskSearch() {
+    setState(() {
+      _taskSearchQuery = _SampleNoController.text.trim();
+    });
+
+    FocusScope.of(context).unfocus(); // keyboard hide
+  }
+
 
   String? _selectedOrganization;
 
   late TextEditingController _SampleNoController;
   late FocusNode _SampleNoFocusNode;
 
-  final List<String> _organizationList = [
-    'PRAN Factory',
-    'RFL Factory',
-    'Corporate Office',
-    'Other Org',
-  ];
-
-  /// ekhane shob search entry rakhbo
   final List<SampleSearchInfo> _sampleList = [];
 
-  /// Task list er jonno state holder map
-  final Map<int, VariableStateHandlerCubit<TaskStatusType>> taskStatusTypeCubits =
-  {};
+  final Map<int, VariableStateHandlerCubit<TaskStatusType>> taskStatusTypeCubits = {};
 
   bool get _isCreateButtonEnabled {
-    if (_selectedOrganization == null) {
-      return false;
-    }
-
-    // sample number must filled
-    if (_SampleNoController.text.trim().isEmpty) {
-      return false;
-    }
-
+    if (_selectedOrganization == null) return false;
+    if (_SampleNoController.text.trim().isEmpty) return false;
     return true;
   }
 
@@ -168,13 +217,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
     _SampleNoController = TextEditingController();
     _SampleNoFocusNode = FocusNode();
-
-    _SampleNoController.addListener(() {
-      setState(() {});
-    });
-
-    // jodi TaskInfoBloc er initial load event thake, ekhane dispatch korte paro
-    // context.read<TaskInfoBloc>().add(GetTaskInfo());
+    _SampleNoController.addListener(() => setState(() {}));
   }
 
   @override
@@ -198,119 +241,38 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
             const SizedBox(height: 10),
             const SizedBox(height: 5),
 
-            /// SAMPLE INFO FORM
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade200,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.grey.shade400),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Sample Info",
-                    style: textTheme.bodyMedium!.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
+            TextField(
+              controller: _SampleNoController,
+              focusNode: _SampleNoFocusNode,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _applyTaskSearch(), // keyboard search press
+              decoration: InputDecoration(
+                hintText: "Search tasks (sample/job/task)...",
+                isDense: true,
+                border: OutlineInputBorder(
 
-                  // 👉 Organization dropdown
-                  DropdownButtonFormField<String>(
-                    value: _selectedOrganization,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Select Organization',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                    items: _organizationList
-                        .map(
-                          (org) => DropdownMenuItem<String>(
-                        value: org,
-                        child: Text(org),
-                      ),
-                    )
-                        .toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        _selectedOrganization = value;
-                      });
-                    },
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  CommonTextFieldWidget(
-                    controller: _SampleNoController,
-                    focusNode: _SampleNoFocusNode,
-                    hintText: "Enter sample Number",
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // 👉 search button
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _isCreateButtonEnabled
-                          ? () {
-                        final sample = SampleSearchInfo(
-                          organization: _selectedOrganization!,
-                          sampleNo: _SampleNoController.text.trim(),
-                        );
-
-                        setState(() {
-                          _sampleList.add(sample);
-                        });
-
-                        // field clear
-                        _SampleNoController.clear();
-                      }
-                          : null,
-
-                      // 🔹 ALWAYS black text (enabled + disabled)
-                      style: ButtonStyle(
-                        foregroundColor:
-                        MaterialStateProperty.resolveWith<Color>(
-                              (states) {
-                            // enabled or disabled — sob somoy black
-                            return Colors.black;
-                          },
-                        ),
-                      ),
-                      child: Text(
-                        'search',
-                        style: TextStyle(
-                          color: _isCreateButtonEnabled == true
-                              ? Colors.white
-                              : Colors.black,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                // ✅ suffix search icon (clickable)
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.search),
+                  onPressed: _applyTaskSearch, // ✅ icon click => filter apply
+                ),
               ),
             ),
 
             const SizedBox(height: 10),
 
-            /// NICHE - SAMPLE LIST + TASK LIST (ekta Expanded er moddhe)
             Expanded(
               child: Column(
                 children: [
-                  // choto height e sample list dekhabo jodi data thake
                   if (_sampleList.isNotEmpty) ...[
                     SizedBox(
                       height: 120,
                       child: ListView.separated(
                         padding: const EdgeInsets.only(top: 4),
                         itemCount: _sampleList.length,
-                        separatorBuilder: (_, __) =>
-                        const SizedBox(height: 8),
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
                         itemBuilder: (context, index) {
                           final sample = _sampleList[index];
                           return Container(
@@ -318,18 +280,14 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: Colors.grey.shade300,
-                              ),
+                              border: Border.all(color: Colors.grey.shade300),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   "${index + 1}. ${sample.organization}",
-                                  style: textTheme.bodyMedium!.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                  style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(height: 2),
                                 Text("Sample No: ${sample.sampleNo}"),
@@ -342,115 +300,53 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                     const SizedBox(height: 8),
                   ],
 
-                  /// 🔹 TASK LIST (BlocBuilder diye)
-
-
-
-                  // Expanded(
-                  //   child: BlocBuilder<TaskInfoBloc, TaskInfoState>(
-                  //     builder: (context, state) {
-                  //       if (state is TaskInfoLoading) {
-                  //         return const Center(
-                  //           child: CircularProgressIndicator(),
-                  //         );
-                  //       }
-                  //
-                  //       /// 🔹 dummy TaskInfo list (only for UI show)
-                  //
-                  //
-                  //       /// 🔹 kon list dekhabo? real data thakle oita, na thakle dummy
-                  //       late List<TaskInfo> listToShow;
-                  //
-                  //       if (state is TaskInfoSuccess && state.taskInfoFilterList.isNotEmpty) {
-                  //         listToShow = state.taskInfoFilterList;
-                  //       } else {
-                  //         // jodi success na ba empty hoy -> dummy dekhabo
-                  //         listToShow = dummyTaskList;
-                  //       }
-                  //
-                  //       return ListView.separated(
-                  //         itemBuilder: (context, index) {
-                  //           final data = listToShow[index];
-                  //           print("TASK ROW => $data");
-                  //
-                  //           return TaskWidgetQualityManager(
-                  //             taskStatusTypeCubit: taskStatusTypeCubits.putIfAbsent(
-                  //               data.tasksid ?? index, // tasksid null holeo fallback
-                  //                   () => VariableStateHandlerCubit<TaskStatusType>(),
-                  //             ),
-                  //             index: index,
-                  //             data: data,
-                  //           );
-                  //         },
-                  //         separatorBuilder: (context, index) => const SizedBox(
-                  //           height: 10,
-                  //         ),
-                  //         itemCount: listToShow.length,
-                  //       );
-                  //     },
-                  //   ),
-                  // ),
-
-
-
-
                   Expanded(
                     child: BlocBuilder<TaskInfoBloc, TaskInfoState>(
                       builder: (context, state) {
                         if (state is TaskInfoLoading) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
+                          return const Center(child: CircularProgressIndicator());
                         }
 
-                        /// 🔹 kon list use hobe? real data paile oita, naile dummy
                         final bool useRealData =
                             state is TaskInfoSuccess && state.taskInfoFilterList.isNotEmpty;
 
-                        final List<TaskInfo> listToShow =
-                        useRealData ? state.taskInfoFilterList : dummyTaskList;
+                        // ✅ keep everything as List<TaskInfo>
+                        final List<TaskInfo> listToShow = useRealData
+                            ? (state as TaskInfoSuccess)
+                            .taskInfoFilterList
+                            .map<TaskInfo>(_ensureTestTask)
+                            .toList()
+                            : dummyTaskList;
 
                         return ListView.separated(
                           itemBuilder: (context, index) {
                             final data = listToShow[index];
-                            print("TASK ROW => $data");
 
                             return TaskWidgetQualityManager(
-                              data: data,
+                              data: data, // ✅ TaskInfo from task_info_response.dart
                               index: index,
                               taskStatusTypeCubit: taskStatusTypeCubits.putIfAbsent(
                                 data.tasksid ?? index,
                                     () => VariableStateHandlerCubit<TaskStatusType>(),
                               ),
-
-                              /// 🔹 real vs dummy info pathacchi
                               isDummy: !useRealData,
-
-                              /// 🔹 jodi dummy hoy tahole swipe success e dummy list theke remove korbo
                               onDummyDismiss: !useRealData
                                   ? () {
-                                setState(() {
-                                  dummyTaskList.removeAt(index);
-                                });
+                                setState(() => dummyTaskList.removeAt(index));
                               }
                                   : null,
                             );
                           },
-                          separatorBuilder: (context, index) => const SizedBox(
-                            height: 10,
-                          ),
+                          separatorBuilder: (_, __) => const SizedBox(height: 10),
                           itemCount: listToShow.length,
                         );
+
+
+
+
                       },
                     ),
                   ),
-
-
-
-
-
-
-
                 ],
               ),
             ),
@@ -460,5 +356,3 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
     );
   }
 }
-
-

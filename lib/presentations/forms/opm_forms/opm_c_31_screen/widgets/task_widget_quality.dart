@@ -1,3 +1,5 @@
+
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -12,7 +14,11 @@ import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/bloc/
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/bloc/task_save_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/widgets/exAuto_task_save_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/widgets/note_dialog_widget_quality.dart';
+
 import '../opm_c_31_screen.dart';
+
+// ✅ ADD THIS IMPORT (TestTaskInfo + TaskTestItem + TestInputType)
+import 'package:pran_rfl_erp/app_data/models/test_task_info.dart';
 
 class TaskWidgetQualityManager extends StatelessWidget {
   const TaskWidgetQualityManager({
@@ -48,24 +54,6 @@ class TaskWidgetQualityManager extends StatelessWidget {
   }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 class TaskWidgetQualityManagerContent extends StatelessWidget {
   const TaskWidgetQualityManagerContent({
     super.key,
@@ -87,14 +75,15 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ tests list (only if data is TestTaskInfo)
+    final List<TaskTestItem> tests =
+    data is TestTaskInfo ? (data as TestTaskInfo).testList : <TaskTestItem>[];
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Dismissible(
         key: Key(data.tasksid.toString()),
-        direction: context
-            .watch<VariableStateHandlerCubit<TaskStatusType>>()
-            .state !=
-            null
+        direction: context.watch<VariableStateHandlerCubit<TaskStatusType>>().state != null
             ? DismissDirection.startToEnd
             : DismissDirection.none,
         dismissThresholds: const {DismissDirection.startToEnd: 0.8},
@@ -129,11 +118,8 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                 false;
 
             if (result) {
-              // parent-er dummy list theke remove
               onDummyDismiss?.call();
             }
-
-            // true => Dismissible o tree theke remove korbe
             return result;
           }
 
@@ -167,15 +153,12 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
             return false;
           }
 
-          final status =
-              context.read<VariableStateHandlerCubit<TaskStatusType>>().state;
+          final status = context.read<VariableStateHandlerCubit<TaskStatusType>>().state;
           if (status == null) {
-            // status select na korle dismiss korbo na
             return false;
           }
 
-          final loggedUser =
-          context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+          final loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
           // 🔹 main task update
           context.read<TaskSaveBloc>().add(
@@ -203,8 +186,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
 
           // 🔹 TaskSaveBloc er result er opor depend kore dismiss korbo
           final completer = Completer<bool>();
-          final subscription =
-          context.read<TaskSaveBloc>().stream.listen((state) {
+          final subscription = context.read<TaskSaveBloc>().stream.listen((state) {
             if (state is TaskSaveSuccess) {
               completer.complete(true);
             } else if (state is TaskSaveError) {
@@ -219,14 +201,10 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
         },
 
         onDismissed: (direction) {
-          // dummy case: parent already list theke remove koreche
           if (isDummy) return;
 
-          // real case: bloc thekeo remove kore dibo
           context.read<TaskInfoBloc>().add(RemoveTaskInfo(index: index));
-          context
-              .read<VariableStateHandlerCubit<TaskStatusType>>()
-              .reset();
+          context.read<VariableStateHandlerCubit<TaskStatusType>>().reset();
         },
 
         background: Container(
@@ -245,7 +223,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
           ),
         ),
 
-        /// 🔹 main card UI – TaskWidget er moto
+        /// 🔹 main card UI – unchanged
         child: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
@@ -260,7 +238,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color.fromARGB(255, 201, 208, 247),
+              color: Colors.blue.shade100,//.fromARGB(255, 201, 208, 247),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
@@ -294,14 +272,14 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Flexible(
-                      child: Text(
-                        data.jobOrderNo ?? "",
-                        style: textTheme.bodyMedium!.copyWith(
-                          color: appTheme.primary,
-                        ),
-                      ),
-                    ),
+                    // Flexible(
+                    //   child: Text(
+                    //     data.jobOrderNo ?? "",
+                    //     style: textTheme.bodyMedium!.copyWith(
+                    //       color: appTheme.primary,
+                    //     ),
+                    //   ),
+                    // ),
                     const SizedBox(width: 10),
                     Flexible(
                       child: Container(
@@ -376,24 +354,28 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   border: TableBorder.all(width: 1, color: Colors.black),
                   children: [
-                    TableRow(
-                      decoration: const BoxDecoration(
-                        color: Color.fromARGB(255, 217, 224, 243),
-                      ),
-                      children: [
-                        const Padding(
-                          padding: EdgeInsets.all(5.0),
-                          child: Text("Creatn Date"),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(5.0),
-                          child: Text(
-                            _safeFormatDate(data.taskCreactionDate),
-                            style: textTheme.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    ),
+                    // TableRow(
+                    //   decoration: const BoxDecoration(
+                    //     color: Color.fromARGB(255, 217, 224, 243),
+                    //   ),
+                    //   children: [
+                    //     const Padding(
+                    //       padding: EdgeInsets.all(5.0),
+                    //       child: Text("Creatn Date"),
+                    //     ),
+                    //     Padding(
+                    //       padding: const EdgeInsets.all(5.0),
+                    //       child: Text(
+                    //         _safeFormatDate(data.taskCreactionDate),
+                    //         style: textTheme.bodyMedium,
+                    //       ),
+                    //     ),
+                    //   ],
+                    // ),
+
+
+
+
                     TableRow(
                       decoration: const BoxDecoration(
                         color: Color.fromARGB(255, 163, 176, 214),
@@ -419,7 +401,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                       children: [
                         const Padding(
                           padding: EdgeInsets.all(5.0),
-                          child: Text("StCm Date"),
+                          child: Text("End Date"),
                         ),
                         Padding(
                           padding: const EdgeInsets.all(5.0),
@@ -445,8 +427,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                         onChanged: (value) {
                           if (value != null) {
                             context
-                                .read<
-                                VariableStateHandlerCubit<TaskStatusType>>()
+                                .read<VariableStateHandlerCubit<TaskStatusType>>()
                                 .update(value);
                           }
                         },
@@ -456,6 +437,15 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                     ),
                   ],
                 ),
+
+                // ✅ ✅ ✅ এখানে শুধু Test List add করা হলো (tile design unchanged)
+                if (tests.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TaskTestsSection(
+                    tests: tests,
+                    taskId: data.tasksid ?? index,
+                  ),
+                ],
               ],
             ),
           ),
@@ -481,6 +471,272 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
     } catch (_) {
       return date;
     }
+  }
+}
+
+/// ✅ New widget: tests section (added at bottom, no impact on existing design)
+
+
+
+class TaskTestsSection extends StatefulWidget {
+  const TaskTestsSection({
+    super.key,
+    required this.tests,
+    required this.taskId,
+  });
+
+  final List<TaskTestItem> tests;
+  final int taskId;
+
+  @override
+  State<TaskTestsSection> createState() => _TaskTestsSectionState();
+}
+
+class _TaskTestsSectionState extends State<TaskTestsSection> {
+  late List<TaskTestItem> _tests;
+
+  final Map<int, TextEditingController> _entryCtrls = {};
+
+  // ✅ range এর জন্য ২টা controller
+  final Map<int, TextEditingController> _rangeMinCtrls = {};
+  final Map<int, TextEditingController> _rangeMaxCtrls = {};
+
+  // ✅ local values (model change ছাড়াই)
+  final Map<int, double?> _rangeMinValues = {};
+  final Map<int, double?> _rangeMaxValues = {};
+  final Map<int, String?> _rangeErrors = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _tests = List<TaskTestItem>.from(widget.tests);
+
+    for (int i = 0; i < _tests.length; i++) {
+      final t = _tests[i];
+
+      if (t.inputType == TestInputType.entry) {
+        _entryCtrls[i] = TextEditingController(text: t.valueEntry ?? "");
+      } else if (t.inputType == TestInputType.range) {
+        // ✅ default empty (তুমি চাইলে prefill করতে পারো)
+        _rangeMinCtrls[i] = TextEditingController(text: "");
+        _rangeMaxCtrls[i] = TextEditingController(text: "");
+
+        _rangeMinValues[i] = null;
+        _rangeMaxValues[i] = null;
+        _rangeErrors[i] = null;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _entryCtrls.values) {
+      c.dispose();
+    }
+    for (final c in _rangeMinCtrls.values) {
+      c.dispose();
+    }
+    for (final c in _rangeMaxCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double? _tryParseDouble(String s) {
+    final v = s.trim();
+    if (v.isEmpty) return null;
+    return double.tryParse(v);
+  }
+
+  void _validateRange(int i, TaskTestItem t) {
+    final minIn = _rangeMinValues[i];
+    final maxIn = _rangeMaxValues[i];
+
+    String? err;
+
+    // basic: min <= max
+    if (minIn != null && maxIn != null && minIn > maxIn) {
+      err = "Min value cannot be greater than Max value";
+    }
+
+    // optional: allowed min/max constraints
+    if (err == null && t.minValue != null && minIn != null && minIn < t.minValue!) {
+      err = "Min must be ≥ ${t.minValue}";
+    }
+    if (err == null && t.maxValue != null && maxIn != null && maxIn > t.maxValue!) {
+      err = "Max must be ≤ ${t.maxValue}";
+    }
+
+    setState(() {
+      _rangeErrors[i] = err;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: const Color.fromARGB(255, 217, 224, 243),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.black, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: appTheme.tertiary,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "Test List",
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyMedium!.copyWith(
+                      color: appTheme.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          ..._tests.asMap().entries.map((entry) {
+            final i = entry.key;
+            final t = entry.value;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade100,//fromARGB(255, 201, 208, 247),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.black, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    "${i + 1}. ${t.testName ?? ""}",
+                    style: textTheme.bodyMedium!.copyWith(
+                      color: appTheme.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+
+                  // YES/NO
+                  if (t.inputType == TestInputType.yesNo)
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: const Text("Yes"),
+                          selected: t.valueYesNo == true,
+                          onSelected: (_) {
+                            setState(() {
+                              _tests[i] = t.copyWith(valueYesNo: true);
+                            });
+                          },
+                        ),
+                        const SizedBox(width: 10),
+                        ChoiceChip(
+                          label: const Text("No"),
+                          selected: t.valueYesNo == false,
+                          onSelected: (_) {
+                            setState(() {
+                              _tests[i] = t.copyWith(valueYesNo: false);
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+
+                  // ENTRY
+                  if (t.inputType == TestInputType.entry)
+                    TextField(
+                      controller: _entryCtrls[i]!,
+                      onChanged: (v) {
+                        setState(() {
+                          _tests[i] = t.copyWith(valueEntry: v);
+                        });
+                      },
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                        hintText: "Enter text",
+                      ),
+                    ),
+
+                  // ✅ RANGE (2 inputs: Min + Max)
+                  if (t.inputType == TestInputType.range)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Allowed Min: ${t.minValue ?? "-"}  |  Allowed Max: ${t.maxValue ?? "-"}",
+                          style: textTheme.bodySmall!.copyWith(
+                            color: appTheme.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _rangeMinCtrls[i]!,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                onChanged: (v) {
+                                  _rangeMinValues[i] = _tryParseDouble(v);
+                                  _validateRange(i, t);
+                                },
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  border: OutlineInputBorder(),
+                                  hintText: "Min value",
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _rangeMaxCtrls[i]!,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                onChanged: (v) {
+                                  _rangeMaxValues[i] = _tryParseDouble(v);
+                                  _validateRange(i, t);
+                                },
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  border: OutlineInputBorder(),
+                                  hintText: "Max value",
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if ((_rangeErrors[i] ?? "").isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _rangeErrors[i]!,
+                            style: textTheme.bodySmall!.copyWith(color: Colors.red),
+                          ),
+                        ],
+                      ],
+                    ),
+                ],
+              ),
+            );
+          }).toList(),
+        ],
+      ),
+    );
   }
 }
 
