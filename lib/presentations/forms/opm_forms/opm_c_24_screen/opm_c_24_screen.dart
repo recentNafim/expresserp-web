@@ -526,7 +526,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                           lotNo: lotNo,
                         );
 
-
                         setState(() {
                           _samples.add(sample);
                         });
