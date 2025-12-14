@@ -264,6 +264,8 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
       throw Exception('create_sample failed: status_code=$internal, message=${map['message']}');
     }
 
+    debugPrint("+++++++++++++Success ${map}++++++++++++++++");
+
     return map;
   }
 
@@ -500,11 +502,13 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                         String? itemName;
                         String? lotNo;
 
-                        _hitCreateSampleApi(sampleQty:"1"    , uom: 'PCS', samplerId: 27236, organizationId: 4728, inventoryItemId: 2952744, pUser: 506618);
 
                         if (qrState is ItemQrDataLoaded) {
                           itemName = qrState.userBatchQrData.itemname;
                           lotNo = qrState.userBatchQrData.lotno?.toString();
+                          // String? itemID=qrState.userBatchQrData.itemname?.split("-")[0];
+                          _hitCreateSampleApi(sampleQty:_quantityController.text, uom: "PCS", samplerId: 27236, organizationId: _selectedDepot!.organizationId, inventoryItemId: int.parse(qrState.userBatchQrData.itemname?.split("-")[0]??"0"), pUser: int.parse(loggedUser.userId));
+
                         }
 
                         // 2) create object from current form + qr data
