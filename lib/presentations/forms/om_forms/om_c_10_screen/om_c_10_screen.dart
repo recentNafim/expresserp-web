@@ -82,59 +82,104 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     }
   }
 
-  Future<void> _fetchDepotList() async {
-    try {
-      setState(() {
-        _isLoadingDepot = true;
-      });
 
+
+
+  String? _depotError;
+
+  Future<void> _fetchDepotList() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingDepot = true;
+      _depotError = null;
+    });
+
+    try {
       final res = await http.get(
-        Uri.parse(
-            'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List'),
+        Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List'),
+        headers: const {'Accept': 'application/json'},
       );
 
-      print("RAW DEPOT RESPONSE: ${res.body}");
+      final body = utf8.decode(res.bodyBytes).trim();
+      debugPrint("Depot status=${res.statusCode}");
+      debugPrint("Depot raw head=${body.substring(0, body.length > 200 ? 200 : body.length)}");
 
-      if (res.statusCode == 200) {
-        final body = res.body;
-
-        final start = body.indexOf('[');
-        final end = body.lastIndexOf(']');
-
-        if (start == -1 || end == -1 || end <= start) {
-          debugPrint('Depot list error: Could not find JSON array in response');
-          return;
-        }
-
-        final listJson = body.substring(start, end + 1);
-
-        final List<dynamic> data = jsonDecode(listJson);
-
-        final depots = data
-            .map((e) => DepotModel.fromJson(e as Map<String, dynamic>))
-            .where((d) => d.organizationName.trim().isNotEmpty)
-            .toList();
-
-        print("Depot loaded: ${depots.length}");
-
-        if (!mounted) return;
-
-        setState(() {
-          _depotList = depots;
-        });
-      } else {
-        debugPrint('Depot list load failed: ${res.statusCode}');
+      if (res.statusCode != 200) {
+        throw Exception("Depot API failed: HTTP ${res.statusCode}");
       }
+
+      final decoded = _safeJsonDecode(body);
+
+      // ✅ response হতে List বের করা
+      List<dynamic> rawList = [];
+      if (decoded is List) {
+        rawList = decoded;
+      } else if (decoded is Map<String, dynamic>) {
+        final items = decoded['items'] ?? decoded['ITEMS'] ?? decoded['Items'];
+        if (items is List) rawList = items;
+      }
+
+      if (rawList.isEmpty) {
+        throw const FormatException("Depot list not found in response");
+      }
+
+      final depots = rawList
+          .whereType<Map>()
+          .map((e) => DepotModel.fromJson(Map<String, dynamic>.from(e)))
+          .where((d) => d.organizationName.trim().isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.organizationName.compareTo(b.organizationName));
+
+      if (!mounted) return;
+      setState(() {
+        _depotList = depots;
+      });
     } catch (e) {
-      debugPrint('Depot list error: $e');
+      if (!mounted) return;
+      setState(() {
+        _depotList = [];
+        _depotError = e.toString();
+      });
+      debugPrint("Depot error: $e");
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoadingDepot = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() => _isLoadingDepot = false);
     }
   }
+
+  /// ✅ handles: normal JSON, { [ ... ] } wrapper, HTML error page
+  dynamic _safeJsonDecode(String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) throw const FormatException("Empty response");
+
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('<!doctype') || lower.startsWith('<html') || lower.contains('<html')) {
+      throw const FormatException("Server returned HTML instead of JSON");
+    }
+
+    // 1) normal json decode
+    try {
+      return jsonDecode(trimmed);
+    } catch (_) {}
+
+    // 2) extract array part: { [ ... ] } বা garbage prefix/suffix
+    final startArr = trimmed.indexOf('[');
+    final endArr = trimmed.lastIndexOf(']');
+    if (startArr != -1 && endArr != -1 && endArr > startArr) {
+      final arrText = trimmed.substring(startArr, endArr + 1);
+      return jsonDecode(arrText);
+    }
+
+    throw FormatException("Invalid JSON: ${trimmed.substring(0, trimmed.length > 120 ? 120 : trimmed.length)}");
+  }
+
+
+
+
+
+
+
 
   @override
   void dispose() {

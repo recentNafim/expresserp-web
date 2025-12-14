@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pran_rfl_erp/app_data/models/test_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
@@ -14,6 +16,8 @@ import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_24_screen/bloc/test_list_bloc.dart';
+
+import '../../../../app_data/models/depot_model.dart';
 
 class OpmC24Screen extends StatelessWidget {
   const OpmC24Screen({super.key, required this.fromName});
@@ -54,15 +58,6 @@ class SampleInfo {
   });
 }
 
-
-
-
-
-
-
-
-
-
 class OpmC24ScreenBody extends StatefulWidget {
   const OpmC24ScreenBody({super.key, required this.fromName});
   final String fromName;
@@ -85,12 +80,106 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   final List<SampleInfo> _samples = [];
 
 
-  final List<String> _organizationList = [
-    'PRAN Factory',
-    'RFL Factory',
-    'Corporate Office',
-    'Other Org',
-  ];
+  DepotModel? _selectedDepot;
+  List<DepotModel> _depotList = [];
+  bool _isLoadingDepot = false;
+  String? _depotError;
+
+
+  Future<void> _fetchDepotList() async {
+    setState(() {
+      _isLoadingDepot = true;
+      _depotError = null;
+    });
+
+    try {
+      final uri = Uri.parse(
+        'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List',
+      );
+
+      final res = await http.get(
+        uri,
+        headers: {
+          'Accept': 'application/json',
+        },
+      );
+
+      if (res.statusCode != 200) {
+        throw Exception('Depot_List API failed: HTTP ${res.statusCode}');
+      }
+
+      final dynamic decoded = safeJsonDecode(res.body);
+
+      // ✅ ORDS অনেক সময় {"items":[...]} দেয়, আবার অনেক সময় direct list হতে পারে
+      List<dynamic> rawList = [];
+
+      if (decoded is List) {
+        rawList = decoded;
+      } else if (decoded is Map<String, dynamic>) {
+        if (decoded['items'] is List) {
+          rawList = decoded['items'] as List;
+        } else if (decoded['ITEMS'] is List) {
+          rawList = decoded['ITEMS'] as List;
+        } else {
+          // fallback: map এর ভিতরে প্রথম List value খুঁজে নেয়
+          final v = decoded.values
+              .cast<dynamic>()
+              .firstWhere((e) => e is List, orElse: () => <dynamic>[]);
+          if (v is List) rawList = v;
+        }
+      }
+
+      final depots = rawList
+          .where((e) => e is Map)
+          .map((e) => DepotModel.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+
+      setState(() {
+        _depotList = depots;
+
+        // selection invalid হলে reset
+        if (_selectedDepot != null &&
+            !_depotList.any((d) => d.organizationId == _selectedDepot!.organizationId)) {
+          _selectedDepot = null;
+        }
+      });
+    } catch (e) {
+      setState(() {
+        _depotError = e.toString();
+        _depotList = [];
+        _selectedDepot = null;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingDepot = false);
+      }
+    }
+  }
+
+
+
+
+  dynamic safeJsonDecode(String body) {
+    final trimmed = body.trim();
+
+    // 1) normal decode
+    try {
+      return jsonDecode(trimmed);
+    } catch (_) {}
+
+    // 2) যদি এমন হয়: {  [ ... ]  }  => শুধু array অংশটা বের করে decode
+    final start = trimmed.indexOf('[');
+    final end = trimmed.lastIndexOf(']');
+    if (start != -1 && end != -1 && end > start) {
+      final arrText = trimmed.substring(start, end + 1);
+      return jsonDecode(arrText);
+    }
+
+    // 3) শেষ fallback
+    throw FormatException('Invalid JSON: ${trimmed.substring(0, trimmed.length > 120 ? 120 : trimmed.length)}');
+  }
+
+
 
   final List<String> _stockTypeList = [
     'Inventory',
@@ -98,23 +187,86 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
   ];
 
 
-  bool get _isCreateButtonEnabled {
-    if (_selectedOrganization == null || _selectedStockType == null) {
-      return false;
-    }
 
-    // jodi 'production' select kore, tahole batch number must lagbe
+
+  bool get _isCreateButtonEnabled {
+    if (_selectedDepot == null || _selectedStockType == null) return false;
+
+    if (_quantityController.text.trim().isEmpty) return false;
+
     if (_selectedStockType?.toLowerCase() == 'production') {
       return _batchNoController.text.trim().isNotEmpty;
     }
 
-    if (_quantityController.text.trim().isNotEmpty!=true) {
-      return false;
-    }
-
-    // onnanno stock type e batch lagbe na
     return true;
   }
+
+
+
+
+
+
+
+
+
+  bool _isCreatingSample = false;
+
+  String _fixBrokenJson(String s) {
+    var t = s.trim();
+    // ORDS bug:  "sample_id":,  ->  "sample_id":null,
+    t = t.replaceAll(RegExp(r'":\s*,'), '":null,');
+    t = t.replaceAll(RegExp(r'":\s*}'), '":null}');
+    return t;
+  }
+
+
+  Future<Map<String, dynamic>> _hitCreateSampleApi({
+    required String sampleQty,
+    required String uom,
+    required int samplerId,
+    required int organizationId,
+    required int inventoryItemId,
+    required int pUser,
+  }) async {
+    final uri = Uri.parse(
+      'https://ego.rflgroupbd.com:8077/ords/rpro/QC/create_sample',
+    ).replace(queryParameters: {
+      'p_sample_qty': sampleQty,
+      'p_sample_qty_uom': uom,
+      'p_sampler_id': samplerId.toString(),
+      'p_organization_id': organizationId.toString(),
+      'p_inventory_item_id': inventoryItemId.toString(),
+      'P_USER': pUser.toString(),
+
+      // ✅ "null" string না, empty দাও (ORDS অনেক সময় null দিলে broken JSON দেয়)
+      'p_out_sample_id': '',
+      'p_out_sample_no': '',
+    });
+
+    final res = await http.post(uri, headers: {'Accept': 'application/json'});
+
+    // ✅ HTTP 2xx ছাড়া fail
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('create_sample failed: HTTP ${res.statusCode}\n${res.body}');
+    }
+
+    // ✅ broken JSON fix করে decode
+    final fixedBody = _fixBrokenJson(res.body);
+    final decoded = safeJsonDecode(fixedBody);
+
+    final map = decoded is Map<String, dynamic>
+        ? decoded
+        : (decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{'raw': decoded});
+
+    // ✅ body-এর ভিতরের status_code check
+    final internal = int.tryParse(map['status_code']?.toString() ?? '');
+    if (internal != null && internal != 200) {
+      throw Exception('create_sample failed: status_code=$internal, message=${map['message']}');
+    }
+
+    return map;
+  }
+
 
 
 
@@ -134,6 +286,9 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
     _quantityController.addListener(() {
       setState(() {});
     });
+
+
+    _fetchDepotList();
   }
 
   @override
@@ -161,13 +316,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                 }
               },
             ),
-
-
-
-
-
-
-
 
             const SizedBox(height: 8),
 
@@ -227,20 +375,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                 return const SizedBox.shrink();
               },
             ),
-
-
-
-
-
-
-
             const SizedBox(height: 5),
-
-
-
-
-
-
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(10),
@@ -261,28 +396,47 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                   const SizedBox(height: 10),
 
                   // 👉 Organization dropdown
-                  DropdownButtonFormField<String>(
-                    value: _selectedOrganization,
+
+
+
+
+                  if (_depotError != null) ...[
+                    Text(
+                      _depotError!,
+                      style: textTheme.bodyMedium!.copyWith(color: Colors.red),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+
+                  DropdownButtonFormField<DepotModel>(
+                    value: _selectedDepot,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Select Organization',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      labelText: _isLoadingDepot ? 'Loading Organization...' : 'Select Organization',
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
-                    items: _organizationList
+                    items: _depotList
                         .map(
-                          (org) => DropdownMenuItem<String>(
-                        value: org,
-                        child: Text(org),
+                          (d) => DropdownMenuItem<DepotModel>(
+                        value: d,
+                        child: Text('${d.organizationCode} - ${d.organizationName}'),
                       ),
                     )
                         .toList(),
-                    onChanged: (value) {
+                    onChanged: _isLoadingDepot
+                        ? null
+                        : (value) {
                       setState(() {
-                        _selectedOrganization = value;
+                        _selectedDepot = value;
                       });
                     },
                   ),
+
+
+
+
+
 
                   const SizedBox(height: 10),
 
@@ -346,15 +500,20 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                         String? itemName;
                         String? lotNo;
 
+                        _hitCreateSampleApi(sampleQty:"1"    , uom: 'PCS', samplerId: 27236, organizationId: 4728, inventoryItemId: 2952744, pUser: 506618);
+
                         if (qrState is ItemQrDataLoaded) {
                           itemName = qrState.userBatchQrData.itemname;
                           lotNo = qrState.userBatchQrData.lotno?.toString();
                         }
 
                         // 2) create object from current form + qr data
+                        final orgText =
+                            '${_selectedDepot!.organizationCode} - ${_selectedDepot!.organizationName}';
+
                         final sample = SampleInfo(
-                          organization: _selectedOrganization!,
-                          stockType: _selectedStockType!,
+                          organization: orgText, // ✅ এখানে আর null হবে না
+                          stockType: _selectedStockType!, // এটা _isCreateButtonEnabled থাকলে null হবে না
                           batchNo: _selectedStockType?.toLowerCase() == 'production'
                               ? _batchNoController.text.trim()
                               : null,
@@ -362,6 +521,7 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                           itemName: itemName,
                           lotNo: lotNo,
                         );
+
 
                         setState(() {
                           _samples.add(sample);
@@ -385,13 +545,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                 ],
               ),
             ),
-
-
-
-
-
-
-
             Expanded(
               child: _samples.isEmpty
                   ? const SizedBox
@@ -453,15 +606,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                 },
               ),
             ),
-
-
-
-
-
-
-
-
-
           ],
         ),
       ),
@@ -619,9 +763,6 @@ class _QcItemWidgetContentState extends State<QcItemWidgetContent> {
                     // labelText: "Add Comment",
                     hintText: "Add Comment",
                   ),
-
-
-
                 ],
               ),
             ),
@@ -631,11 +772,3 @@ class _QcItemWidgetContentState extends State<QcItemWidgetContent> {
     );
   }
 }
-
-
-
-
-
-
-
-
