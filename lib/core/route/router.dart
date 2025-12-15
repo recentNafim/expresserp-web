@@ -18,6 +18,7 @@ import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_6_screen/inv_c_
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_7_screen/inv_c_7_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_8_screen/inv_c_8_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_9_screen/inv_c_9_screen.dart';
+import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_10_A_screen/om_c_10_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_1_screen/om_c_1_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_2_screen/om_c_2_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_3_screen/om_c_3_screen.dart';
@@ -69,6 +70,7 @@ import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_update_screen/user_profile_update_screen.dart';
 
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
+import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_31_screen/opm_c_31_screen.dart';
 
 class AppNavigation {
@@ -415,6 +417,23 @@ class AppNavigation {
         name: OmC10Screen.routeName,
         builder: (context, state) {
           return OmC10Screen(fromName: state.extra as String);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: OmC10AScreen.routePath,
+        name: OmC10AScreen.routeName,
+        builder: (context, state) {
+          return OmC10AScreen(fromName: state.extra as String);
+        },
+      ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: OmC11Screen.routePath,
+        name: OmC11Screen.routeName,
+        builder: (context, state) {
+          return OmC11Screen(fromName: state.extra as String);
         },
       ),
 
