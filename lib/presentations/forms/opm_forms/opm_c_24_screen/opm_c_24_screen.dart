@@ -489,44 +489,70 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: _isCreateButtonEnabled
-                          ? () {
-                        // 1) QR state theke item name & lot no nibo
+                      onPressed: (_isCreateButtonEnabled && !_isCreatingSample)
+                          ? () async {
+                        // ✅ QR scan না থাকলে create হবে না
                         final qrState = context.read<ItemQrCubit>().state;
-                        String? itemName;
-                        String? lotNo;
+                        if (qrState is! ItemQrDataLoaded) {
 
-
-                        if (qrState is ItemQrDataLoaded) {
-                          itemName = qrState.userBatchQrData.itemname;
-                          lotNo = qrState.userBatchQrData.lotno?.toString();
-                          // String? itemID=qrState.userBatchQrData.itemname?.split("-")[0];
-                          _hitCreateSampleApi(sampleQty:_quantityController.text, uom: "PCS", samplerId: 27236, organizationId: _selectedDepot!.organizationId, inventoryItemId: int.parse(qrState.userBatchQrData.itemname?.split("-")[0]??"0"), pUser: int.parse(loggedUser.userId));
-
+                          return;
                         }
 
-                        // 2) create object from current form + qr data
-                        final orgText =
-                            '${_selectedDepot!.organizationCode} - ${_selectedDepot!.organizationName}';
+                        setState(() => _isCreatingSample = true);
 
-                        final sample = SampleInfo(
-                          organization: orgText, // ✅ এখানে আর null হবে না
-                          stockType: _selectedStockType!, // এটা _isCreateButtonEnabled থাকলে null হবে না
-                          batchNo: _selectedStockType?.toLowerCase() == 'production'
-                              ? _batchNoController.text.trim()
-                              : null,
-                          quantity: _quantityController.text.trim(),
-                          itemName: itemName,
-                          lotNo: lotNo,
-                        );
+                        try {
+                          final data = qrState.userBatchQrData;
 
-                        setState(() {
-                          _samples.add(sample);
-                        });
+                          final itemName = data.itemname;
+                          final lotNo = data.lotno?.toString();
 
-                        // 3) field clear kore deya
-                        _batchNoController.clear();
-                        _quantityController.clear();
+                          // ✅ inventoryItemId safe parse
+                          final invIdStr = (itemName ?? '').split('-').first.trim();
+                          final inventoryItemId = int.tryParse(invIdStr);
+                          if (inventoryItemId == null || inventoryItemId == 0) {
+                            throw Exception("Invalid inventoryItemId from QR: $invIdStr");
+                          }
+
+                          // ✅ API call (success না হলে exception throw হবে)
+                          final apiRes = await _hitCreateSampleApi(
+                            sampleQty: _quantityController.text.trim(),
+                            uom: "PCS",
+                            samplerId: 27236,
+                            organizationId: _selectedDepot!.organizationId,
+                            inventoryItemId: inventoryItemId,
+                            pUser: int.parse(loggedUser.userId),
+                          );
+
+                          // ✅ API SUCCESS হলে এখানেই list এ add হবে
+                          final orgText =
+                              '${_selectedDepot!.organizationCode} - ${_selectedDepot!.organizationName}';
+
+                          final sample = SampleInfo(
+                            organization: orgText,
+                            stockType: _selectedStockType!,
+                            batchNo: _selectedStockType?.toLowerCase() == 'production'
+                                ? _batchNoController.text.trim()
+                                : null,
+                            quantity: _quantityController.text.trim(),
+                            itemName: itemName,
+                            lotNo: lotNo,
+                          );
+
+                          setState(() {
+                            _samples.add(sample);
+                          });
+
+                          // ✅ success হলে field clear
+                          _batchNoController.clear();
+                          _quantityController.clear();
+
+
+                          debugPrint("create_sample response: $apiRes");
+                        } catch (e) {
+
+                        } finally {
+                          if (mounted) setState(() => _isCreatingSample = false);
+                        }
                       }
                           : null,
                       style: ButtonStyle(
@@ -534,9 +560,16 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
                               (states) => Colors.black,
                         ),
                       ),
-                      child: const Text('Create'),
+                      child: _isCreatingSample
+                          ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                          : const Text('Create'),
                     ),
-                  ),
+                  )
+
 
 
                 ],
