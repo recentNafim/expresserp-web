@@ -421,8 +421,59 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
   }
 
 
+  ////////////////////////////////////////////////////////
 
 
+  int? _scanInventoryItemId;
+  int? _scanLocatorId;
+
+  int? _extractInventoryItemIdFromScan(String scan) {
+    final lines = scan.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (lines.isEmpty) return null;
+
+    // প্রথম লাইনে সাধারণত item name থাকে: "837793-Refrigerator Box..."
+    final firstLine = lines.first;
+
+    final firstPart = firstLine.split('-').first.trim(); // "837793"
+    final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
+
+    return int.tryParse(digits);
+  }
+
+  int? _extractLocatorIdFromScan(String scan) {
+    // JSON style: "locatorId":21914
+    final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    if (m1 != null) return int.tryParse(m1.group(1)!);
+
+    // Text style: Locator: 21914 / locator_id=21914 / flocator=21914
+    final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
+        .firstMatch(scan);
+    if (m2 != null) return int.tryParse(m2.group(2)!);
+
+    return null;
+  }
+
+  int? _fallbackInvIdFromItemName(String? itemName) {
+    if (itemName == null) return null;
+    final s = itemName.trim();
+    if (s.isEmpty) return null;
+
+    final firstPart = s.split('-').first.trim();
+    final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
+    return int.tryParse(digits);
+  }
+
+
+
+
+
+
+
+
+
+
+
+/////////////////////////////////////////////////////
 
 
 
@@ -551,8 +602,12 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                             return;
                           }
 
-                          var data =
-                          await buildScanner(context, controller);
+                          var data = await buildScanner(context, controller);
+
+                          _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
+                          _scanLocatorId = _extractLocatorIdFromScan(data);
+
+
                           if (context.mounted) {
                             context
                                 .read<ItemQrCubit>()
@@ -561,6 +616,8 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                             print(
                                 '+++++++++++++++++$data++++++++++++++++++++++');
                           }
+
+
                         },
                       ),
                     ),
@@ -681,165 +738,178 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                 ),
                 const SizedBox(height: 15),
 
+
+
+
+
+
+
+
                 /// ========= ADD BUTTON (Hive e save) =========
                 BlocBuilder<ItemQrCubit, ItemQrState>(
                   builder: (context, state) {
                     if (state is ItemQrDataLoaded) {
                       itemQrData = state.userBatchQrData;
+
                       return Align(
                         alignment: Alignment.centerRight,
                         child: ElevatedButton(
-                          onPressed: () {
-                            if (itemQrData != null) {
-                              // 🔢 original qty as double
-                              final double originalQty =
-                              _parseQty(itemQrData?.goodQty);
+                          onPressed: () async {
+                            if (itemQrData == null) return;
 
-                              // 🔢 edited qty as double
-                              final double? editedQty =
-                              double.tryParse(
-                                _goodQtyController.text.trim(),
+                            // 🔢 original qty as double
+                            final double originalQty = _parseQty(itemQrData?.goodQty);
+
+                            // 🔢 edited qty as double
+                            final double? editedQty =
+                            double.tryParse(_goodQtyController.text.trim());
+
+                            if (editedQty == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("Please enter a valid quantity")),
                               );
-
-                              if (editedQty == null) {
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                        "Please enter a valid quantity"),
-                                  ),
-                                );
-                                return;
-                              }
-
-                              if (editedQty > originalQty) {
-                                _goodQtyController.text =
-                                    originalQty.toString();
-
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      "Qty cannot be greater than scanned qty ($originalQty).",
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-
-                              if (editedQty <= 0.0) {
-                                _goodQtyController.text =
-                                    originalQty.toString();
-
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      "Qty cannot be less or equal than 0.",
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-
-                              final currentLotNo =
-                                  itemQrData?.lotno;
-
-                              // Hive e Map store korbo
-                              final mapToStore = {
-                                'itemname':
-                                itemQrData?.itemname,
-                                'custname':
-                                itemQrData?.custname,
-                                'lotno': currentLotNo,
-                                'goodQty': editedQty, // 🔢 double
-                              };
-
-                              // ✅ Jodi same lotNo already thake, qty add korbo
-                              if (currentLotNo != null &&
-                                  currentLotNo.isNotEmpty) {
-                                final items =
-                                _chalanBox.values
-                                    .toList()
-                                    .cast<Map>();
-
-                                // ekhane sudhu lotno diye khujchi
-                                final existingIndex =
-                                items.indexWhere(
-                                      (m) =>
-                                  m['lotno'] ==
-                                      currentLotNo,
-                                );
-
-                                if (existingIndex != -1) {
-                                  // same lotNo already ache -> qty add
-                                  final existingKey =
-                                  _chalanBox
-                                      .keyAt(
-                                      existingIndex);
-                                  final existingMap =
-                                  Map<String, dynamic>.from(
-                                      items[existingIndex]);
-
-                                  final existingQtyRaw =
-                                  existingMap['goodQty'];
-
-                                  final double existingQty =
-                                  _parseQty(
-                                      existingQtyRaw);
-
-                                  final double updatedQty =
-                                      existingQty +
-                                          editedQty;
-
-                                  existingMap['goodQty'] =
-                                      updatedQty;
-
-                                  _chalanBox.put(
-                                      existingKey,
-                                      existingMap);
-
-                                  ScaffoldMessenger.of(
-                                      context)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        "Qty updated for lot $currentLotNo: $existingQty → $updatedQty",
-                                      ),
-                                    ),
-                                  );
-                                } else {
-                                  // kono same lotNo nai -> notun entry add
-                                  _chalanBox.add(
-                                      mapToStore);
-                                }
-                              } else {
-                                // lotNo na pele, normal behaviour: direct add
-                                _chalanBox.add(mapToStore);
-                              }
-
-                              // 🔁 dropdown lock/unlock er jonno rebuild
-                              setState(() {});
-
-                              _goodQtyController.clear();
-                              context
-                                  .read<ItemQrCubit>()
-                                  .resetItemData();
+                              return;
                             }
+
+                            if (editedQty > originalQty) {
+                              _goodQtyController.text = originalQty.toString();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    "Qty cannot be greater than scanned qty ($originalQty).",
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+
+                            if (editedQty <= 0.0) {
+                              _goodQtyController.text = originalQty.toString();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("Qty cannot be less or equal than 0.")),
+                              );
+                              return;
+                            }
+
+                            final currentLotNo = itemQrData?.lotno?.toString().trim();
+
+                            if (currentLotNo == null || currentLotNo.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text("Lot No not found.")),
+                              );
+                              return;
+                            }
+
+                            // ✅ inventoryItemId fallback:
+                            // 1) scan থেকে পাওয়া (_scanInventoryItemId)
+                            // 2) itemname এর প্রথম অংশ (hyphen এর আগে) থেকে parse
+                            final int? invId = _scanInventoryItemId ??
+                                _fallbackInvIdFromItemName(itemQrData?.itemname);
+
+                            // ✅ locatorId: scan থেকে পাওয়া (যদি থাকে)
+                            final int? locId = _scanLocatorId;
+
+                            if (invId == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    "inventoryItemId not found. ItemName: ${itemQrData?.itemname ?? '-'}",
+                                  ),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+
+                            if (locId == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text("locatorId not found from QR scan."),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                              return;
+                            }
+
+                            // Hive e Map store korbo
+                            final mapToStore = {
+                              'itemname': itemQrData?.itemname,
+                              'custname': itemQrData?.custname,
+                              'lotno': currentLotNo,
+                              'goodQty': editedQty, // 🔢 double/num
+                              'inventoryItemId': invId, // ✅
+                              'locatorId': locId,       // ✅
+                            };
+
+                            // ✅ Jodi same lotNo already thake, qty add korbo
+                            final items = _chalanBox.values.toList().cast<Map>();
+
+                            final existingIndex =
+                            items.indexWhere((m) => m['lotno'] == currentLotNo);
+
+                            if (existingIndex != -1) {
+                              // same lotNo already ache -> qty add
+                              final existingKey = _chalanBox.keyAt(existingIndex);
+                              final existingMap =
+                              Map<String, dynamic>.from(items[existingIndex]);
+
+                              final double existingQty = _parseQty(existingMap['goodQty']);
+                              final double updatedQty = existingQty + editedQty;
+
+                              existingMap['goodQty'] = updatedQty;
+
+                              // ✅ ensure inv/loc not lost
+                              existingMap['inventoryItemId'] ??= invId;
+                              existingMap['locatorId'] ??= locId;
+
+                              await _chalanBox.put(existingKey, existingMap);
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    "Qty updated for lot $currentLotNo: $existingQty → $updatedQty",
+                                  ),
+                                ),
+                              );
+                            } else {
+                              // notun entry add
+                              await _chalanBox.add(mapToStore);
+                            }
+
+                            // 🔁 dropdown lock/unlock er jonno rebuild
+                            if (mounted) setState(() {});
+
+                            // reset UI + state
+                            _goodQtyController.clear();
+                            _scanInventoryItemId = null;
+                            _scanLocatorId = null;
+
+                            context.read<ItemQrCubit>().resetItemData();
                           },
                           child: Text(
                             "Add",
-                            style: textTheme.bodyMedium!
-                                .copyWith(
+                            style: textTheme.bodyMedium!.copyWith(
                               color: appTheme.white,
                             ),
                           ),
                         ),
                       );
                     }
+
                     return Container();
                   },
                 ),
+
+
+
+
+
+
+
+
+
+
+
 
                 const SizedBox(height: 15),
 
