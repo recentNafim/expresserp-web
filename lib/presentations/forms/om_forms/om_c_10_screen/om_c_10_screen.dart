@@ -253,65 +253,94 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
 
   Future<void> _submitTransfer() async {
+    // 0) basic guards
+    if (!_isBoxReady) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please wait, box is not ready yet.")),
+      );
+      return;
+    }
+
     if (_selectedFromDepot == null || _selectedToDepot == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please select From & To Depot first."),
-        ),
+        const SnackBar(content: Text("Please select From & To Depot first.")),
       );
       return;
     }
 
     if (_chalanBox.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("No items to submit")),
+      );
+      return;
+    }
+
+    // 1) ids build
+    final int fromDepotId =
+        int.tryParse('${_selectedFromDepot!.organizationId}') ?? 0;
+    final int toDepotId =
+        int.tryParse('${_selectedToDepot!.organizationId}') ?? 0;
+    final int userId = int.tryParse('${loggedUser.userId}') ?? 0;
+
+    // তোমার মতো constant রাখতে চাইলে:
+    const String shipmentNumber = "328102"; // <-- এখানে তোমার shipment number বসাও
+
+    if (fromDepotId <= 0 || toDepotId <= 0 || userId <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Invalid depot/user id. Please re-check.")),
+      );
+      return;
+    }
+
+    // helper: qty int হলে int পাঠাবে, না হলে double
+    num _qtyToNum(double q) =>
+        (q == q.roundToDouble()) ? q.toInt() : q;
+
+    // 2) read items from hive
+    final List<Map> items = _chalanBox.values.toList().cast<Map>();
+
+    // 3) build itemsJson exactly like API expects
+    final List<Map<String, dynamic>> itemsJson = items.map((raw) {
+      final m = Map<String, dynamic>.from(raw);
+
+      final int? inventoryItemId = int.tryParse('${m['inventoryItemId']}');
+      final int? locatorId = int.tryParse('${m['locatorId']}');
+      final String lotNo = (m['lotno'] ?? '').toString().trim();
+
+      final double goodQtyD = _parseQty(m['goodQty']);
+      final num goodQty = _qtyToNum(goodQtyD);
+
+      return {
+        "inventoryItemId": inventoryItemId,
+        "lotNo": lotNo,
+        "locatorId": locatorId,
+        "goodQty": goodQty,
+      };
+    }).toList();
+
+    // 4) validation: missing হলে submit আটকাবে
+    final hasInvalid = itemsJson.any((e) =>
+    e["inventoryItemId"] == null ||
+        e["locatorId"] == null ||
+        (e["lotNo"] as String).isEmpty ||
+        (e["goodQty"] as num) <= 0);
+
+    if (hasInvalid) {
+      // কোনটা invalid সেটা debug এ দেখাও
+      debugPrint("❌ INVALID ITEMS: ${jsonEncode(itemsJson)}");
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("No items to submit"),
+          content: Text(
+            "Some items missing inventoryItemId/locatorId/lotNo or invalid qty.",
+          ),
+          backgroundColor: Colors.red,
         ),
       );
       return;
     }
 
-    final items = _chalanBox.values.toList().cast<Map>();
-
-    // 🔢 Depot ID gula *sure* kore number banacchi
-    final int fromDepotId = int.tryParse(
-      '${_selectedFromDepot!.organizationId}',
-    ) ??
-        0;
-
-    final int toDepotId = int.tryParse(
-      '${_selectedToDepot!.organizationId}',
-    ) ??
-        0;
-
-    // 🔢 userId keo number e convert
-    final int userId = int.tryParse(
-      '${loggedUser.userId}',
-    ) ??
-        0;
-
-    const String shipmentNumber = "316021"; // ba jekhane input naw, sekhan theke nao
-
-    // 🔽 items array তৈরি করছি
-    final List<Map<String, dynamic>> itemsJson = items.map((data) {
-      final String? lotNo = data['lotno']?.toString();
-      final String? itemName = data['itemname']?.toString();
-      final double goodQty = _parseQty(data['goodQty']);
-
-      final int? inventoryItemId =
-      int.tryParse('${data['inventoryItemId']}');
-      final int? locatorId = int.tryParse('${data['locatorId']}');
-
-      return {
-        "lotNo": lotNo,
-        "itemName": itemName,
-        "goodQty": goodQty,
-        "inventoryItemId": inventoryItemId,
-        "locatorId": locatorId,
-      };
-    }).toList();
-
-    final body = {
+    // 5) final body
+    final Map<String, dynamic> body = {
       "fromDepotId": fromDepotId,
       "toDepotId": toDepotId,
       "userId": userId,
@@ -319,38 +348,45 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       "items": itemsJson,
     };
 
-    debugPrint("🚀 TRANSFER BODY SENDING: ${jsonEncode(body)}");
+    debugPrint("🚀 TRANSFER BODY: ${jsonEncode(body)}");
 
     try {
       final response = await http.post(
-        Uri.parse(
-          'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_Prod_Transfer',
-        ),
-        headers: {
+        Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_Prod_Transfer'),
+        headers: const {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
         body: jsonEncode(body),
       );
 
-      debugPrint("RAW RESPONSE: ${response.body}");
+      final respBody = utf8.decode(response.bodyBytes).trim();
+      debugPrint("RAW HTTP ${response.statusCode}: $respBody");
 
-      // server jodi nijer moddhei status_code/pathay, oita check kori
-      Map<String, dynamic> resJson = {};
+      // response json parse (safe)
+      dynamic decoded;
       try {
-        resJson = jsonDecode(response.body) as Map<String, dynamic>;
-      } catch (_) {}
+        decoded = _safeJsonDecode(respBody); // তোমার আগের method reuse
+      } catch (_) {
+        decoded = null;
+      }
 
-      final int? apiStatus = resJson['status_code'] is int
+      Map<String, dynamic> resJson = {};
+      if (decoded is Map<String, dynamic>) resJson = decoded;
+
+      final int? apiStatus = (resJson['status_code'] is int)
           ? resJson['status_code'] as int
-          : null;
+          : int.tryParse('${resJson['status_code']}');
 
       final String? apiMessage =
           resJson['error_message']?.toString() ??
               resJson['message']?.toString();
 
-      if (response.statusCode == 200 && apiStatus == 200) {
-        // ✅ Pure success
+      // ✅ Success condition
+      final bool isSuccess =
+          (response.statusCode == 200) && (apiStatus == null || apiStatus == 200);
+
+      if (isSuccess) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text("Transfer submitted successfully"),
@@ -359,18 +395,20 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
         );
 
         await _chalanBox.clear();
-        if (mounted) setState(() {});
-      } else {
-        // ❌ Backend error (jemon tumi paiso: status_code = 500)
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              "Transfer failed: ${apiMessage ?? 'Unknown error'}",
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (mounted) setState(() {}); // dropdown unlock, list clear
+        return;
       }
+
+      // ❌ Failure
+      final msg = apiMessage ??
+          "HTTP ${response.statusCode} (status_code=${apiStatus ?? 'n/a'})";
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Transfer failed: $msg"),
+          backgroundColor: Colors.red,
+        ),
+      );
     } catch (e) {
       debugPrint("Transfer error: $e");
       ScaffoldMessenger.of(context).showSnackBar(
@@ -381,6 +419,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       );
     }
   }
+
 
 
 
