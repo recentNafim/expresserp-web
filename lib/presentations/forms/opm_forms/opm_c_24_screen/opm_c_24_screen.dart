@@ -203,12 +203,6 @@ class _OpmC24ScreenBodyState extends State<OpmC24ScreenBody> {
 
 
 
-
-
-
-
-
-
   bool _isCreatingSample = false;
 
   String _fixBrokenJson(String s) {
