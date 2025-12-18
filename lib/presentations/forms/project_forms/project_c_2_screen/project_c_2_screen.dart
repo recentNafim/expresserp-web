@@ -100,7 +100,7 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: '+++++++'+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: BlocListener<TaskSaveBloc, TaskSaveState>(
         listener: (context, state) {
           if (state is TaskSaveSuccess) {
@@ -269,6 +269,11 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
               const SizedBox(
                 height: 10,
               ),
+
+
+
+
+
               Expanded(
                 child: BlocBuilder<TaskInfoBloc, TaskInfoState>(
                   builder: (context, state) {
@@ -302,6 +307,12 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
                   },
                 ),
               )
+
+
+
+
+
+
             ],
           ),
         ),

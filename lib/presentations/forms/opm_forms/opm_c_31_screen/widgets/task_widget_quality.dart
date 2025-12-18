@@ -1,24 +1,27 @@
 
 
+
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:pran_rfl_erp/app_data/models/task_info_response.dart';
+
 import 'package:pran_rfl_erp/common_widgets/custom_drop_down_button_widget.dart';
 import 'package:pran_rfl_erp/core/extentions/extentions.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
-import 'package:pran_rfl_erp/core/utils/app_modal.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/bloc/task_info_bloc.dart';
+
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/bloc/task_save_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/widgets/exAuto_task_save_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_31_screen/widgets/note_dialog_widget_quality.dart';
 
 import '../opm_c_31_screen.dart';
 
-// ✅ ADD THIS IMPORT (TestTaskInfo + TaskTestItem + TestInputType)
+// ✅ TestTaskInfo + TaskTestItem + TestInputType
 import 'package:pran_rfl_erp/app_data/models/test_task_info.dart';
+
+// ✅ CreateSampleTaskInfo model
+import 'package:pran_rfl_erp/app_data/models/create_sample_response.dart';
 
 class TaskWidgetQualityManager extends StatelessWidget {
   const TaskWidgetQualityManager({
@@ -28,17 +31,20 @@ class TaskWidgetQualityManager extends StatelessWidget {
     required this.taskStatusTypeCubit,
     required this.isDummy,
     this.onDummyDismiss,
+    this.onRealDismiss,
   });
 
-  final TaskInfo data;
+  final CreateSampleTaskInfo data;
   final int index;
   final VariableStateHandlerCubit<TaskStatusType> taskStatusTypeCubit;
 
-  /// 🔹 real naki dummy item
   final bool isDummy;
 
-  /// 🔹 dummy hole parent theke ashbe, jekhane setState diye list theke remove korbo
+  /// dummy হলে parent থেকে remove করার callback
   final VoidCallback? onDummyDismiss;
+
+  /// real list (API) হলে parent থেকে remove করার callback
+  final VoidCallback? onRealDismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +55,7 @@ class TaskWidgetQualityManager extends StatelessWidget {
         index: index,
         isDummy: isDummy,
         onDummyDismiss: onDummyDismiss,
+        onRealDismiss: onRealDismiss,
       ),
     );
   }
@@ -61,36 +68,61 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
     required this.index,
     required this.isDummy,
     this.onDummyDismiss,
+    this.onRealDismiss,
   });
 
-  final TaskInfo data;
+  final CreateSampleTaskInfo data;
   final int index;
-
-  /// true => dummy list theke asche
   final bool isDummy;
 
-  /// dummy hole parent theke pathano callback – ekhane call korle parent
-  /// `_dummyTaskList.removeAt(index)` kore dibe
   final VoidCallback? onDummyDismiss;
+  final VoidCallback? onRealDismiss;
+
+  TestInputType _mapTypeToInputType(String? t) {
+    final tt = (t ?? "").trim().toUpperCase();
+    switch (tt) {
+      case "R":
+        return TestInputType.range;
+      case "L":
+        return TestInputType.yesNo;
+      case "I":
+      default:
+        return TestInputType.entry;
+    }
+  }
+
+  double? _toDouble(String? v) {
+    if (v == null) return null;
+    final s = v.trim();
+    if (s.isEmpty) return null;
+    return double.tryParse(s);
+  }
 
   @override
   Widget build(BuildContext context) {
-    // ✅ tests list (only if data is TestTaskInfo)
-    final List<TaskTestItem> tests =
-    data is TestTaskInfo ? (data as TestTaskInfo).testList : <TaskTestItem>[];
+    // ✅ CreateSampleTaskInfo থেকে ১টা test item বানাচ্ছি
+    final inputType = _mapTypeToInputType(data.type);
+
+    final testItem = TaskTestItem(
+      testName: data.testName ?? "QC Test",
+      inputType: inputType,
+      minValue: inputType == TestInputType.range ? _toDouble(data.qcMinValue) : null,
+      maxValue: inputType == TestInputType.range ? _toDouble(data.qcMaxValue) : null,
+    );
+
+    final List<TaskTestItem> tests = [testItem];
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: Dismissible(
-        key: Key(data.tasksid.toString()),
+        key: Key((data.tasksid ?? index).toString()),
         direction: context.watch<VariableStateHandlerCubit<TaskStatusType>>().state != null
             ? DismissDirection.startToEnd
             : DismissDirection.none,
         dismissThresholds: const {DismissDirection.startToEnd: 0.8},
 
-        /// 🔹 dummy vs real duita case alada handle
         confirmDismiss: (direction) async {
-          // 1️⃣ Dummy case: sudhu local list theke remove, kono API call na
+          // 1️⃣ Dummy: শুধু remove
           if (isDummy) {
             final result = await showDialog<bool>(
               context: context,
@@ -101,15 +133,11 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                   actions: <Widget>[
                     TextButton(
                       child: const Text("Cancel"),
-                      onPressed: () {
-                        Navigator.pop(context, false);
-                      },
+                      onPressed: () => Navigator.pop(context, false),
                     ),
                     TextButton(
                       child: const Text("OK"),
-                      onPressed: () {
-                        Navigator.pop(context, true);
-                      },
+                      onPressed: () => Navigator.pop(context, true),
                     ),
                   ],
                 );
@@ -117,13 +145,11 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
             ) ??
                 false;
 
-            if (result) {
-              onDummyDismiss?.call();
-            }
+            if (result) onDummyDismiss?.call();
             return result;
           }
 
-          // 2️⃣ Real case: ager moto TaskSaveBloc + ExAutoTaskSaveBloc diye save
+          // 2️⃣ Real: save via blocs
           final confirm = await showDialog<bool>(
             context: context,
             barrierDismissible: false,
@@ -133,15 +159,11 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                 actions: <Widget>[
                   TextButton(
                     child: const Text("Cancel"),
-                    onPressed: () {
-                      Navigator.pop(context, false);
-                    },
+                    onPressed: () => Navigator.pop(context, false),
                   ),
                   TextButton(
                     child: const Text("OK"),
-                    onPressed: () {
-                      Navigator.pop(context, true);
-                    },
+                    onPressed: () => Navigator.pop(context, true),
                   ),
                 ],
               );
@@ -149,18 +171,14 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
           ) ??
               false;
 
-          if (!confirm || !context.mounted) {
-            return false;
-          }
+          if (!confirm || !context.mounted) return false;
 
           final status = context.read<VariableStateHandlerCubit<TaskStatusType>>().state;
-          if (status == null) {
-            return false;
-          }
+          if (status == null) return false;
 
           final loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
-          // 🔹 main task update
+          // ✅ main task update
           context.read<TaskSaveBloc>().add(
             TaskSave(
               userId: loggedUser.userId,
@@ -169,13 +187,13 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
             ),
           );
 
-          // 🔹 extra auto save
+          // ✅ extra auto save (field mapping: org/sampleNo)
           context.read<ExAutoTaskSaveBloc>().add(
             ExAutoTaskSave(
-              taskId: data.refNo ?? 0,
+              taskId: data.tasksid ?? 0,
               vUser: loggedUser.userId,
-              vCustomerPo: data.projectName ?? "",
-              vJobOrderNo: data.jobOrderNo ?? "",
+              vCustomerPo: data.org ?? "",
+              vJobOrderNo: data.sampleNo ?? "",
               vStatus: status.value,
               vAdate: data.taskCreactionDate ?? "",
               vFdate: data.taskCompletionDate ?? "",
@@ -184,7 +202,6 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
             ),
           );
 
-          // 🔹 TaskSaveBloc er result er opor depend kore dismiss korbo
           final completer = Completer<bool>();
           final subscription = context.read<TaskSaveBloc>().stream.listen((state) {
             if (state is TaskSaveSuccess) {
@@ -196,14 +213,15 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
 
           final isSuccess = await completer.future;
           await subscription.cancel();
-
           return isSuccess;
         },
 
         onDismissed: (direction) {
           if (isDummy) return;
 
-          context.read<TaskInfoBloc>().add(RemoveTaskInfo(index: index));
+          // ✅ এখন TaskInfoBloc নাই, parent list থেকে remove করবে
+          onRealDismiss?.call();
+
           context.read<VariableStateHandlerCubit<TaskStatusType>>().reset();
         },
 
@@ -215,15 +233,11 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
               const SizedBox(width: 10),
-              Icon(
-                Icons.save,
-                color: appTheme.white,
-              ),
+              Icon(Icons.save, color: appTheme.white),
             ],
           ),
         ),
 
-        /// 🔹 main card UI – unchanged
         child: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
@@ -238,7 +252,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.blue.shade100,//.fromARGB(255, 201, 208, 247),
+              color: Colors.blue.shade100,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Column(
@@ -267,19 +281,28 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 2),
 
+                const SizedBox(height: 6),
+
+                // Org + Sample No
+                Row(
+                  children: [
+                    Expanded(
+                      child: _infoPill(title: "Org", value: _safeText(data.org)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _infoPill(title: "Sample No", value: _safeText(data.sampleNo)),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 6),
+
+                // status badge
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Flexible(
-                    //   child: Text(
-                    //     data.jobOrderNo ?? "",
-                    //     style: textTheme.bodyMedium!.copyWith(
-                    //       color: appTheme.primary,
-                    //     ),
-                    //   ),
-                    // ),
                     const SizedBox(width: 10),
                     Flexible(
                       child: Container(
@@ -300,135 +323,107 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                   ],
                 ),
 
-                Text(
-                  data.taskName ?? "",
-                  style: textTheme.bodyMedium!.copyWith(
-                    color: appTheme.primary,
-                  ),
+                const SizedBox(height: 6),
+
+                // Test Name
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      "Test Name:",
+                      style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
+                    ),
+                    Flexible(
+                      child: Text(
+                        data.testName ?? "",
+                        style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
+                      ),
+                    ),
+                  ],
                 ),
 
+                // Department
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       "Department:",
-                      style: textTheme.bodyMedium!.copyWith(
-                        color: appTheme.primary,
-                      ),
+                      style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
                     ),
                     Flexible(
                       child: Text(
                         data.taskDept ?? "",
-                        style: textTheme.bodyMedium!.copyWith(
-                          color: appTheme.primary,
-                        ),
+                        style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
                       ),
                     ),
                   ],
                 ),
 
+                // Assigned
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       "Assigned To:",
-                      style: textTheme.bodyMedium!.copyWith(
-                        color: appTheme.primary,
-                      ),
+                      style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
                     ),
                     Flexible(
                       child: Text(
                         data.assignedTo ?? "",
-                        style: textTheme.bodyMedium!.copyWith(
-                          color: appTheme.primary,
-                        ),
+                        style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
                       ),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
 
+                // Dates
                 Table(
                   textDirection: TextDirection.ltr,
                   defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                   border: TableBorder.all(width: 1, color: Colors.black),
                   children: [
-                    // TableRow(
-                    //   decoration: const BoxDecoration(
-                    //     color: Color.fromARGB(255, 217, 224, 243),
-                    //   ),
-                    //   children: [
-                    //     const Padding(
-                    //       padding: EdgeInsets.all(5.0),
-                    //       child: Text("Creatn Date"),
-                    //     ),
-                    //     Padding(
-                    //       padding: const EdgeInsets.all(5.0),
-                    //       child: Text(
-                    //         _safeFormatDate(data.taskCreactionDate),
-                    //         style: textTheme.bodyMedium,
-                    //       ),
-                    //     ),
-                    //   ],
-                    // ),
-
-
-
-
                     TableRow(
-                      decoration: const BoxDecoration(
-                        color: Color.fromARGB(255, 163, 176, 214),
-                      ),
+                      decoration: const BoxDecoration(color: Color.fromARGB(255, 163, 176, 214)),
                       children: [
                         const Padding(
                           padding: EdgeInsets.all(5.0),
-                          child: Text("Start Date"),
+                          child: Text("Max Value"),
                         ),
                         Padding(
                           padding: const EdgeInsets.all(5.0),
-                          child: Text(
-                            _safeFormatDate(data.taskStartDate),
-                            style: textTheme.bodyMedium,
-                          ),
+                          child: Text(_safeFormatDate(data.qcMaxValue), style: textTheme.bodyMedium),
                         ),
                       ],
                     ),
                     TableRow(
-                      decoration: const BoxDecoration(
-                        color: Color.fromARGB(255, 120, 139, 207),
-                      ),
+                      decoration: const BoxDecoration(color: Color.fromARGB(255, 120, 139, 207)),
                       children: [
                         const Padding(
                           padding: EdgeInsets.all(5.0),
-                          child: Text("End Date"),
+                          child: Text("Min Value"),
                         ),
                         Padding(
                           padding: const EdgeInsets.all(5.0),
-                          child: Text(
-                            _safeFormatDate(data.taskCompletionDate),
-                            style: textTheme.bodyMedium,
-                          ),
+                          child: Text(_safeFormatDate(data.qcMinValue), style: textTheme.bodyMedium),
                         ),
                       ],
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 5),
+                const SizedBox(height: 8),
 
+                // Change Status
                 Row(
                   children: [
                     Expanded(
                       child: CommonDropdownButton<TaskStatusType>(
-                        value: context
-                            .watch<VariableStateHandlerCubit<TaskStatusType>>()
-                            .state,
+                        value: context.watch<VariableStateHandlerCubit<TaskStatusType>>().state,
                         onChanged: (value) {
                           if (value != null) {
-                            context
-                                .read<VariableStateHandlerCubit<TaskStatusType>>()
-                                .update(value);
+                            context.read<VariableStateHandlerCubit<TaskStatusType>>().update(value);
                           }
                         },
                         hintText: "Change Status",
@@ -438,7 +433,7 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                   ],
                 ),
 
-                // ✅ ✅ ✅ এখানে শুধু Test List add করা হলো (tile design unchanged)
+                // Tests UI (I/R/L)
                 if (tests.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   TaskTestsSection(
@@ -454,14 +449,47 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
     );
   }
 
+  // ===== helpers =====
+
+  String _safeText(String? v) {
+    final s = (v ?? "").trim();
+    return s.isEmpty ? "-" : s;
+  }
+
+  Widget _infoPill({required String title, required String value}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.black12),
+      ),
+      child: Row(
+        children: [
+          Text(
+            "$title: ",
+            style: textTheme.bodySmall!.copyWith(
+              color: appTheme.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.bodySmall!.copyWith(color: appTheme.primary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Color _getStatusColor(String taskStatus) {
-    if (taskStatus == "Start") {
-      return Colors.green;
-    } else if (taskStatus == "Pending") {
-      return Colors.pink.shade500;
-    } else {
-      return Colors.pink.shade500;
-    }
+    if (taskStatus == "Start") return Colors.green;
+    if (taskStatus == "Pending") return Colors.pink.shade500;
+    return Colors.pink.shade500;
   }
 
   String _safeFormatDate(String? date) {
@@ -474,9 +502,9 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
   }
 }
 
-/// ✅ New widget: tests section (added at bottom, no impact on existing design)
-
-
+/// ===================
+/// Test section (I/R/L)
+/// ===================
 
 class TaskTestsSection extends StatefulWidget {
   const TaskTestsSection({
@@ -496,12 +524,9 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
   late List<TaskTestItem> _tests;
 
   final Map<int, TextEditingController> _entryCtrls = {};
-
-  // ✅ range এর জন্য ২টা controller
   final Map<int, TextEditingController> _rangeMinCtrls = {};
   final Map<int, TextEditingController> _rangeMaxCtrls = {};
 
-  // ✅ local values (model change ছাড়াই)
   final Map<int, double?> _rangeMinValues = {};
   final Map<int, double?> _rangeMaxValues = {};
   final Map<int, String?> _rangeErrors = {};
@@ -517,10 +542,8 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
       if (t.inputType == TestInputType.entry) {
         _entryCtrls[i] = TextEditingController(text: t.valueEntry ?? "");
       } else if (t.inputType == TestInputType.range) {
-        // ✅ default empty (তুমি চাইলে prefill করতে পারো)
         _rangeMinCtrls[i] = TextEditingController(text: "");
         _rangeMaxCtrls[i] = TextEditingController(text: "");
-
         _rangeMinValues[i] = null;
         _rangeMaxValues[i] = null;
         _rangeErrors[i] = null;
@@ -554,12 +577,10 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
 
     String? err;
 
-    // basic: min <= max
     if (minIn != null && maxIn != null && minIn > maxIn) {
       err = "Min value cannot be greater than Max value";
     }
 
-    // optional: allowed min/max constraints
     if (err == null && t.minValue != null && minIn != null && minIn < t.minValue!) {
       err = "Min must be ≥ ${t.minValue}";
     }
@@ -584,29 +605,7 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: appTheme.tertiary,
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    "Test List",
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium!.copyWith(
-                      color: appTheme.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
 
           ..._tests.asMap().entries.map((entry) {
             final i = entry.key;
@@ -616,7 +615,7 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.blue.shade100,//fromARGB(255, 201, 208, 247),
+                color: Colors.blue.shade100,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.black, width: 1),
               ),
@@ -624,7 +623,7 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    "${i + 1}. ${t.testName ?? ""}",
+                    "${t.testName ?? ""}",
                     style: textTheme.bodyMedium!.copyWith(
                       color: appTheme.primary,
                       fontWeight: FontWeight.bold,
@@ -632,16 +631,16 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
                   ),
                   const SizedBox(height: 6),
 
-                  // YES/NO
+                  // ✅ L => YES/NO (optional clear)
                   if (t.inputType == TestInputType.yesNo)
                     Row(
                       children: [
                         ChoiceChip(
                           label: const Text("Yes"),
                           selected: t.valueYesNo == true,
-                          onSelected: (_) {
+                          onSelected: (selected) {
                             setState(() {
-                              _tests[i] = t.copyWith(valueYesNo: true);
+                              _tests[i] = t.copyWith(valueYesNo: selected ? true : null);
                             });
                           },
                         ),
@@ -649,16 +648,16 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
                         ChoiceChip(
                           label: const Text("No"),
                           selected: t.valueYesNo == false,
-                          onSelected: (_) {
+                          onSelected: (selected) {
                             setState(() {
-                              _tests[i] = t.copyWith(valueYesNo: false);
+                              _tests[i] = t.copyWith(valueYesNo: selected ? false : null);
                             });
                           },
                         ),
                       ],
                     ),
 
-                  // ENTRY
+                  // ✅ I => ENTRY
                   if (t.inputType == TestInputType.entry)
                     TextField(
                       controller: _entryCtrls[i]!,
@@ -674,16 +673,14 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
                       ),
                     ),
 
-                  // ✅ RANGE (2 inputs: Min + Max)
+                  // ✅ R => RANGE
                   if (t.inputType == TestInputType.range)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           "Allowed Min: ${t.minValue ?? "-"}  |  Allowed Max: ${t.maxValue ?? "-"}",
-                          style: textTheme.bodySmall!.copyWith(
-                            color: appTheme.primary,
-                          ),
+                          style: textTheme.bodySmall!.copyWith(color: appTheme.primary),
                         ),
                         const SizedBox(height: 6),
                         Row(
@@ -739,4 +736,3 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
     );
   }
 }
-
