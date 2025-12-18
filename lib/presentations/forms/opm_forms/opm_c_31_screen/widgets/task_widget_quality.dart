@@ -413,6 +413,18 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                   ],
                 ),
 
+
+
+
+                // Tests UI (I/R/L)
+                if (tests.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TaskTestsSection(
+                    tests: tests,
+                    taskId: data.tasksid ?? index,
+                  ),
+                ],
+
                 const SizedBox(height: 8),
 
                 // Change Status
@@ -433,14 +445,12 @@ class TaskWidgetQualityManagerContent extends StatelessWidget {
                   ],
                 ),
 
-                // Tests UI (I/R/L)
-                if (tests.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  TaskTestsSection(
-                    tests: tests,
-                    taskId: data.tasksid ?? index,
-                  ),
-                ],
+
+
+
+
+
+
               ],
             ),
           ),
@@ -595,144 +605,136 @@ class _TaskTestsSectionState extends State<TaskTestsSection> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: const Color.fromARGB(255, 217, 224, 243),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.black, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 6),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
 
-          ..._tests.asMap().entries.map((entry) {
-            final i = entry.key;
-            final t = entry.value;
+        ..._tests.asMap().entries.map((entry) {
+          final i = entry.key;
+          final t = entry.value;
 
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.blue.shade100,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.black, width: 1),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "${t.testName ?? ""}",
-                    style: textTheme.bodyMedium!.copyWith(
-                      color: appTheme.primary,
-                      fontWeight: FontWeight.bold,
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.blue.shade100,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.black, width: 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t.testName ?? "",
+                  style: textTheme.bodyMedium!.copyWith(
+                    color: appTheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+
+                // ✅ L => YES/NO (optional clear)
+                if (t.inputType == TestInputType.yesNo)
+                  Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text("Yes"),
+                        selected: t.valueYesNo == true,
+                        onSelected: (selected) {
+                          setState(() {
+                            _tests[i] = t.copyWith(valueYesNo: selected ? true : null);
+                          });
+                        },
+                      ),
+                      const SizedBox(width: 10),
+                      ChoiceChip(
+                        label: const Text("No"),
+                        selected: t.valueYesNo == false,
+                        onSelected: (selected) {
+                          setState(() {
+                            _tests[i] = t.copyWith(valueYesNo: selected ? false : null);
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+
+                // ✅ I => ENTRY
+                if (t.inputType == TestInputType.entry)
+                  TextField(
+                    controller: _entryCtrls[i]!,
+                    onChanged: (v) {
+                      setState(() {
+                        _tests[i] = t.copyWith(valueEntry: v);
+                      });
+                    },
+                    decoration:  InputDecoration(
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                      hintText: t.testName ?? "",
                     ),
                   ),
-                  const SizedBox(height: 6),
 
-                  // ✅ L => YES/NO (optional clear)
-                  if (t.inputType == TestInputType.yesNo)
-                    Row(
-                      children: [
-                        ChoiceChip(
-                          label: const Text("Yes"),
-                          selected: t.valueYesNo == true,
-                          onSelected: (selected) {
-                            setState(() {
-                              _tests[i] = t.copyWith(valueYesNo: selected ? true : null);
-                            });
-                          },
-                        ),
-                        const SizedBox(width: 10),
-                        ChoiceChip(
-                          label: const Text("No"),
-                          selected: t.valueYesNo == false,
-                          onSelected: (selected) {
-                            setState(() {
-                              _tests[i] = t.copyWith(valueYesNo: selected ? false : null);
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-
-                  // ✅ I => ENTRY
-                  if (t.inputType == TestInputType.entry)
-                    TextField(
-                      controller: _entryCtrls[i]!,
-                      onChanged: (v) {
-                        setState(() {
-                          _tests[i] = t.copyWith(valueEntry: v);
-                        });
-                      },
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        border: OutlineInputBorder(),
-                        hintText: "Enter text",
+                // ✅ R => RANGE
+                if (t.inputType == TestInputType.range)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "Allowed Min: ${t.minValue ?? "-"}  |  Allowed Max: ${t.maxValue ?? "-"}",
+                        style: textTheme.bodySmall!.copyWith(color: appTheme.primary),
                       ),
-                    ),
-
-                  // ✅ R => RANGE
-                  if (t.inputType == TestInputType.range)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          "Allowed Min: ${t.minValue ?? "-"}  |  Allowed Max: ${t.maxValue ?? "-"}",
-                          style: textTheme.bodySmall!.copyWith(color: appTheme.primary),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _rangeMinCtrls[i]!,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                onChanged: (v) {
-                                  _rangeMinValues[i] = _tryParseDouble(v);
-                                  _validateRange(i, t);
-                                },
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                  hintText: "Min value",
-                                ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _rangeMinCtrls[i]!,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (v) {
+                                _rangeMinValues[i] = _tryParseDouble(v);
+                                _validateRange(i, t);
+                              },
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                hintText: "Min value",
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: _rangeMaxCtrls[i]!,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                onChanged: (v) {
-                                  _rangeMaxValues[i] = _tryParseDouble(v);
-                                  _validateRange(i, t);
-                                },
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                  hintText: "Max value",
-                                ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _rangeMaxCtrls[i]!,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (v) {
+                                _rangeMaxValues[i] = _tryParseDouble(v);
+                                _validateRange(i, t);
+                              },
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                border: OutlineInputBorder(),
+                                hintText: "Max value",
                               ),
                             ),
-                          ],
-                        ),
-                        if ((_rangeErrors[i] ?? "").isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            _rangeErrors[i]!,
-                            style: textTheme.bodySmall!.copyWith(color: Colors.red),
                           ),
                         ],
+                      ),
+                      if ((_rangeErrors[i] ?? "").isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _rangeErrors[i]!,
+                          style: textTheme.bodySmall!.copyWith(color: Colors.red),
+                        ),
                       ],
-                    ),
-                ],
-              ),
-            );
-          }).toList(),
-        ],
-      ),
+                    ],
+                  ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
 }
