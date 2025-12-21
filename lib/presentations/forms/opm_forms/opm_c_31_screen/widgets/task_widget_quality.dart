@@ -407,8 +407,15 @@ class _TaskWidgetQualityManagerContentState
                         child: Text(
                           widget.data.assignedTo ?? "",
                           textAlign: TextAlign.right,
-                          style: textTheme.bodyMedium!
-                              .copyWith(color: appTheme.primary),
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontStyle: FontStyle.italic,
+                            fontSize: 15,
+                            fontFamily: 'Poppins',
+                            fontWeight: FontWeight.w600,
+                          ),
+
+                          // textTheme.bodyMedium!.copyWith(color: appTheme.primary),
                         ),
                       ),
                     ],
