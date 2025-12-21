@@ -94,56 +94,31 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
   final Map<int, VariableStateHandlerCubit<TaskStatusType>> taskStatusTypeCubits = {};
 
   /// ✅ Dummy fallback (same model)
-  // List<CreateSampleTaskInfo> dummyTaskList = [
-  //   CreateSampleTaskInfo(
-  //     assignedTo: "Mr. QA User",
-  //     tasksid: 1001,
-  //     testName: "Total fat",
-  //     taskDept: "QC",
-  //     parentTaskName: "Dummy Product - QA Inspection",
-  //     org: "PE9",
-  //     sampleNo: "D-67",
-  //     qcMinValue: "1",
-  //     qcMaxValue: "2",
-  //     taskStartDate: "2025-12-18T00:00:00Z",
-  //     taskCreactionDate: "2025-12-18T00:00:00Z",
-  //     taskCompletionDate: "2025-12-25T00:00:00Z",
-  //     taskStatus: "Pending",
-  //     type: "I", // I=Text, R=Range, L=YesNo
-  //   ),
-  //   CreateSampleTaskInfo(
-  //     assignedTo: "Mr. QA User",
-  //     tasksid: 1002,
-  //     testName: "Moisture",
-  //     taskDept: "QC",
-  //     parentTaskName: "Dummy Product - QA Inspection",
-  //     org: "PE9",
-  //     sampleNo: "D-67",
-  //     qcMinValue: "-10",
-  //     qcMaxValue: "10",
-  //     taskStartDate: "2025-12-18T00:00:00Z",
-  //     taskCreactionDate: "2025-12-18T00:00:00Z",
-  //     taskCompletionDate: "2025-12-25T00:00:00Z",
-  //     taskStatus: "Pending",
-  //     type: "R", // Range
-  //   ),
-  //   CreateSampleTaskInfo(
-  //     assignedTo: "Mr. QA User",
-  //     tasksid: 1003,
-  //     testName: "Visual OK?",
-  //     taskDept: "QC",
-  //     parentTaskName: "Dummy Product - QA Inspection",
-  //     org: "PE9",
-  //     sampleNo: "D-67",
-  //     qcMinValue: null,
-  //     qcMaxValue: null,
-  //     taskStartDate: "2025-12-18T00:00:00Z",
-  //     taskCreactionDate: "2025-12-18T00:00:00Z",
-  //     taskCompletionDate: "2025-12-25T00:00:00Z",
-  //     taskStatus: "Pending",
-  //     type: "L", // Yes/No
-  //   ),
-  // ];
+
+
+  void _removeAndRefresh(CreateSampleTaskInfo data) {
+    final id = data.tasksid;
+    debugPrint("🧹 onRealDismiss called for taskId=$id");
+
+    if (id != null) {
+      setState(() {
+        _apiTaskList.removeWhere((e) => e.tasksid == id);
+      });
+
+      final cubit = taskStatusTypeCubits.remove(id);
+      cubit?.close();
+    }
+
+    // ✅ always refresh from server (won't drop even if loading)
+    loadTasksFromCreateSampleApi(forceRefresh: true);
+  }
+
+
+
+
+
+
+
 
   @override
   void initState() {
@@ -158,7 +133,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     _SampleNoFocusNode = FocusNode();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadTasksFromCreateSampleApi();
+      loadTasksFromCreateSampleApi();
     });
   }
 
@@ -195,65 +170,193 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     }).toList();
   }
 
-  Future<void> _loadTasksFromCreateSampleApi() async {
-    setState(() {
-      _loadingCreateSample = true;
-      _createSampleError = null;
-    });
+
+
+
+
+
+  // Future<void> loadTasksFromCreateSampleApi() async {
+  //   setState(() {
+  //     _loadingCreateSample = true;
+  //     _createSampleError = null;
+  //   });
+  //
+  //   try {
+  //     final userId = loggedUser.userId;
+  //     if (userId == null) throw Exception("loggedUser.userId is null");
+  //
+  //     final uri = Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/QC/create_sample')
+  //         .replace(queryParameters: {
+  //       'userid': userId.toString(),
+  //     });
+  //
+  //     final res = await http
+  //         .put(
+  //       uri,
+  //       headers: {
+  //         'Accept': 'application/json',
+  //         'Content-Type': 'application/json',
+  //       },
+  //       body: jsonEncode({}), // ✅ IMPORTANT: empty JSON body (EOF 400 fix)
+  //     )
+  //         .timeout(const Duration(seconds: 25));
+  //
+  //     if (res.statusCode != 200) {
+  //       debugPrint('***********************HTTP ${res.statusCode}: ${res.body}*******************');
+  //       throw Exception('HTTP ${res.statusCode}: ${res.body}');
+  //     }
+  //
+  //     final parsed = CreateSampleResponse.fromRawJson(res.body);
+  //
+  //     // ✅ raw list as-is
+  //     final tasks = parsed.taskInfo;
+  //
+  //     // ✅ sampleList fill
+  //     _sampleList.clear();
+  //     final seen = <String>{};
+  //     for (final t in tasks) {
+  //       final key = '${t.org}|${t.sampleNo}';
+  //       if (!seen.contains(key) && (t.org != null && t.sampleNo != null)) {
+  //         seen.add(key);
+  //         _sampleList.add(SampleSearchInfo(
+  //           organization: t.org!,
+  //           sampleNo: t.sampleNo!,
+  //         ));
+  //       }
+  //     }
+  //
+  //     setState(() {
+  //       _apiTaskList = tasks;
+  //     });
+  //   } catch (e) {
+  //     setState(() => _createSampleError = e.toString());
+  //   } finally {
+  //     if (mounted) setState(() => _loadingCreateSample = false);
+  //   }
+  // }
+
+
+
+
+
+
+
+  bool _pendingRefresh = false;
+
+
+  Future<void> loadTasksFromCreateSampleApi({bool forceRefresh = false}) async {
+    // ✅ If already loading, queue a refresh instead of dropping the call
+    if (_loadingCreateSample) {
+      _pendingRefresh = true;
+      debugPrint("🔁 Refresh queued (already loading)");
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _loadingCreateSample = true;
+        _createSampleError = null;
+      });
+    }
 
     try {
       final userId = loggedUser.userId;
       if (userId == null) throw Exception("loggedUser.userId is null");
 
-      final uri = Uri.parse('https://ego.rflgroupbd.com:8077/ords/rpro/QC/create_sample')
-          .replace(queryParameters: {
+      final uri = Uri.parse(
+        'https://ego.rflgroupbd.com:8077/ords/rpro/QC/create_sample',
+      ).replace(queryParameters: {
         'userid': userId.toString(),
       });
+
+      debugPrint("📡 create_sample URL => $uri");
 
       final res = await http
           .put(
         uri,
-        headers: {
+        headers: const {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({}), // ✅ IMPORTANT: empty JSON body (EOF 400 fix)
+        body: jsonEncode({}), // ✅ empty JSON body (EOF 400 fix)
       )
           .timeout(const Duration(seconds: 25));
 
-      if (res.statusCode != 200) {
-        debugPrint('***********************HTTP ${res.statusCode}: ${res.body}*******************');
+      debugPrint("📥 create_sample status => ${res.statusCode}");
+      // debugPrint("📥 create_sample body => ${res.body}");
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
         throw Exception('HTTP ${res.statusCode}: ${res.body}');
       }
 
       final parsed = CreateSampleResponse.fromRawJson(res.body);
 
-      // ✅ raw list as-is
-      final tasks = parsed.taskInfo;
+      // ✅ raw list
+      final List<CreateSampleTaskInfo> tasks = List<CreateSampleTaskInfo>.from(parsed.taskInfo);
 
-      // ✅ sampleList fill
+      // ✅ (Optional) যদি Completed টাস্ক আবার দেখাতে না চাও, এই লাইন অন করো:
+      // final tasks = parsed.taskInfo.where((t) => (t.taskStatus ?? '').toLowerCase() != 'completed').toList();
+
+      // ✅ sampleList fill (unique)
       _sampleList.clear();
       final seen = <String>{};
       for (final t in tasks) {
-        final key = '${t.org}|${t.sampleNo}';
-        if (!seen.contains(key) && (t.org != null && t.sampleNo != null)) {
-          seen.add(key);
-          _sampleList.add(SampleSearchInfo(
-            organization: t.org!,
-            sampleNo: t.sampleNo!,
-          ));
+        final org = t.org;
+        final sampleNo = t.sampleNo;
+        if (org == null || sampleNo == null) continue;
+
+        final key = '$org|$sampleNo';
+        if (seen.add(key)) {
+          _sampleList.add(SampleSearchInfo(organization: org, sampleNo: sampleNo));
         }
       }
+
+      // ✅ cleanup cubits that no longer exist
+      final newIds = tasks.map((e) => e.tasksid).whereType<int>().toSet();
+      final oldKeys = taskStatusTypeCubits.keys.toList();
+      for (final k in oldKeys) {
+        if (!newIds.contains(k)) {
+          final cubit = taskStatusTypeCubits.remove(k);
+          cubit?.close();
+        }
+      }
+
+      if (!mounted) return;
 
       setState(() {
         _apiTaskList = tasks;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _createSampleError = e.toString());
     } finally {
-      if (mounted) setState(() => _loadingCreateSample = false);
+      if (!mounted) return;
+
+      setState(() => _loadingCreateSample = false);
+
+      // ✅ run queued refresh (if any)
+      if (_pendingRefresh || forceRefresh) {
+        _pendingRefresh = false;
+        debugPrint("✅ Running queued/forced refresh...");
+        Future.microtask(() => loadTasksFromCreateSampleApi(forceRefresh: false));
+      }
     }
   }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -327,9 +430,9 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
                     onDummyDismiss: null,
 
                     // ✅ Real remove (after successful save)
-                    onRealDismiss: () => setState(() {
-                      _apiTaskList.removeWhere((e) => e.tasksid == data.tasksid);
-                    }),
+                    onRealDismiss: () => _removeAndRefresh(data),
+
+
                   );
 
                 },
