@@ -418,22 +418,19 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
                   final data = listToShow[index];
 
                   return TaskWidgetQualityManager(
-                    data: data, // ✅ CreateSampleTaskInfo
+                    data: listToShow[index],
                     index: index,
                     taskStatusTypeCubit: taskStatusTypeCubits.putIfAbsent(
-                      data.tasksid ?? index,
+                      listToShow[index].tasksid ?? index,
                           () => VariableStateHandlerCubit<TaskStatusType>(),
                     ),
-
-                    // ✅ Dummy আর নেই
-                    isDummy: false,
-                    onDummyDismiss: null,
-
-                    // ✅ Real remove (after successful save)
-                    onRealDismiss: () => _removeAndRefresh(data),
-
-
+                    onDismissed: () {
+                      setState(() {
+                        listToShow.removeAt(index); // বা তোমার main source list থেকে remove
+                      });
+                    },
                   );
+
 
                 },
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
