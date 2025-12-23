@@ -148,6 +148,7 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
   Widget build(BuildContext context) {
     final bool isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: CommonAppBar(appBartitle: "8999"+widget.fromName), //Qr Reprint
       body: MultiBlocListener(
         listeners: [
@@ -195,6 +196,8 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
                         separatorBuilder: (context, index) =>
                             const SizedBox(height: 10),
                         itemBuilder: (context, index) {
+
+
                           var data = conversation[index];
                           if (data.chatOwner == "SYSTEM") {
                             return ReceivedMessage(
@@ -462,9 +465,14 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
                           ),
                         ),
                       ),
+
+
+
                       GestureDetector(
                         onTap: () {
                           if (askTextController.text.trim().isEmpty) return;
+
+                          debugPrint("++++++++++${conversation.length}+++++++++++++++++");
 
                           TypingBloc? bloc;
                           if (typeBlocMap.isNotEmpty) {

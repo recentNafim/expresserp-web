@@ -37,6 +37,8 @@ final class ChatError extends ChatState {
 class ChatBloc extends Bloc<ChatEvent, ChatState> {
   final DataRepo _dataService;
   List<GptInfo> conversation = [];
+
+
   ChatBloc(this._dataService) : super(ChatInitial()) {
     on<SendMessage>((event, emit) async {
       emit(ChatLoading());
