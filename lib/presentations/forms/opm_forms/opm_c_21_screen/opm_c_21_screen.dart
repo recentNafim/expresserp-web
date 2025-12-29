@@ -149,7 +149,7 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
     final bool isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: CommonAppBar(appBartitle: "8999"+widget.fromName), //Qr Reprint
+      appBar: CommonAppBar(appBartitle: widget.fromName), //Qr Reprint
       body: MultiBlocListener(
         listeners: [
           BlocListener<ChatBloc, ChatState>(

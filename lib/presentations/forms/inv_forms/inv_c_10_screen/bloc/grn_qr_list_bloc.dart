@@ -51,6 +51,12 @@ class GrnQrListBloc extends Bloc<GrnQrListEvent, GrnQrListState> {
           qrType: event.qrType,
         );
         _grnQr = response;
+
+
+        debugPrint("++++++qr data+++++++${response[0]}++++++++++++++++++++++++++++++++++++");
+        debugPrint("++++++qr data+++++++${_grnQr}++++++++++++++++++++++++++++++++++++");
+
+
         emit(
           state.copyWith(isLoading: false, isSuccess: true, grnQrList: _grnQr),
         );
