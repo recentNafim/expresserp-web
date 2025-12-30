@@ -39,22 +39,46 @@ class PoC2Screen extends StatelessWidget {
         BlocProvider(create: (context) => GrnPurchaseReqListBloc(getService())),
         BlocProvider(create: (context) => GrnJobOrderListBloc(getService())),
         BlocProvider(create: (context) => GrnPOListBloc(getService())),
-        BlocProvider(create: (context) => GrnQrListBloc(getService())),
+        BlocProvider(create: (context) => GrnQrListBloc(getService())), // ✅ only once
         BlocProvider(create: (context) => GrnQrSaveBloc(getService())),
-        BlocProvider(create: (context) => GrnQrListBloc(getService())),
-        BlocProvider(
-          create: (context) => VariableStateHandlerCubit<OperationUnit>(),
-        ),
+
+        BlocProvider(create: (context) => VariableStateHandlerCubit<OperationUnit>()),
         BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
-        BlocProvider(
-          create: (context) =>
-              VariableStateHandlerCubit<GrnPurchaseReqNumber>(),
-        ),
+        BlocProvider(create: (context) => VariableStateHandlerCubit<GrnPurchaseReqNumber>()),
         BlocProvider(create: (context) => VariableStateHandlerCubit<GrnJO>()),
         BlocProvider(create: (context) => VariableStateHandlerCubit<GrnPO>()),
       ],
       child: POC2ScreenBody(fromName: fromName),
     );
+
+
+
+
+
+
+    //   MultiBlocProvider(
+    //   providers: [
+    //     BlocProvider(create: (context) => OperationUnitBloc(getService())),
+    //     BlocProvider(create: (context) => GrnOrgListBloc(getService())),
+    //     BlocProvider(create: (context) => GrnPurchaseReqListBloc(getService())),
+    //     BlocProvider(create: (context) => GrnJobOrderListBloc(getService())),
+    //     BlocProvider(create: (context) => GrnPOListBloc(getService())),
+    //     BlocProvider(create: (context) => GrnQrListBloc(getService())),
+    //     BlocProvider(create: (context) => GrnQrSaveBloc(getService())),
+    //     BlocProvider(create: (context) => GrnQrListBloc(getService())),
+    //     BlocProvider(
+    //       create: (context) => VariableStateHandlerCubit<OperationUnit>(),
+    //     ),
+    //     BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
+    //     BlocProvider(
+    //       create: (context) =>
+    //           VariableStateHandlerCubit<GrnPurchaseReqNumber>(),
+    //     ),
+    //     BlocProvider(create: (context) => VariableStateHandlerCubit<GrnJO>()),
+    //     BlocProvider(create: (context) => VariableStateHandlerCubit<GrnPO>()),
+    //   ],
+    //   child: POC2ScreenBody(fromName: fromName),
+    // );
   }
 }
 
@@ -101,23 +125,64 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
     return Scaffold(
       appBar: CommonAppBar(appBartitle: "P1++"+widget.fromName),
       body: BlocListener<GrnQrSaveBloc, GrnQrSaveState>(
+
+
+        // listener: (context, state) {
+        //   if (state.isSuccess) {
+        //     context
+        //         .read<VariableStateHandlerCubit<GrnPurchaseReqNumber>>()
+        //         .reset();
+        //     context.read<VariableStateHandlerCubit<GrnJO>>().reset();
+        //     context.read<VariableStateHandlerCubit<GrnPO>>().reset();
+        //     goodQtyTextController.clear();
+        //     badQtyTextController.clear();
+        //     quantityTextController.clear();
+        //     ScaffoldMessenger.of(context).showSnackBar(
+        //       SnackBar(
+        //         content: const Text("Save Successful"),
+        //         backgroundColor: appTheme.primary,
+        //       ),
+        //     );
+        //   }
+        //   if (state.error != null) {
+        //     ScaffoldMessenger.of(context).showSnackBar(
+        //       SnackBar(
+        //         content: Text(state.error.toString()),
+        //         backgroundColor: Colors.red,
+        //       ),
+        //     );
+        //   }
+        // },
+
+
+        listenWhen: (prev, curr) =>
+        prev.isSuccess != curr.isSuccess || prev.error != curr.error,
         listener: (context, state) {
           if (state.isSuccess) {
-            context
-                .read<VariableStateHandlerCubit<GrnPurchaseReqNumber>>()
-                .reset();
+            // existing resets
+            context.read<VariableStateHandlerCubit<GrnPurchaseReqNumber>>().reset();
             context.read<VariableStateHandlerCubit<GrnJO>>().reset();
             context.read<VariableStateHandlerCubit<GrnPO>>().reset();
             goodQtyTextController.clear();
             badQtyTextController.clear();
             quantityTextController.clear();
+
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: const Text("Save Successful"),
                 backgroundColor: appTheme.primary,
               ),
             );
+
+            // ✅ IMPORTANT: Refresh list from API
+            context.read<GrnQrListBloc>().add(
+              GrnQrListGet(
+                userId: loggedUser.userId.toString(),
+                qrType: "GRN_QR",
+              ),
+            );
           }
+
           if (state.error != null) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -127,6 +192,8 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
             );
           }
         },
+
+
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Column(
