@@ -95,14 +95,45 @@ class _NoteDialogContentState extends State<NoteDialogContent> {
               const SizedBox(
                 height: 10,
               ),
+
+
+
+
+              // SizedBox(
+              //   height: 65,
+              //   child: CommonTextFieldWidget(
+              //     focusNode: _noteFocusNode,
+              //     controller: _noteController,
+              //     labelText: "New Note",
+              //     expands: true,
+              //     maxLines: null,
+              //     validator: (value) {
+              //       if (value == null || value.isEmpty) {
+              //         return "Note can't be empty";
+              //       }
+              //       return null;
+              //     },
+              //   ),
+              // ),
+
+
+
+
+
+
+
+
+
               SizedBox(
                 height: 65,
                 child: CommonTextFieldWidget(
                   focusNode: _noteFocusNode,
                   controller: _noteController,
                   labelText: "New Note",
-                  expands: true,
-                  maxLines: null,
+
+                  expands: false,     // ✅ must
+                  maxLines: 2,        // ✅ multiline but fixed height
+
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return "Note can't be empty";
@@ -111,6 +142,10 @@ class _NoteDialogContentState extends State<NoteDialogContent> {
                   },
                 ),
               ),
+
+
+
+
               const SizedBox(
                 height: 10,
               ),
