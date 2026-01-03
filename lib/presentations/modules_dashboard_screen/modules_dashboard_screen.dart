@@ -15,6 +15,8 @@ import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/cubit/app_info_cubit_cubit.dart';
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
 
+import '../opm_dash_details_screen.dart/opm_dash_details_screen.dart';
+
 class ModulesDashboardScreen extends StatelessWidget {
   const ModulesDashboardScreen({
     super.key,
@@ -289,7 +291,17 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                           data: list[index].entries.first.value,
                           lable: list[index].entries.first.key,
                           onTap: () {
-                            // context.pushNamed(OpmDashDetailsScreen.routeName);
+
+                            context.pushNamed(OpmDashDetailsScreen.routeName);
+
+
+                            // Navigator.push(
+                            //   context,
+                            //   MaterialPageRoute<void>(builder: (context) => OpmDashDetailsScreen ()),
+                            // );
+
+
+
                           },
                         );
                       },
@@ -354,73 +366,76 @@ class OpmDashSmWidget extends StatelessWidget {
     return Material(
       borderRadius: BorderRadius.circular(8),
       elevation: 15,
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          color: appTheme.primary.withOpacity(0.3),
-          borderRadius: BorderRadius.circular(8),
-        ),
+      child: GestureDetector(
+        onTap: onTap,
         child: Container(
+          padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
-            color: appTheme.white,
+            color: appTheme.primary.withOpacity(0.3),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Column(
-            children: [
-              GestureDetector(
-                onTap: onTap,
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: appTheme.primary,
-                  ),
-                  child: Center(
-                    child: Text(
-                      lable,
-                      style: textTheme.bodyMedium!.copyWith(
-                        color: appTheme.white,
-                        fontWeight: FontWeight.bold,
+          child: Container(
+            decoration: BoxDecoration(
+              color: appTheme.white,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              children: [
+                GestureDetector(
+                  // onTap: onTap,
+                  child: Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: appTheme.primary,
+                    ),
+                    child: Center(
+                      child: Text(
+                        lable,
+                        style: textTheme.bodyMedium!.copyWith(
+                          color: appTheme.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 5,
-                ),
-                child: Column(
-                  children: [
-                    ...List.generate(
-                      data.length,
-                      (index) {
-                        return Row(
-                          children: [
-                            Text(
-                              data.entries.elementAt(index).key,
-                              style: textTheme.bodySmall!.copyWith(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                data.entries.elementAt(index).value.toString(),
-                                textAlign: TextAlign.right,
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                  ),
+                  child: Column(
+                    children: [
+                      ...List.generate(
+                        data.length,
+                        (index) {
+                          return Row(
+                            children: [
+                              Text(
+                                data.entries.elementAt(index).key,
                                 style: textTheme.bodySmall!.copyWith(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              )
-            ],
+                              Expanded(
+                                child: Text(
+                                  data.entries.elementAt(index).value.toString(),
+                                  textAlign: TextAlign.right,
+                                  style: textTheme.bodySmall!.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                )
+              ],
+            ),
           ),
         ),
       ),

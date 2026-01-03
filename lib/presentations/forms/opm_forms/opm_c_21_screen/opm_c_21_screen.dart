@@ -148,8 +148,8 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
   Widget build(BuildContext context) {
     final bool isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
     return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: CommonAppBar(appBartitle: "21++"+widget.fromName), //Qr Reprint
+      resizeToAvoidBottomInset: true,
+      appBar: CommonAppBar(appBartitle: widget.fromName), //Qr Reprint
       body: MultiBlocListener(
         listeners: [
           BlocListener<ChatBloc, ChatState>(
@@ -227,173 +227,180 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
 
 
 
-
-
-          AnimatedPadding(
-          duration: const Duration(milliseconds: 150),
-      curve: Curves.easeOut,
-      // শুধু keyboard এর জন্য padding (keyboard থাকলে উপরে উঠবে)
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SafeArea(
-        top: false,
-        // keyboard ওপেন থাকলে bottom safe area দেব না (না হলে keyboard-এর সাথে gap পড়ে)
-        bottom: !isKeyboardOpen,
-        child: Container(
-          width: double.infinity,
-          // ✅ এখানে কোনো margin bottom নেই
-          padding: const EdgeInsets.only(
-            left: 10,
-            right: 10,
-            top: 15,
-            bottom: 15,
-          ),
-          color: const Color.fromRGBO(179, 214, 246, 0.16),
-          child: Row(
-            children: [
-              Expanded(
-                child: CommonTextFieldWidget(
-                  controller: askTextController,
-                  focusNode: askFocusNode,
-                  textAlign: TextAlign.left,
-                  hintText: "Type Here",
-                  maxLines: 2,
-                  suffixIcon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      GestureDetector(
-                        onTap: () async {
-                          List<PlatformFile>? pickedFiles;
-
-                          try {
-                            pickedFiles = (await FilePicker.platform.pickFiles(
-                              type: FileType.custom,
-                              allowMultiple: false,
-                              allowedExtensions: const [
-                                'jpg',
-                                'pdf',
-                                'doc',
-                                'png',
-                                'xlsx',
-                              ],
-                            ))
-                                ?.files;
-                          } on PlatformException catch (e) {
-                            log('Unsupported operation: $e');
-                          } catch (e) {
-                            log(e.toString());
-                          }
-
-                          if (pickedFiles != null) {
-                            final PlatformFile file = pickedFiles.first;
-
-                            print(file.name);
-                            print(file.bytes);
-                            print(file.size);
-                            print(file.extension);
-                            print(file.path);
-                          } else {
-                            // User canceled the picker
-                          }
-                        },
-                        child: Container(
-                          height: 40,
-                          width: 40,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: appTheme.white,
-                            border: Border.all(
-                              color: appTheme.primary,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.attach_file_rounded,
-                            color: appTheme.primary,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-
-
-
-                      GestureDetector(
-                        onTap: () {
-                          if (askTextController.text.trim().isEmpty) return;
-
-                          debugPrint("++++++++++${conversation.length}+++++++++++++++++");
-
-                          TypingBloc? bloc;
-                          if (typeBlocMap.isNotEmpty) {
-                            bloc = typeBlocMap.values.last;
-                          }
-
-                          final bool canSend = (bloc == null) ? true : bloc.state.completed;
-
-                          if (canSend) {
-                            context.read<ChatBloc>().add(
-                              SendMessage(
-                                userId: loggedUser.userId,
-                                askText: askTextController.text.trim(),
-                              ),
-                            );
-                            askTextController.clear();
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                duration: Duration(seconds: 2),
-                                backgroundColor: Colors.red,
-                                content: Text(
-                                  "Please wait for the previous message to complete.",
-                                ),
-                              ),
-                            );
-                          }
-                        },
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 5, left: 5),
-                          height: 40,
-                          width: 40,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: appTheme.primary,
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.send,
-                              color: appTheme.white,
-                              size: 24,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  fillColor: appTheme.white,
-                  filled: true,
-                ),
-              ),
-              const SizedBox(width: 5),
-              _buildMicButton(),
-            ],
-          ),
-        ),
-      ),
-    ),
-
-
-
-
-
-
     ],
           ),
         ),
       ),
+
+
+      bottomNavigationBar: AnimatedPadding(
+        duration: const Duration(milliseconds: 150),
+        curve: Curves.easeOut,
+        // শুধু keyboard এর জন্য padding (keyboard থাকলে উপরে উঠবে)
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+
+
+
+
+        child: SafeArea(
+          top: false,
+          // keyboard ওপেন থাকলে bottom safe area দেব না (না হলে keyboard-এর সাথে gap পড়ে)
+          bottom: !isKeyboardOpen,
+          child: Container(
+            width: double.infinity,
+            // ✅ এখানে কোনো margin bottom নেই
+            padding: const EdgeInsets.only(
+              left: 10,
+              right: 10,
+              top: 15,
+              bottom: 15,
+            ),
+            color: const Color.fromRGBO(179, 214, 246, 0.16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: CommonTextFieldWidget(
+                    controller: askTextController,
+                    focusNode: askFocusNode,
+                    textAlign: TextAlign.left,
+                    hintText: "Type Here",
+                    maxLines: 2,
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        GestureDetector(
+                          onTap: () async {
+                            List<PlatformFile>? pickedFiles;
+
+                            try {
+                              pickedFiles = (await FilePicker.platform.pickFiles(
+                                type: FileType.custom,
+                                allowMultiple: false,
+                                allowedExtensions: const [
+                                  'jpg',
+                                  'pdf',
+                                  'doc',
+                                  'png',
+                                  'xlsx',
+                                ],
+                              ))
+                                  ?.files;
+                            } on PlatformException catch (e) {
+                              log('Unsupported operation: $e');
+                            } catch (e) {
+                              log(e.toString());
+                            }
+
+                            if (pickedFiles != null) {
+                              final PlatformFile file = pickedFiles.first;
+
+                              print(file.name);
+                              print(file.bytes);
+                              print(file.size);
+                              print(file.extension);
+                              print(file.path);
+                            } else {
+                              // User canceled the picker
+                            }
+                          },
+                          child: Container(
+                            height: 40,
+                            width: 40,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              color: appTheme.white,
+                              border: Border.all(
+                                color: appTheme.primary,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.attach_file_rounded,
+                              color: appTheme.primary,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+
+
+
+                        GestureDetector(
+                          onTap: () {
+                            if (askTextController.text.trim().isEmpty) return;
+
+                            debugPrint("++++++++++${conversation.length}+++++++++++++++++");
+
+                            TypingBloc? bloc;
+                            if (typeBlocMap.isNotEmpty) {
+                              bloc = typeBlocMap.values.last;
+                            }
+
+                            final bool canSend = (bloc == null) ? true : bloc.state.completed;
+
+                            if (canSend) {
+                              context.read<ChatBloc>().add(
+                                SendMessage(
+                                  userId: loggedUser.userId,
+                                  askText: askTextController.text.trim(),
+                                ),
+                              );
+                              askTextController.clear();
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  duration: Duration(seconds: 2),
+                                  backgroundColor: Colors.red,
+                                  content: Text(
+                                    "Please wait for the previous message to complete.",
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 5, left: 5),
+                            height: 40,
+                            width: 40,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              color: appTheme.primary,
+                            ),
+                            child: Center(
+                              child: Icon(
+                                Icons.send,
+                                color: appTheme.white,
+                                size: 24,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    fillColor: appTheme.white,
+                    filled: true,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                _buildMicButton(),
+              ],
+            ),
+          ),
+        ),
+      ),
+
+
     );
   }
+
+
+
+
+
+
+
 
   Widget _buildMicButton() {
     return GestureDetector(

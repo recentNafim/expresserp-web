@@ -67,7 +67,7 @@ class _POC3ScreenBodyState extends State<POC3ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "P2++"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: 10,

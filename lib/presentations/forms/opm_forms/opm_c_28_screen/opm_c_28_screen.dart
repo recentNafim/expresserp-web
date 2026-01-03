@@ -302,7 +302,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: CommonAppBar(appBartitle: "28++"+widget.fromName), //D-Prod screen
+        appBar: CommonAppBar(appBartitle: widget.fromName), //D-Prod screen
         body: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 15),
