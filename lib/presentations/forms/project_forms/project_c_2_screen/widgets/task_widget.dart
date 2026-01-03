@@ -748,17 +748,17 @@ class TaskWidgetContent extends StatelessWidget {
                   if ((data.jobOrderNo ?? "").isNotEmpty)
                     Text(
                       data.jobOrderNo ?? "",
-                      style: textTheme.titleMedium!.copyWith(
+                      style: textTheme.bodyMedium!.copyWith(
                         color: appTheme.primary,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   const SizedBox(height: 4),
                   Text(
                     data.taskName ?? "",
-                    style: textTheme.bodyMedium!.copyWith(
+                    style: textTheme.titleMedium!.copyWith(
                       color: appTheme.primary,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
 
