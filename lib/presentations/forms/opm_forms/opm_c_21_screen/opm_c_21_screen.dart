@@ -148,7 +148,7 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
   Widget build(BuildContext context) {
     final bool isKeyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
     return Scaffold(
-      resizeToAvoidBottomInset: true,
+      resizeToAvoidBottomInset: false,
       appBar: CommonAppBar(appBartitle: widget.fromName), //Qr Reprint
       body: MultiBlocListener(
         listeners: [
@@ -233,16 +233,18 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
       ),
 
 
-      bottomNavigationBar: AnimatedPadding(
+
+
+
+
+
+      bottomSheet: AnimatedPadding(
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         // শুধু keyboard এর জন্য padding (keyboard থাকলে উপরে উঠবে)
         padding: EdgeInsets.only(
           bottom: MediaQuery.of(context).viewInsets.bottom,
         ),
-
-
-
 
         child: SafeArea(
           top: false,
@@ -255,8 +257,8 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
               left: 10,
               right: 10,
               top: 15,
-              bottom: 15,
-            ),
+              bottom: 5,
+            ),margin: const EdgeInsets.only(bottom: 20),
             color: const Color.fromRGBO(179, 214, 246, 0.16),
             child: Row(
               children: [
@@ -392,8 +394,67 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
       ),
 
 
+      // bottomSheet: _buildInputBar(),
+
+
     );
   }
+
+
+
+
+
+
+
+
+
+  Widget _buildInputBar() {
+    return Builder(
+      builder: (context) {
+        final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+        final isKeyboardOpen = bottomInset > 0;
+
+        return AnimatedPadding(
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: SafeArea(
+            top: false,
+            bottom: !isKeyboardOpen,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.only(left: 10, right: 10, top: 15, bottom: 15),
+              color: const Color.fromRGBO(179, 214, 246, 0.16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: CommonTextFieldWidget(
+                      controller: askTextController,
+                      focusNode: askFocusNode,
+                      textAlign: TextAlign.left,
+                      hintText: "Type Here",
+                      maxLines: 2,
+                      // আপনার suffixIcon same রাখবেন
+                      fillColor: appTheme.white,
+                      filled: true,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  _buildMicButton(),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+
+
+
+
+
 
 
 
