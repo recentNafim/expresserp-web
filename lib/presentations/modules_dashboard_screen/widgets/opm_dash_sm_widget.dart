@@ -570,7 +570,7 @@ class _PiePainter extends CustomPainter {
     paint.color = dueColor;
     canvas.drawArc(rect, start, dueSweep, false, paint);
 
-    // ✅ center text removed (muted)
+
 
 
 
