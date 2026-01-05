@@ -16,6 +16,7 @@ import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/cubit/app_in
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
 
 import '../opm_dash_details_screen.dart/opm_dash_details_screen.dart';
+import 'widgets/opm_dash_sm_widget.dart';
 
 class ModulesDashboardScreen extends StatelessWidget {
   const ModulesDashboardScreen({
@@ -207,6 +208,11 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                 ],
               ),
             ),
+
+
+
+
+
             BlocBuilder<UserMenuBloc, UserMenuState>(
               builder: (context, state) {
                 return Align(
@@ -263,10 +269,10 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                     var batchSts = state.dashReport.batchStatus?.first;
                     var exportSts = state.dashReport.extDtlStatus?.first;
                     if (jobSts != null) {
-                      list.add({"Job Status": jobSts.toTabMap()});
+                      list.add({"Task Status": jobSts.toTabMap()});
                     }
                     if (prodSts != null) {
-                      list.add({"Produsct Status": prodSts.toTabMap()});
+                      list.add({"Product Status": prodSts.toTabMap()});
                     }
 
                     if (batchSts != null) {
@@ -278,14 +284,22 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                     return GridView.builder(
                       itemCount: list.length,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
+
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 15,
-                          mainAxisSpacing: 15,
-                          mainAxisExtent:
-                              MediaQuery.of(context).size.height * 0.185
-                          // childAspectRatio: (itemWidth / itemHeight),
-                          ),
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        mainAxisExtent: MediaQuery.of(context).size.height * .25, // ✅ 0.185 → 0.28/0.30
+                      ),
+
+                      // gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      //     crossAxisCount: 2,
+                      //     crossAxisSpacing: 15,
+                      //     mainAxisSpacing: 15,
+                      //     mainAxisExtent:
+                      //         MediaQuery.of(context).size.height * 0.185
+                      //     // childAspectRatio: (itemWidth / itemHeight),
+                      //     ),
                       itemBuilder: (context, index) {
                         return OpmDashSmWidget(
                           data: list[index].entries.first.value,
@@ -355,151 +369,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 }
 
-class OpmDashSmWidget extends StatelessWidget {
-  const OpmDashSmWidget(
-      {super.key, required this.data, required this.lable, this.onTap});
-  final Map<String, dynamic> data;
-  final String lable;
-  final void Function()? onTap;
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(8),
-      elevation: 15,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            color: appTheme.primary.withOpacity(0.3),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: appTheme.white,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              children: [
-                GestureDetector(
-                  // onTap: onTap,
-                  child: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: appTheme.primary,
-                    ),
-                    child: Center(
-                      child: Text(
-                        lable,
-                        style: textTheme.bodyMedium!.copyWith(
-                          color: appTheme.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                  ),
-                  child: Column(
-                    children: [
-                      ...List.generate(
-                        data.length,
-                        (index) {
-                          return Row(
-                            children: [
-                              Text(
-                                data.entries.elementAt(index).key,
-                                style: textTheme.bodySmall!.copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  data.entries.elementAt(index).value.toString(),
-                                  textAlign: TextAlign.right,
-                                  style: textTheme.bodySmall!.copyWith(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                )
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
-class ModuleWidget extends StatelessWidget {
-  const ModuleWidget({
-    super.key,
-    required this.title,
-    required this.icon,
-    this.onTap,
-  });
-  final String title;
-  final String icon;
-  final void Function()? onTap;
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Material(
-        borderRadius: BorderRadius.circular(8),
-        elevation: 15,
-        child: Container(
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            color: appTheme.primary.withOpacity(0.3),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: appTheme.white,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Padding(
-                //   padding: const EdgeInsets.all(8.0),
-                //   child: Text(
-                //     title,
-                //     style: textTheme.bodyMedium!.copyWith(
-                //       fontWeight: FontWeight.bold,
-                //       color: appTheme.primary,
-                //     ),
-                //   ),
-                // ),
-                // const SizedBox(
-                //   height: 5,
-                // ),
-                // Align(
-                //   alignment: Alignment.centerRight,
-                //   child: Image.asset(
-                //     icon,
-                //     height: 60,
-                //   ),
-                // ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+
+
+
+
+

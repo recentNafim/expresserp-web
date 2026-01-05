@@ -145,8 +145,8 @@ class JobDetailsStatus {
         "jo_due_made_P": joDueMadeP,
       };
   Map<String, dynamic> toTabMap() => {
-        "T Cust": totalCustomer,
-        "T Jo": totalJo,
+        "T Task": totalCustomer,
+        // "T Jo": totalJo,
         "Completed": completedJo,
         "Made(%)": "$joMadeP %",
         "Due(%)": "$joDueMadeP %",
