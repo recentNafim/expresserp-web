@@ -92,7 +92,8 @@ class _ProjectC9ScreenBodyState extends State<ProjectC9ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "P9"+widget.fromName),
+      //+++++++++++++++++++P9++++++++++++++++++++++++++
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: 15,

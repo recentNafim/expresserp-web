@@ -484,7 +484,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       onWillPop: _handleWillPop,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: CommonAppBar(appBartitle: "New_Out_Challan"),
+        appBar: CommonAppBar(appBartitle: widget.fromName),
         body: !_isBoxReady
             ? const Center(child: CircularProgressIndicator())
             : BlocListener<ItemQrCubit, ItemQrState>(

@@ -306,7 +306,11 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                           lable: list[index].entries.first.key,
                           onTap: () {
 
-                            context.pushNamed(OpmDashDetailsScreen.routeName);
+                            if(list[index].entries.first.key=="Task Status") {
+                              context.pushNamed(OpmDashDetailsScreen.routeName);
+                            }
+
+                            debugPrint("+++++++++++++++++${list[index].entries.first.key}++++++++++++++++++++++");
 
 
                             // Navigator.push(
