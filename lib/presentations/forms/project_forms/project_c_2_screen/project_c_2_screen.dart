@@ -76,6 +76,8 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
   late UserInfoModel loggedUser;
   final Map<int, VariableStateHandlerCubit<TaskStatusType>>
       taskStatusTypeCubits = {};
+
+
   @override
   void initState() {
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
@@ -101,7 +103,7 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
   Widget build(BuildContext context) {
     return Scaffold(
       //++++++++++++++++++++P2++++++++++++++++++++++++++++++++++++++
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "P2"+widget.fromName),
       body: BlocListener<TaskSaveBloc, TaskSaveState>(
         listener: (context, state) {
           if (state is TaskSaveSuccess) {
