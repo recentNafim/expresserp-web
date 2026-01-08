@@ -258,7 +258,7 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
               right: 10,
               top: 15,
               bottom: 5,
-            ),margin: const EdgeInsets.only(bottom: 20),
+            ),margin: const EdgeInsets.only(bottom: 40),
             color: const Color.fromRGBO(179, 214, 246, 0.16),
             child: Row(
               children: [
