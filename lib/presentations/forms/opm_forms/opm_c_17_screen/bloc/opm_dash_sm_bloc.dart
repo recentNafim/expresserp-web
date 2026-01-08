@@ -41,6 +41,8 @@ class OpmDashSmBloc extends Bloc<OpmDashSmEvent, OpmDashSmState> {
             await _dataService.getOpmDashboardSM(userid: event.userId);
 
         emit(OpmDashSmSuccess(dashReport: response));
+
+        debugPrint("+++++++++++++++++User Manu loading++++++++++++++++++");
       } catch (e) {
         emit(OpmDashSmError(error: e));
       }

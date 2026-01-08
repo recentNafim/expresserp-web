@@ -180,7 +180,7 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
-            v,
+            "Machine: "+v,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: textTheme.bodySmall!.copyWith(
@@ -427,7 +427,7 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
                   // ✅ Department এর পাশে QR show হবে
                   infoRow(
                     icon: Icons.apartment_rounded,
-                    label: "Department:",
+                    label: "Dept:",
                     value: data.taskDept ?? "",
                     trailing: deptQrChip(),
                   ),
@@ -447,7 +447,7 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
                       ),
                       const SizedBox(width: 8),
                       datePill(
-                        title: "Complete",
+                        title: "End Date",
                         date: safeDate(data.taskCompletionDate),
                       ),
                     ],

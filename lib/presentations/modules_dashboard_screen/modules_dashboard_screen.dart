@@ -71,9 +71,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: () async {
-        context
-            .read<UserMenuBloc>()
-            .add(UserMenuGet(userId: loggedUser.userId));
+        context.read<UserMenuBloc>().add(UserMenuGet(userId: loggedUser.userId));
       },
       child: Scaffold(
         body: Column(

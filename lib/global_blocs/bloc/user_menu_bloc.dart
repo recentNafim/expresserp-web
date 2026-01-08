@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pran_rfl_erp/app_data/models/user_menu_item_response.dart';
 import 'package:pran_rfl_erp/app_data/repositories/remote_data_repository/data_repo.dart';
@@ -36,6 +37,10 @@ class UserMenuBloc extends Bloc<UserMenuEvent, UserMenuState> {
       try {
         var response = await _dataService.getUserMenu(userid: event.userId);
         emit(UserMenuSuccess(menuItems: response));
+
+        debugPrint("++++++++++++++++++Manu updating++++++++++++++++++++");
+
+
       } catch (e) {
         emit(UserMenuError(error: e));
       }
