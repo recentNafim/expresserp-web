@@ -164,12 +164,50 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
       );
     }
 
+
+
+
+
+
     // ✅ Department row-এর পাশে QR chip
+    // Widget? deptQrChip() {
+    //   if (!isMoldOrder) return null;
+    //
+    //   final v = (_scannedQr ?? "").trim();
+    //   if (v.isEmpty) return null;
+    //
+    //   return ConstrainedBox(
+    //     constraints: const BoxConstraints(maxWidth: 150),
+    //     child: Container(
+    //       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    //       decoration: BoxDecoration(
+    //         color: appTheme.tertiary,
+    //         borderRadius: BorderRadius.circular(999),
+    //       ),
+    //       child: Text(
+    //         "Machine: "+v,
+    //         maxLines: 1,
+    //         overflow: TextOverflow.ellipsis,
+    //         style: textTheme.bodySmall!.copyWith(
+    //           color: appTheme.white,
+    //           fontWeight: FontWeight.w900,
+    //         ),
+    //       ),
+    //     ),
+    //   );
+    // }
+
+
+
+
+
+
+
+    // ✅ Department row-এর পাশে Machine chip (always visible for MOLD ORDER)
     Widget? deptQrChip() {
       if (!isMoldOrder) return null;
 
-      final v = (_scannedQr ?? "").trim();
-      if (v.isEmpty) return null;
+      final v = (_scannedQr ?? "").trim(); // শুরুতে empty থাকবে
 
       return ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 150),
@@ -179,18 +217,33 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
             color: appTheme.tertiary,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Text(
-            "Machine: "+v,
+          child: RichText(
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: textTheme.bodySmall!.copyWith(
-              color: appTheme.white,
-              fontWeight: FontWeight.w900,
+            text: TextSpan(
+              style: textTheme.bodySmall!.copyWith(
+                color: appTheme.white,
+                fontWeight: FontWeight.w900,
+              ),
+              children: [
+                const TextSpan(text: "Machine: "),
+                TextSpan(
+                  text: v, // ✅ empty হলে ফাঁকা থাকবে, scan হলে value আসবে
+                ),
+              ],
             ),
           ),
         ),
       );
     }
+
+
+
+
+
+
+
+
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),

@@ -71,7 +71,10 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: () async {
-        context.read<UserMenuBloc>().add(UserMenuGet(userId: loggedUser.userId));
+        // context.read<UserMenuBloc>().add(UserMenuGet(userId: loggedUser.userId));
+
+        context.read<OpmDashSmBloc>().add(GetOpmDashSm(userId: loggedUser.userId));
+
       },
       child: Scaffold(
         body: Column(
@@ -298,6 +301,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                       //         MediaQuery.of(context).size.height * 0.185
                       //     // childAspectRatio: (itemWidth / itemHeight),
                       //     ),
+
+
+
                       itemBuilder: (context, index) {
                         return OpmDashSmWidget(
                           data: list[index].entries.first.value,
