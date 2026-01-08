@@ -207,14 +207,14 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
     Widget? deptQrChip() {
       if (!isMoldOrder) return null;
 
-      final v = (_scannedQr ?? "").trim(); // শুরুতে empty থাকবে
+      final v = (_scannedQr ?? "         "); // শুরুতে empty থাকবে
 
       return ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 150),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: appTheme.tertiary,
+            color: Colors.redAccent,//appTheme.tertiary,
             borderRadius: BorderRadius.circular(999),
           ),
           child: RichText(
