@@ -282,13 +282,29 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
             var loggedUser =
             context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
+            // context.read<TaskSaveBloc>().add(
+            //   TaskSave(
+            //     userId: loggedUser.userId,
+            //     taskStatus: status.value,
+            //     taskId: data.tasksid ?? 0,
+            //     machineName: '',
+            //   ),
+            // );
+
+
+            final machineNameToSend =
+            isMoldOrder ? (_scannedQr ?? '').trim() : '';
+
             context.read<TaskSaveBloc>().add(
               TaskSave(
                 userId: loggedUser.userId,
                 taskStatus: status.value,
                 taskId: data.tasksid ?? 0,
+                machineName: machineNameToSend, // ✅ QR enable => QR data, else empty
               ),
             );
+
+
 
             context.read<ExAutoTaskSaveBloc>().add(
               ExAutoTaskSave(

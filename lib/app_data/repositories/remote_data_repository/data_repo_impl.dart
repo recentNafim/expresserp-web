@@ -1112,15 +1112,25 @@ class DataRepoImpl implements DataRepo {
     return decodedRes.taskJoInfo ?? [];
   }
 
+
+
+
+  //+++++++++++++++++++++++++++++Task update and save++++++++++++++++++++++++++++++++++++++
   @override
   Future<void> saveTaskStatus({
     required String userid,
     required String taskStatus,
     required int taskId,
+    required String machineName,
   }) async {
     var response = await httpService.putCall(
       endPoint: ApiEndPoints.saveTaskStatus,
-      parameters: {"userid": userid, "taskstatus": taskStatus, "tskid": taskId},
+      parameters: {
+        "userid": userid,
+        "taskstatus": taskStatus,
+        "tskid": taskId,
+        "machine_name": machineName
+      },
     );
     var decodedRes = GenericResponse.fromJson(response);
     if (decodedRes.statusCode != 200) {

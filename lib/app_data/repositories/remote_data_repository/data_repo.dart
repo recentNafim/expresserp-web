@@ -297,6 +297,7 @@ abstract class DataRepo {
     required String userid,
     required String taskStatus,
     required int taskId,
+    required String machineName,
   });
   Future<void> saveTaskStatusToExAuto({
     required String vUser,

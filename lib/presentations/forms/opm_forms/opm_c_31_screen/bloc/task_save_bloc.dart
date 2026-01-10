@@ -44,7 +44,7 @@ class TaskSaveBloc extends Bloc<TaskSaveEvent, TaskSaveState> {
         await _dataService.saveTaskStatus(
             userid: event.userId,
             taskStatus: event.taskStatus,
-            taskId: event.taskId);
+            taskId: event.taskId, machineName: '');
         emit(TaskSaveSuccess());
       } catch (e) {
         emit(TaskSaveError(error: e));

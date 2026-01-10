@@ -11,10 +11,12 @@ final class TaskSave extends TaskSaveEvent {
 
   final String taskStatus;
   final int taskId;
+  final String machineName;
   TaskSave({
     required this.userId,
     required this.taskStatus,
     required this.taskId,
+    required this.machineName,
   });
 }
 
@@ -44,7 +46,8 @@ class TaskSaveBloc extends Bloc<TaskSaveEvent, TaskSaveState> {
         await _dataService.saveTaskStatus(
             userid: event.userId,
             taskStatus: event.taskStatus,
-            taskId: event.taskId);
+            taskId: event.taskId,
+            machineName: event.machineName);
         emit(TaskSaveSuccess());
       } catch (e) {
         emit(TaskSaveError(error: e));
