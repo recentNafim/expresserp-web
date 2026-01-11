@@ -61,18 +61,87 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
 
   @override
   Widget build(BuildContext context) {
+
+
+
+
+
+
+
+
+
+
+
     final data = widget.data;
+
+    // final statusText = (data.taskStatus ?? "").trim();
+
+    // final isMoldOrder =
+    //     (data.orderType ?? "").trim().toUpperCase() == "MOLD ORDER";
+
+    // ✅ NEW: only Pending হলে QR enable
+    // final bool isPendingTask = statusText.toLowerCase().trim() == "pending";
+
+    // ✅ NEW: final enable flag
+    // final bool isQrEnabled = isMoldOrder && isPendingTask;
+
+
+
+
+
+
+
+
+    final statusText = (data.taskStatus ?? "").trim();
+
+    // final isMoldOrder =
+    //     (data.orderType ?? "").trim().toUpperCase() == "MOLD ORDER";
+
+    // final bool isPendingTask = statusText.toLowerCase().trim() == "pending";
+
+// ✅ QR feature only when MOLD ORDER + Pending
+//     final bool isQrEnabled = isMoldOrder && isPendingTask;
+
+
+
+
+
+
+    final isMoldOrder =
+        (data.orderType ?? "").trim().toUpperCase() == "MOLD ORDER";
+
+    final bool isPendingTask = statusText.toLowerCase().trim() == "pending";
+
+// ✅ show QR + chip only when MOLD ORDER + Pending
+    final bool isQrEnabled = isMoldOrder && isPendingTask;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    // final data = widget.data;
     final index = widget.index;
 
     final selectedStatus =
         context.watch<VariableStateHandlerCubit<TaskStatusType>>().state;
 
-    final statusText = (data.taskStatus ?? "").trim();
+    // final statusText = (data.taskStatus ?? "").trim();
     final statusColor = _getColorsStatus(statusText) ?? Colors.grey;
 
     // ✅ Only show QR Scanner button when Order_Type == "MOLD ORDER"
-    final isMoldOrder =
-        (data.orderType ?? "").trim().toUpperCase() == "MOLD ORDER";
+    // final isMoldOrder =
+    //     (data.orderType ?? "").trim().toUpperCase() == "MOLD ORDER";
 
     String safeDate(String? raw) {
       if (raw == null || raw.trim().isEmpty) return "-";
@@ -204,38 +273,71 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
 
 
     // ✅ Department row-এর পাশে Machine chip (always visible for MOLD ORDER)
-    Widget? deptQrChip() {
-      if (!isMoldOrder) return null;
+    // Widget? deptQrChip() {
+    //   if (!isMoldOrder) return null;
+    //
+    //   final v = (_scannedQr ?? "         "); // শুরুতে empty থাকবে
+    //
+    //   return ConstrainedBox(
+    //     constraints: const BoxConstraints(maxWidth: 150),
+    //     child: Container(
+    //       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    //       decoration: BoxDecoration(
+    //         color: Colors.redAccent,//appTheme.tertiary,
+    //         borderRadius: BorderRadius.circular(999),
+    //       ),
+    //       child: RichText(
+    //         maxLines: 1,
+    //         overflow: TextOverflow.ellipsis,
+    //         text: TextSpan(
+    //           style: textTheme.bodySmall!.copyWith(
+    //             color: appTheme.white,
+    //             fontWeight: FontWeight.w900,
+    //           ),
+    //           children: [
+    //             const TextSpan(text: "Machine: "),
+    //             TextSpan(
+    //               text: v, // ✅ empty হলে ফাঁকা থাকবে, scan হলে value আসবে
+    //             ),
+    //           ],
+    //         ),
+    //       ),
+    //     ),
+    //   );
+    // }
 
-      final v = (_scannedQr ?? "         "); // শুরুতে empty থাকবে
+
+
+
+
+    Widget? deptQrChip() {
+      if (!isQrEnabled) return null; // ✅ Pending না হলে chip নেই
+
+      final v = (_scannedQr ?? '').trim();
+      final display = v.isEmpty ? '-' : v;
 
       return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 150),
+        constraints: const BoxConstraints(maxWidth: 160),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: Colors.redAccent,//appTheme.tertiary,
+            color: Colors.redAccent,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: RichText(
+          child: Text(
+            "Machine: $display",
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            text: TextSpan(
-              style: textTheme.bodySmall!.copyWith(
-                color: appTheme.white,
-                fontWeight: FontWeight.w900,
-              ),
-              children: [
-                const TextSpan(text: "Machine: "),
-                TextSpan(
-                  text: v, // ✅ empty হলে ফাঁকা থাকবে, scan হলে value আসবে
-                ),
-              ],
+            style: textTheme.bodySmall!.copyWith(
+              color: appTheme.white,
+              fontWeight: FontWeight.w900,
             ),
           ),
         ),
       );
     }
+
+
 
 
 
@@ -528,7 +630,88 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
                     children: [
 
                       // ✅ QR Scanner button only for MOLD ORDER
-                      if (isMoldOrder) ...[
+                      // if (isMoldOrder) ...[
+                      //   const SizedBox(width: 10),
+                      //   SizedBox(
+                      //     height: 46,
+                      //     width: 46,
+                      //     child: IconButton.filledTonal(
+                      //       onPressed: () async {
+                      //         final scanned = await Navigator.push<String>(
+                      //           context,
+                      //           MaterialPageRoute(
+                      //             builder: (_) => const MoldQrScannerScreen(),
+                      //           ),
+                      //         );
+                      //
+                      //         final s = (scanned ?? "").trim();
+                      //         if (s.isNotEmpty && mounted) {
+                      //           setState(() {
+                      //             _scannedQr = s; // ✅ setState -> Department পাশে দেখাবে
+                      //           });
+                      //
+                      //           ScaffoldMessenger.of(context).showSnackBar(
+                      //             SnackBar(content: Text("Scanned: $s")),
+                      //           );
+                      //
+                      //           debugPrint(
+                      //               "++++++++++++++++++Scanned: $s+++++++++++++++");
+                      //         }
+                      //       },
+                      //       icon: Icon(Icons.qr_code_scanner_rounded,
+                      //           color: appTheme.white),
+                      //     ),
+                      //   ),
+                      // ],
+
+
+                      // ✅ QR Scanner button only for MOLD ORDER
+
+
+                      // if (isMoldOrder) ...[
+                      //   const SizedBox(width: 10),
+                      //   SizedBox(
+                      //     height: 46,
+                      //     width: 46,
+                      //     child: IconButton.filledTonal(
+                      //       // ✅ NEW: Pending না হলে disable
+                      //       onPressed: isQrEnabled
+                      //           ? () async {
+                      //         final scanned = await Navigator.push<String>(
+                      //           context,
+                      //           MaterialPageRoute(
+                      //             builder: (_) => const MoldQrScannerScreen(),
+                      //           ),
+                      //         );
+                      //
+                      //         final s = (scanned ?? "").trim();
+                      //         if (s.isNotEmpty && mounted) {
+                      //           setState(() {
+                      //             _scannedQr = s;
+                      //           });
+                      //
+                      //           ScaffoldMessenger.of(context).showSnackBar(
+                      //             SnackBar(content: Text("Scanned: $s")),
+                      //           );
+                      //
+                      //           debugPrint("++++++++++++++++++Scanned: $s+++++++++++++++");
+                      //         }
+                      //       }
+                      //           : null,
+                      //       icon: Icon(
+                      //         Icons.qr_code_scanner_rounded,
+                      //         // ✅ OPTIONAL: disabled হলে একটু fade
+                      //         color: isQrEnabled ? appTheme.white : appTheme.white.withOpacity(.4),
+                      //       ),
+                      //     ),
+                      //   ),
+                      // ],
+
+
+
+
+                      // ✅ QR Scanner button only when MOLD ORDER + Pending
+                      if (isQrEnabled) ...[
                         const SizedBox(width: 10),
                         SizedBox(
                           height: 46,
@@ -544,23 +727,34 @@ class _TaskWidgetContentState extends State<TaskWidgetContent> {
 
                               final s = (scanned ?? "").trim();
                               if (s.isNotEmpty && mounted) {
-                                setState(() {
-                                  _scannedQr = s; // ✅ setState -> Department পাশে দেখাবে
-                                });
+                                setState(() => _scannedQr = s);
 
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text("Scanned: $s")),
                                 );
-
-                                debugPrint(
-                                    "++++++++++++++++++Scanned: $s+++++++++++++++");
                               }
                             },
-                            icon: Icon(Icons.qr_code_scanner_rounded,
-                                color: appTheme.white),
+                            icon: Icon(Icons.qr_code_scanner_rounded, color: appTheme.white),
                           ),
                         ),
                       ],
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
                       const SizedBox(width: 10),
 
