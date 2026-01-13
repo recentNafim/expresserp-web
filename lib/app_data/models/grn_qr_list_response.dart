@@ -181,6 +181,10 @@ class GrnQrListResponse {
 
   factory GrnQrListResponse.fromMap(Map<String, dynamic> jsonMap) {
     final list = jsonMap["GRN_QR"];
+    // final list = jsonMap["STOCK_QR"];
+
+
+
     return GrnQrListResponse(
       statusCode: _toInt(jsonMap["status_code"]),
       message: jsonMap["message"]?.toString(),

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:flutter/cupertino.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pran_rfl_erp/app_data/models/grn_qr_list_response.dart';
@@ -223,6 +224,10 @@ class PdfService {
   static Future<Uint8List> createGrnQrPdf(GrnQr grnQrData) async {
     final pdf = pw.Document();
 
+
+    debugPrint("++++++++++data in pdf ++++++${grnQrData.toJson().toString()}+++++++++++++++++++");
+    debugPrint("++++++++++data in pdf locator ++++++${grnQrData.locatorId.toString()}+++++++++++++++++++");
+
     pdf.addPage(
       pw.Page(
         orientation: pw.PageOrientation.landscape,
@@ -372,21 +377,22 @@ class PdfService {
                                 color: PdfColors.black,
                               ),
                             ),
-                            // pw.Divider(
-                            //   color: PdfColors.black,
-                            //   height: 5,
-                            //   indent: 0,
-                            //   endIndent: 0,
-                            // ),
-                            // pw.Text(
-                            //   "Locator: ${grnQrData.locatorDesc ?? ""}",
-                            //   textAlign: pw.TextAlign.left,
-                            //   style: const pw.TextStyle(
-                            //     fontSize: 8,
+                            pw.Divider(
+                              color: PdfColors.black,
+                              height: 5,
+                              indent: 0,
+                              endIndent: 0,
+                            ),
+                            pw.Text(
+                              "Locator: ${grnQrData.locatorDesc ?? ""}",
+                              textAlign: pw.TextAlign.left,
+                              style: const pw.TextStyle(
+                                fontSize: 8,
 
-                            //     color: PdfColors.black,
-                            //   ),
-                            // ),
+                                color: PdfColors.black,
+                              ),
+                            ),
+
                           ],
                         ),
                       ),
@@ -403,9 +409,9 @@ class PdfService {
                               "\n${grnQrData.qty}"
                               "\n${grnQrData.inventoryItemId}"
                               "\n${grnQrData.itemCode}-${grnQrData.itemName}"
-                              // "\n${grnQrData.subInventoryCode}"
-                              // "\n${grnQrData.locatorDesc}"
-                              // "\n${grnQrData.locatorId}"
+                              "\n${grnQrData.subInventoryCode}"
+                              "\n${grnQrData.locatorDesc}"
+                               "\n${grnQrData.locatorId.toString()}"
                         "\n${grnQrData.poHeaderId}"
                         "\n${grnQrData.poLineId}"
                         "\n${grnQrData.poDistributionId}",

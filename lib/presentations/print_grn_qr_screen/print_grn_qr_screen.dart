@@ -70,10 +70,19 @@ class _PrintQrScreenBodyState extends State<PrintQrScreenBody> {
 
   @override
   Widget build(BuildContext context) {
+
+
+
+
     return Scaffold(
       appBar: const CommonAppBar(appBartitle: "Print Qr Code"),
       body: Column(
         children: [
+          // Text('+++++Receiving data: ${widget.grnQrData.toJson()}'),
+
+
+
+
           BlocBuilder<QrGenerateCubit, Uint8List?>(
             builder: (context, state) {
               if (state != null) {
@@ -103,6 +112,12 @@ class _PrintQrScreenBodyState extends State<PrintQrScreenBody> {
               return Container(height: 190);
             },
           ),
+
+
+
+
+
+
           ElevatedButton(
             onPressed: () async {
               // Request permissions

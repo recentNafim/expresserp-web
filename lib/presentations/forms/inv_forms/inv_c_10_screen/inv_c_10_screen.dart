@@ -78,7 +78,7 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv10"+widget.fromName),
       body: BlocListener<GrnQrSaveBloc, GrnQrSaveState>(
         listener: (context, state) {
           if (state.isSuccess) {
@@ -264,6 +264,10 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
                         var itemStockState = context
                             .read<ItemStockListBloc>()
                             .state;
+
+
+
+
                         context.read<GrnQrSaveBloc>().add(
                           GrnStockQrSave(
                             userId: loggedUser.userId.toString(),
@@ -276,6 +280,11 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
                             subInv: subInv.text,
                           ),
                         );
+
+
+
+
+
                       }
                     },
                     child: Text(
@@ -374,7 +383,7 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
                                           ),
                                         ),
                                         Text(
-                                          data.locatorDesc ?? "-",
+                                          "${data.locatorId ?? "-"} - ${data.locatorDesc ?? "-"}",
                                           style: textTheme.bodySmall!.copyWith(
                                             fontSize: 10,
                                             fontWeight: FontWeight.bold,
@@ -457,7 +466,7 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
                                         context.pushNamed(
                                           PrintGrnQrScreen.routeName,
                                           extra: {
-                                            "grnQrData": data,
+                                            "grnQrData": state.grnQrList[index],//data,
                                             "grnQrPrintBlocCtx": context,
                                           },
                                         );

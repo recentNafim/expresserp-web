@@ -53,7 +53,7 @@ class _InvC9ScreenBodyState extends State<InvC9ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv9"+widget.fromName),
       body: BlocListener<GrnIssueBloc, GrnIssueState>(
         listener: (context, state) {
           if (state.isSuccess) {
@@ -177,6 +177,13 @@ class _InvC9ScreenBodyState extends State<InvC9ScreenBody> {
                       builder: (context, state) {
                         return ElevatedButton(
                           onPressed: () {
+
+
+                            debugPrint("+++++++++++++++ locatorId ++++++++++++++${grnQr!.locatorId?.toString() ?? "Null"}++++++++++++++++++");
+                            debugPrint("+++++++++++++++ grnQr detail ++++++++++++++${grnQr?.toJson().toString()}++++++++++++++++++");
+
+
+
                             if (grnQr != null) {
                               context.read<GrnIssueBloc>().add(
                                 GrnIssue(
@@ -189,6 +196,10 @@ class _InvC9ScreenBodyState extends State<InvC9ScreenBody> {
                                 ),
                               );
                             }
+
+
+
+
                           },
                           child: Text(
                             state.isLoading ? "Issuing..." : "Issue",

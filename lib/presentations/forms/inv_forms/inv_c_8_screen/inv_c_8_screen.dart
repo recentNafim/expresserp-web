@@ -162,7 +162,7 @@ class _InvC8ScreenBodyState extends State<InvC8ScreenBody> {
         )
       ],
       child: Scaffold(
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "inv8"+widget.fromName),
         body: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: 20,

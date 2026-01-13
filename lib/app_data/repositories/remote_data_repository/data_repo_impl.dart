@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:pran_rfl_erp/app_data/api_service/api_end_points.dart';
 import 'package:pran_rfl_erp/app_data/api_service/http_service.dart';
 import 'package:pran_rfl_erp/app_data/models/Job_order_sum_history_response.dart';
@@ -1670,6 +1671,10 @@ class DataRepoImpl implements DataRepo {
     return decoderRes.poList ?? [];
   }
 
+
+
+
+  //////////////Locate Stock qr list////////////////////////////
   @override
   Future<List<GrnQr>> getGrnQrList({
     required String userId,
@@ -1678,14 +1683,25 @@ class DataRepoImpl implements DataRepo {
     var response = await httpService.getCall(
       endPoint: ApiEndPoints.getGrnQrSave,
       parameters: {"userId": userId, "qtype": qrType},
+      // parameters: {"userId": userId, "qtype": "STOCK_QR"},
+
     );
     var decoderRes = GrnQrListResponse.fromJson(response);
+
+
+    debugPrint("++++++++++++Lcator List response++++++++${response}++++++++++++++++++++++");
+
     if (decoderRes.statusCode != 200) {
       throw ApiDataException(decoderRes.message);
     }
     return decoderRes.grnQr ?? [];
   }
 
+
+
+
+
+  //////////////Locator stock qr Save/////////////////////////////////////////////////
   @override
   Future<void> grnStockQrSave({
     required String userId,
@@ -1738,6 +1754,10 @@ class DataRepoImpl implements DataRepo {
     }
   }
 
+
+
+
+  /////////////Stock Issue/////////////////////////////////////
   @override
   Future<void> grnIssue({
     required String userId,
@@ -1754,7 +1774,7 @@ class DataRepoImpl implements DataRepo {
             "userid": userId,
             "org_id": orgId,
             "inventory_id": itemId,
-            "locatorid": locId,
+            "locatorid": locId,////////////////Test ID///////////////////
             "lot_no": lotNo,
             "V_QTY": qty,
           },
@@ -1766,6 +1786,9 @@ class DataRepoImpl implements DataRepo {
           }
         });
   }
+
+
+
 
   @override
   Future<void> newIssue({
@@ -1789,6 +1812,12 @@ class DataRepoImpl implements DataRepo {
           }
         });
   }
+
+
+
+
+
+  ////////////////////Inventory re-stock///////////////////////////////////////////////
 
   @override
   Future<void> grnRcv({
@@ -2086,6 +2115,10 @@ class DataRepoImpl implements DataRepo {
     }
   }
 
+
+
+
+  //////////////////Locate stock items//////////////////////////////////////////////////
   @override
   Future<List<ItemStock>> getItemStock({required int orgId}) {
     return httpService
