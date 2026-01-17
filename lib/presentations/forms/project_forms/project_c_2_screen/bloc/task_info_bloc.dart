@@ -97,46 +97,113 @@ class TaskInfoBloc extends Bloc<TaskInfoEvent, TaskInfoState> {
       }
     });
   }
-  List<TaskInfo> _filterList(String filerText, String filterValue) {
-    if (filterValue != "All") {
-      var filterlist = _taskInfoList.where(
-        (element) {
-          return (element.parentTaskName
-                  ?.toLowerCase()
-                  .contains(filterValue.toLowerCase()) ??
-              false);
-        },
-      ).toList();
-      if (filerText.isNotEmpty) {
-        filterlist = filterlist.where(
-          (element) {
-            return (element.jobOrderNo
-                        ?.toLowerCase()
-                        .contains(filerText.toLowerCase()) ??
-                    false) ||
-                (element.taskName
-                        ?.toLowerCase()
-                        .contains(filerText.toLowerCase()) ??
-                    false);
-          },
-        ).toList();
-      }
 
-      return filterlist;
-    } else {
-      var filterlist = _taskInfoList.where(
-        (element) {
-          return (element.jobOrderNo
-                      ?.toLowerCase()
-                      .contains(filerText.toLowerCase()) ??
-                  false) ||
-              (element.taskName
-                      ?.toLowerCase()
-                      .contains(filerText.toLowerCase()) ??
-                  false);
-        },
-      ).toList();
-      return filterlist;
+
+
+
+
+
+
+
+
+
+
+  // List<TaskInfo> _filterList(String filerText, String filterValue) {
+  //   if (filterValue != "All") {
+  //     var filterlist = _taskInfoList.where(
+  //       (element) {
+  //         return (element.parentTaskName
+  //                 ?.toLowerCase()
+  //                 .contains(filterValue.toLowerCase()) ??
+  //             false);
+  //       },
+  //     ).toList();
+  //     if (filerText.isNotEmpty) {
+  //       filterlist = filterlist.where(
+  //         (element) {
+  //           return (element.jobOrderNo
+  //                       ?.toLowerCase()
+  //                       .contains(filerText.toLowerCase()) ??
+  //                   false) ||
+  //               (element.taskName
+  //                       ?.toLowerCase()
+  //                       .contains(filerText.toLowerCase()) ??
+  //                   false);
+  //         },
+  //       ).toList();
+  //     }
+  //
+  //     return filterlist;
+  //   } else {
+  //     var filterlist = _taskInfoList.where(
+  //       (element) {
+  //         return (element.jobOrderNo
+  //                     ?.toLowerCase()
+  //                     .contains(filerText.toLowerCase()) ??
+  //                 false) ||
+  //             (element.taskName
+  //                     ?.toLowerCase()
+  //                     .contains(filerText.toLowerCase()) ??
+  //                 false);
+  //       },
+  //     ).toList();
+  //     return filterlist;
+  //   }
+  // }
+
+
+
+
+
+
+  List<TaskInfo> _filterList(String filterText, String filterValue) {
+    final q = filterText.trim().toLowerCase();
+
+    bool containsText(String? source, String query) {
+      if (query.isEmpty) return true;
+      return (source ?? '').toLowerCase().contains(query);
     }
+
+    bool containsNum(dynamic value, String query) {
+      if (query.isEmpty) return true;
+      if (value == null) return false;
+      return value.toString().toLowerCase().contains(query);
+    }
+
+    Iterable<TaskInfo> list = _taskInfoList;
+
+    // ✅ Popup filter: parentTaskName wise
+    if (filterValue != "All") {
+      final fv = filterValue.toLowerCase();
+      list = list.where((e) => containsText(e.parentTaskName, fv));
+    }
+
+    // ✅ Search: Job Name + Department + Job ID
+    if (q.isNotEmpty) {
+      list = list.where((e) {
+        return
+          // existing
+          containsText(e.jobOrderNo, q) ||
+              containsText(e.taskName, q) ||
+
+              // ✅ department wise search
+              containsText(e.taskDept, q) ||
+
+              // ✅ job id wise search (numeric fields)
+              containsNum(e.tasksid, q) ||
+              containsNum(e.refNo, q);
+      });
+    }
+
+    return list.toList();
   }
+
+
+
+
+
+
+
+
+
 }

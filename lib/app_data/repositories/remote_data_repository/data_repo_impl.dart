@@ -1781,6 +1781,10 @@ class DataRepoImpl implements DataRepo {
         )
         .then((response) {
           var decoderRes = GenericResponse.fromJson(response);
+
+          debugPrint("+++++++++Grn Issue+++++++${decoderRes.toJson()}++++++++++++++++++++++");
+
+
           if (decoderRes.statusCode != 200) {
             throw ApiDataException(decoderRes.errorMessage);
           }

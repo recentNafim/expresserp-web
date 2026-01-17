@@ -55,7 +55,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "om9"+widget.fromName),
       body: BlocListener<ItemQrCubit, ItemQrState>(
         listener: (context, state) {
           if (state is ItemQrDataError) {

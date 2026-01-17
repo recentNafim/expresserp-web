@@ -53,7 +53,7 @@ class _InvC9ScreenBodyState extends State<InvC9ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "INV9"+widget.fromName),
       body: BlocListener<GrnIssueBloc, GrnIssueState>(
         listener: (context, state) {
           if (state.isSuccess) {

@@ -67,7 +67,7 @@ class _OmC8ScreenBodyState extends State<OmC8ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "om8"+widget.fromName),
       body: MultiBlocListener(
         listeners: [
           BlocListener<ComplJoBloc, ComplJoState>(

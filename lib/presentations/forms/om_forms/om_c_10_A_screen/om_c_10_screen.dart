@@ -393,7 +393,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       onWillPop: _handleWillPop,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "om10A"+widget.fromName),
         body: !_isBoxReady
             ? const Center(child: CircularProgressIndicator())
             : BlocListener<ItemQrCubit, ItemQrState>(

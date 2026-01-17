@@ -142,6 +142,9 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
               ),
               Row(
                 children: [
+
+
+
                   Expanded(
                     child: CommonTextFieldWidget(
                       controller: _searchController,
@@ -158,6 +161,11 @@ class _ProjectC2ScreenBodyState extends State<ProjectC2ScreenBody> {
                       },
                     ),
                   ),
+
+
+
+
+
                   const SizedBox(
                     width: 10,
                   ),

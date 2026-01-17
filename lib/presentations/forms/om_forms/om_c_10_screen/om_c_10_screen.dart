@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
@@ -13,10 +14,8 @@ import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_1_screen/bloc/lot_trn_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/om_forms/om_c_9_screen/bloc/out_chalan_item_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_25_screen/opm_c_25_screen.dart';
-import 'package:sqflite/sqflite.dart';
+
 import '../../../../app_data/models/depot_model.dart';
 
 class OmC10Screen extends StatelessWidget {
@@ -484,7 +483,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       onWillPop: _handleWillPop,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "om10"+widget.fromName),
         body: !_isBoxReady
             ? const Center(child: CircularProgressIndicator())
             : BlocListener<ItemQrCubit, ItemQrState>(
@@ -602,7 +601,12 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
                             return;
                           }
 
+                          MobileScannerController? controller = MobileScannerController();
+
                           var data = await buildScanner(context, controller);
+
+
+                          debugPrint("++++++++++++Transfer qr data ${data}++++++++++++++++++++++");
 
                           _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
                           _scanLocatorId = _extractLocatorIdFromScan(data);
