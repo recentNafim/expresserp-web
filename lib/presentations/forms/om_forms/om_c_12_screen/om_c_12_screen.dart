@@ -109,7 +109,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   void initState() {
     super.initState();
     _fetchDepotList();
-    _fetchVehicleListDummy();
+    // _fetchVehicleListDummy();
     _fetchDManListDummy();// ✅ dummy data load
     _fetchDriverListDummy();
     _fetchShippingAidListDummy();
@@ -199,41 +199,86 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     }
   }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   /// ✅ Dummy vehicles now (Replace with API later)
-  Future<void> _fetchVehicleListDummy() async {
+
+  Future<void> _fetchVehicleListByOrgCode(String orgCode) async {
     if (!mounted) return;
 
     setState(() {
       _isLoadingVehicle = true;
       _vehicleError = null;
+      _vehicleList = [];
+      _selectedVehicle = null;
+
+      // org change হলে পুরানো selection clear করা ভালো
+      _vehicleIdCtrl.clear();
+      _vehicleNameCtrl.clear();
+      _lKplCtrl.clear();
+      _eKplCtrl.clear();
+      _mKplCtrl.clear();
     });
 
     try {
-      // simulate latency
-      await Future.delayed(const Duration(milliseconds: 250));
+      final uri = Uri.parse(
+        'https://ego.rflgroupbd.com:8077/ords/rpro/Challan_Trip/LOV_EYE_REQ',
+      ).replace(queryParameters: {
+        'p_org_code': orgCode.trim(),
+      });
 
-      final list = <VehicleModel>[
-        const VehicleModel(
-          vehicleId: "VH-001",
-          vehicleName: "Covered Van",
-          vehicleNo: "DHAKA-METRO-TA-1234", lKpl: '2', eKpl: '3', mKpl: '5',
-        ),
-        const VehicleModel(
-          vehicleId: "VH-002",
-          vehicleName: "Pickup",
-          vehicleNo: "DHAKA-METRO-NA-5678", lKpl: '0.5', eKpl: '1', mKpl: '2',
-        ),
-        const VehicleModel(
-          vehicleId: "VH-003",
-          vehicleName: "Truck 7 Ton",
-          vehicleNo: "CTG-METRO-DA-9012", lKpl: '3', eKpl: '5', mKpl: '7',
-        ),
-        const VehicleModel(
-          vehicleId: "VH-004",
-          vehicleName: "Mini Truck",
-          vehicleNo: "DHAKA-METRO-DA-3456", lKpl: '0.5', eKpl: '1', mKpl: '2',
-        ),
-      ]..sort((a, b) => a.vehicleId.compareTo(b.vehicleId));
+      final res = await http.get(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      );
+
+      final body = utf8.decode(res.bodyBytes).trim();
+
+      if (res.statusCode != 200) {
+        throw Exception("Vehicle API failed: HTTP ${res.statusCode}");
+      }
+
+      final decoded = _safeJsonDecode(body);
+
+      // response: { "data": [ ... ] }
+      List<dynamic> rawList = [];
+      if (decoded is Map<String, dynamic>) {
+        final data = decoded['data'] ?? decoded['DATA'];
+        if (data is List) rawList = data;
+      } else if (decoded is List) {
+        rawList = decoded;
+      }
+
+      if (rawList.isEmpty) {
+        throw const FormatException("Vehicle list not found in response");
+      }
+
+      final parsed = rawList
+          .whereType<Map>()
+          .map((e) => VehicleModel.fromEyeReq(Map<String, dynamic>.from(e)))
+          .where((v) => v.vehicleId.isNotEmpty)
+          .toList();
+
+      // ✅ duplicate veh_id থাকলে unique করে নিলাম
+      final uniqueMap = <String, VehicleModel>{};
+      for (final v in parsed) {
+        uniqueMap[v.vehicleId] = v;
+      }
+
+      final list = uniqueMap.values.toList()
+        ..sort((a, b) => a.vehicleId.compareTo(b.vehicleId));
 
       if (!mounted) return;
       setState(() {
@@ -250,6 +295,27 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
       setState(() => _isLoadingVehicle = false);
     }
   }
+
+  /// ✅ Retry handler (Vehicle dropdown এর onRetry এর জন্য)
+  Future<void> _retryVehicleFetch() async {
+    final orgCode = _selectedOrg?.organizationCode ?? "";
+    if (orgCode.trim().isEmpty) {
+      setState(() {
+        _vehicleError = "Select Org Code first";
+      });
+      return;
+    }
+    await _fetchVehicleListByOrgCode(orgCode);
+  }
+
+
+
+
+
+
+
+
+
 
   final _formKey = GlobalKey<FormState>();
 
@@ -541,6 +607,12 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
 
 
+
+
+
+
+
+
   Future<void> _fetchShippingAidListDummy() async {
     if (!mounted) return;
 
@@ -668,7 +740,18 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
             final left = _cardSection(
               title: "Create GP/Trip",
               children: [
+
+
+
+
+
+
+
+
                 /// ✅ Org Code dropdown (reused)
+                ///
+                ///
+                ///
                 SearchableBottomSheetField<DepotModel>(
                   label: "Org Code",
                   placeholder: "Tap to select organization",
@@ -678,24 +761,58 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   loadErrorText: _depotError,
                   onRetry: _fetchDepotList,
                   validator: (v) => v == null ? "Required" : null,
-                  searchHint: "Search org name / org id / code...",
+                  searchHint: "Search org name / org code / org id...",
                   itemKey: (d) => "${d.organizationId}",
-                  itemTitle: (d) =>
-                  "${d.organizationCode} ${d.organizationName} (${d.organizationId})",
+                  itemTitle: (d) => "${d.organizationCode} ${d.organizationName} (${d.organizationId})",
                   queryMatch: (d, q) {
                     final name = d.organizationName.toLowerCase();
                     final code = d.organizationCode.toLowerCase();
                     final id = "${d.organizationId}".toLowerCase();
-                    return name.contains(q) || id.contains(q) || code.contains(q);
+                    return name.contains(q) || code.contains(q) || id.contains(q);
                   },
-                  onChanged: (picked) {
+                  onChanged: (picked) async {
+                    // ✅ 1) Org selection set
                     setState(() {
                       _selectedOrg = picked;
-                      _orgCodeCtrl.text =
-                      picked == null ? "" : "${picked.organizationId}";
+
+                      // ✅ IMPORTANT: API তে p_org_code লাগে organizationCode (DB2)
+                      _orgCodeCtrl.text = picked?.organizationCode ?? "";
+
+                      // ✅ 2) Org change হলে Vehicle related সব clear
+                      _selectedVehicle = null;
+                      _vehicleList = [];
+                      _vehicleError = null;
+
+                      _vehicleIdCtrl.clear();
+                      _vehicleNameCtrl.clear();
+                      _lKplCtrl.clear();
+                      _eKplCtrl.clear();
+                      _mKplCtrl.clear();
+
+                      // ✅ 3rd Eye / Trip related optional clear (চাইলে রাখবেন)
+                      // _thirdEyeReqNoCtrl.clear();
+                      // _gpTripNoCtrl.clear();
                     });
+
+                    // ✅ 3) Org null/empty হলে আর কিছু করবো না
+                    final orgCode = picked?.organizationCode ?? "";
+                    if (orgCode.trim().isEmpty) return;
+
+                    // ✅ 4) Org select করার পরই vehicle API hit
+                    await _fetchVehicleListByOrgCode(orgCode);
                   },
                 ),
+
+
+
+
+
+
+
+
+
+
+
 
                 const SizedBox(height: 12),
 
@@ -736,7 +853,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   value: _selectedVehicle,
                   isLoading: _isLoadingVehicle,
                   loadErrorText: _vehicleError,
-                  onRetry: _fetchVehicleListDummy,
+                  onRetry: _retryVehicleFetch,
                   validator: (v) => v == null ? "Required" : null,
                   searchHint: "Search vehicle id / name / vehicle no...",
                   itemKey: (v) => v.vehicleId,
