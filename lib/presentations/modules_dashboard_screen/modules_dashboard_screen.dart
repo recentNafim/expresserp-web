@@ -15,6 +15,7 @@ import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/cubit/app_info_cubit_cubit.dart';
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
 
+import '../about/about_page.dart';
 import '../opm_dash_details_screen.dart/opm_dash_details_screen.dart';
 import 'widgets/opm_dash_sm_widget.dart';
 
@@ -218,42 +219,75 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
               builder: (context, state) {
                 return Align(
                   alignment: Alignment.centerRight,
-                  child: PopupMenuButton(
-                    itemBuilder: (context) {
-                      if (state is UserMenuSuccess) {
-                        return [
-                          ...List.generate(state.menuItems.length, (index) {
-                            return PopupMenuItem(
-                              child: OPMSubModuleWidget(
-                                title: state.menuItems
-                                        .elementAt(index)
-                                        .moduleName ??
-                                    "",
-                                onTap: () {
-                                  // context.pop();
-                                  if (state.menuItems
-                                      .elementAt(index)
-                                      .moduleName!
-                                      .isNotEmpty) {
-                                    context.pushNamed(
-                                      ModuleScreen.routeName,
-                                      extra: state.menuItems
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+
+
+                      IconButton(
+                        tooltip: "About",
+                        icon: const Icon(Icons.info_outline),
+                        onPressed: () {
+
+
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (context) =>  const ExpressErpAboutScreen(),
+                            ),
+                          );
+
+
+
+                        },
+                      ),
+
+
+
+
+
+                      PopupMenuButton(
+                        itemBuilder: (context) {
+                          if (state is UserMenuSuccess) {
+                            return [
+                              ...List.generate(state.menuItems.length, (index) {
+                                return PopupMenuItem(
+                                  child: OPMSubModuleWidget(
+                                    title: state.menuItems
+                                            .elementAt(index)
+                                            .moduleName ??
+                                        "",
+                                    onTap: () {
+                                      // context.pop();
+                                      if (state.menuItems
                                           .elementAt(index)
-                                          .moduleName,
-                                    );
-                                  }
-                                },
-                              ),
-                            );
-                          })
-                        ];
-                      }
-                      return [];
-                    },
+                                          .moduleName!
+                                          .isNotEmpty) {
+                                        context.pushNamed(
+                                          ModuleScreen.routeName,
+                                          extra: state.menuItems
+                                              .elementAt(index)
+                                              .moduleName,
+                                        );
+                                      }
+                                    },
+                                  ),
+                                );
+                              })
+                            ];
+                          }
+                          return [];
+                        },
+                      ),
+                    ],
                   ),
                 );
               },
             ),
+
+
+
+
             Expanded(
               child: BlocBuilder<OpmDashSmBloc, OpmDashSmState>(
                 builder: (context, state) {

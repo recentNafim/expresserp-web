@@ -5,29 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../../app_data/models/depot_model.dart';
+import '../../../../common_widgets/common_app_bar_widget.dart';
+import 'models/dman_model.dart';
+import 'models/driver_model.dart';
+import 'models/shipping_aid_model.dart';
+import 'models/vehicle_model.dart';
 import 'widgets/searchable_bottom_sheet_field.dart';
 
 /// ✅ Dummy Vehicle Model (Later you can move it to /models and map from API)
-class VehicleModel {
-  final String vehicleId;
-  final String vehicleName;
-  final String? vehicleNo;
-  final String? lKpl;
-  final String? eKpl;
-  final String? mKpl;
-
-  const VehicleModel({
-    required this.vehicleId,
-    required this.vehicleName,
-    required this.vehicleNo,
-    required this.lKpl,
-    required this.eKpl,
-    required this.mKpl,
-  });
-
-  String get displayText =>
-      "$vehicleId - $vehicleName${vehicleNo == null ? "" : " ($vehicleNo)"}";
-}
 
 /// ✅ Reusable Searchable BottomSheet Dropdown FormField
 
@@ -42,23 +27,75 @@ class OmC12Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const OmC12TripFormBody();
+    return OmC12TripFormBody(fromName: fromName);//const OmC12TripFormBody();
   }
 }
 
 class OmC12TripFormBody extends StatefulWidget {
-  const OmC12TripFormBody({super.key});
+  const OmC12TripFormBody({super.key,required this.fromName});
+
+  final String fromName;
 
   @override
   State<OmC12TripFormBody> createState() => _OmC12TripFormBodyState();
 }
 
 class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
+
+
+
+
+
+
+
+
   // ORG (Depot List from API)
   List<DepotModel> _depotList = [];
   DepotModel? _selectedOrg;
   bool _isLoadingDepot = false;
   String? _depotError;
+
+
+
+  // ✅ D MAN (Dummy for now)
+  List<DManModel> _dManList = [];
+  DManModel? _selectedDMan;
+  bool _isLoadingDMan = false;
+  String? _dManError;
+
+
+  List<DriverModel> _driverList = [];
+  DriverModel? _selectedDriver;
+  bool _isLoadingDriver = false;
+  String? _driverError;
+
+
+  // ✅ SHIPPING AID (Dummy for now)
+  List<ShippingAidModel> _shippingAidList = [];
+  ShippingAidModel? _selectedShippingAid;
+  bool _isLoadingShippingAid = false;
+  String? _shippingAidError;
+
+  // ✅ GP/TRIP TYPE (Static list)
+  final List<String> _gpTripTypeList = const [
+    "Party GP",
+    "Depot GP",
+    "Import GP",
+    "Return GP",
+    "Third Party GP",
+    "SCM GP",
+    "Empty GP",
+    "Inter Com. GP",
+  ];
+
+  String? _selectedGpTripType;
+
+
+
+
+
+
+
 
   bool _thirdEyeEnabled = true;
 
@@ -72,7 +109,10 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   void initState() {
     super.initState();
     _fetchDepotList();
-    _fetchVehicleListDummy(); // ✅ dummy data load
+    _fetchVehicleListDummy();
+    _fetchDManListDummy();// ✅ dummy data load
+    _fetchDriverListDummy();
+    _fetchShippingAidListDummy();
   }
 
   dynamic _safeJsonDecode(String body) {
@@ -421,12 +461,20 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     _advanceCtrl.clear();
     _tripVlstCtrl.clear();
     _tripVltCtrl.clear();
+    _dManIdCtrl.clear();
+    _dManNameCtrl.clear();
+    _gpTripTypeCtrl.clear();
+
 
     setState(() {
       _selectedOrg = null;
+      _selectedDMan = null;
       _tripDate = null;
       _tripVlstDate = null;
       _tripVltDate = null;
+      _selectedDriver = null;
+      _selectedShippingAid = null;
+      _selectedGpTripType = null;
       _isPaid = false;
     });
   }
@@ -484,12 +532,134 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     );
   }
 
+
+
+
+
+
+
+
+
+
+  Future<void> _fetchShippingAidListDummy() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingShippingAid = true;
+      _shippingAidError = null;
+    });
+
+    try {
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      final list = <ShippingAidModel>[
+        const ShippingAidModel(shippingAid: "SA-001", shippingName: "Hasan"),
+        const ShippingAidModel(shippingAid: "SA-002", shippingName: "Masud"),
+        const ShippingAidModel(shippingAid: "SA-003", shippingName: "Shihab"),
+        const ShippingAidModel(shippingAid: "SA-004", shippingName: "Rony"),
+      ]..sort((a, b) => a.shippingAid.compareTo(b.shippingAid));
+
+      if (!mounted) return;
+      setState(() => _shippingAidList = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _shippingAidList = [];
+        _shippingAidError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingShippingAid = false);
+    }
+  }
+
+
+
+
+
+
+
+
+
+
+
+  Future<void> _fetchDManListDummy() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingDMan = true;
+      _dManError = null;
+    });
+
+    try {
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      final list = <DManModel>[
+        const DManModel(dManId: "DM-001", dManName: "Rahim Uddin"),
+        const DManModel(dManId: "DM-002", dManName: "Karim Ahmed"),
+        const DManModel(dManId: "DM-003", dManName: "Sabbir Hossain"),
+        const DManModel(dManId: "DM-004", dManName: "Mizanur Rahman"),
+      ]..sort((a, b) => a.dManId.compareTo(b.dManId));
+
+      if (!mounted) return;
+      setState(() => _dManList = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _dManList = [];
+        _dManError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingDMan = false);
+    }
+  }
+
+
+
+
+  Future<void> _fetchDriverListDummy() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingDriver = true;
+      _driverError = null;
+    });
+
+    try {
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      final list = <DriverModel>[
+        const DriverModel(driverId: "DRV-001", driverName: "Al Amin"),
+        const DriverModel(driverId: "DRV-002", driverName: "Fahim Hossain"),
+        const DriverModel(driverId: "DRV-003", driverName: "Rasel Mia"),
+        const DriverModel(driverId: "DRV-004", driverName: "Shakil Ahmed"),
+      ]..sort((a, b) => a.driverId.compareTo(b.driverId));
+
+      if (!mounted) return;
+      setState(() => _driverList = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _driverList = [];
+        _driverError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingDriver = false);
+    }
+  }
+
+
+
+
+
+
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Challan Trip with Req"),
-      ),
+      appBar: CommonAppBar(appBartitle: "${widget.fromName}"),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -633,34 +803,122 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 ),
                 const SizedBox(height: 12),
 
-                _textField(
-                  controller: _dManIdCtrl,
+                // _textField(
+                //   controller: _dManIdCtrl,
+                //   label: "D Man ID",
+                // ),
+                // const SizedBox(height: 12),
+                //
+                // _textField(
+                //   controller: _dManNameCtrl,
+                //   label: "DMAN Name",
+                // ),
+
+
+                SearchableBottomSheetField<DManModel>(
                   label: "D Man ID",
+                  placeholder: "Tap to select D Man",
+                  items: _dManList,
+                  value: _selectedDMan,
+                  isLoading: _isLoadingDMan,
+                  loadErrorText: _dManError,
+                  onRetry: _fetchDManListDummy,
+                  validator: (v) => v == null ? "Required" : null,
+                  searchHint: "Search dman id / name...",
+                  itemKey: (d) => d.dManId,
+                  itemTitle: (d) => d.displayText,
+                  queryMatch: (d, q) {
+                    final id = d.dManId.toLowerCase();
+                    final name = d.dManName.toLowerCase();
+                    return id.contains(q) || name.contains(q);
+                  },
+                  onChanged: (picked) {
+                    setState(() {
+                      _selectedDMan = picked;
+                      _dManIdCtrl.text = picked?.dManId ?? "";
+                      _dManNameCtrl.text = picked?.dManName ?? "";
+                    });
+                  },
                 ),
+
                 const SizedBox(height: 12),
 
                 _textField(
                   controller: _dManNameCtrl,
                   label: "DMAN Name",
+                  enabled: false, // ✅ auto fill only (চাইলে true করে দিও)
                 ),
+
+
+
+
+
                 const SizedBox(height: 12),
 
-                _textField(
-                  controller: _driverIdCtrl,
+                SearchableBottomSheetField<DriverModel>(
                   label: "Driver ID",
+                  placeholder: "Tap to select driver",
+                  items: _driverList,
+                  value: _selectedDriver,
+                  isLoading: _isLoadingDriver,
+                  loadErrorText: _driverError,
+                  onRetry: _fetchDriverListDummy,
+                  validator: (v) => v == null ? "Required" : null,
+                  searchHint: "Search driver id / name...",
+                  itemKey: (d) => d.driverId,
+                  itemTitle: (d) => d.displayText,
+                  queryMatch: (d, q) {
+                    final id = d.driverId.toLowerCase();
+                    final name = d.driverName.toLowerCase();
+                    return id.contains(q) || name.contains(q);
+                  },
+                  onChanged: (picked) {
+                    setState(() {
+                      _selectedDriver = picked;
+                      _driverIdCtrl.text = picked?.driverId ?? "";
+                      _hiredDrvNameCtrl.text = picked?.driverName ?? "";
+                    });
+                  },
                 ),
+
                 const SizedBox(height: 12),
 
                 _textField(
                   controller: _hiredDrvNameCtrl,
                   label: "Hired Drv Name",
+                  enabled: true, // ✅ auto fill only
                 ),
+
                 const SizedBox(height: 12),
 
-                _textField(
-                  controller: _shippingAidCtrl,
+                SearchableBottomSheetField<ShippingAidModel>(
                   label: "Shipping A.ID",
+                  placeholder: "Tap to select shipping A.ID",
+                  items: _shippingAidList,
+                  value: _selectedShippingAid,
+                  isLoading: _isLoadingShippingAid,
+                  loadErrorText: _shippingAidError,
+                  onRetry: _fetchShippingAidListDummy,
+                  validator: (v) => v == null ? "Required" : null,
+                  searchHint: "Search shipping id / name...",
+                  itemKey: (s) => s.shippingAid,
+                  itemTitle: (s) => s.displayText,
+                  queryMatch: (s, q) {
+                    final id = s.shippingAid.toLowerCase();
+                    final name = s.shippingName.toLowerCase();
+                    return id.contains(q) || name.contains(q);
+                  },
+                  onChanged: (picked) {
+                    setState(() {
+                      _selectedShippingAid = picked;
+                      _shippingAidCtrl.text = picked?.shippingAid ?? "";
+                    });
+                  },
                 ),
+
+
+
+
               ],
             );
 
@@ -675,11 +933,27 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 ),
                 const SizedBox(height: 12),
 
-                _textField(
-                  controller: _gpTripTypeCtrl,
+                SearchableBottomSheetField<String>(
                   label: "GP/TRIP TYPE",
-                  hint: "e.g. Local/Export/...",
+                  placeholder: "Tap to select trip type",
+                  items: _gpTripTypeList,
+                  value: _selectedGpTripType,
+                  isLoading: false,
+                  loadErrorText: null,
+                  onRetry: null,
+                  validator: (v) => (v == null || v.isEmpty) ? "Required" : null, // চাইলে remove করো
+                  searchHint: "Search trip type...",
+                  itemKey: (t) => t,
+                  itemTitle: (t) => t,
+                  queryMatch: (t, q) => t.toLowerCase().contains(q),
+                  onChanged: (picked) {
+                    setState(() {
+                      _selectedGpTripType = picked;
+                      _gpTripTypeCtrl.text = picked ?? "";
+                    });
+                  },
                 ),
+
                 const SizedBox(height: 12),
 
                 _textField(
@@ -833,8 +1107,10 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: _submit,
-                            icon: const Icon(Icons.check),
-                            label: const Text("Submit"),
+                            icon: const Icon(Icons.check,color: Colors.white,),
+                            label: Text("Submit",style: TextStyle(
+                              color: Colors.white
+                            ),),
                           ),
                         ),
                       ],
