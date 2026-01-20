@@ -1,6 +1,5 @@
 
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -12,11 +11,6 @@ import 'models/shipping_aid_model.dart';
 import 'models/vehicle_model.dart';
 import 'widgets/searchable_bottom_sheet_field.dart';
 
-/// ✅ Dummy Vehicle Model (Later you can move it to /models and map from API)
-
-/// ✅ Reusable Searchable BottomSheet Dropdown FormField
-
-
 class OmC12Screen extends StatelessWidget {
   const OmC12Screen({super.key, required this.fromName});
 
@@ -27,12 +21,12 @@ class OmC12Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return OmC12TripFormBody(fromName: fromName);//const OmC12TripFormBody();
+    return OmC12TripFormBody(fromName: fromName);
   }
 }
 
 class OmC12TripFormBody extends StatefulWidget {
-  const OmC12TripFormBody({super.key,required this.fromName});
+  const OmC12TripFormBody({super.key, required this.fromName});
 
   final String fromName;
 
@@ -41,38 +35,27 @@ class OmC12TripFormBody extends StatefulWidget {
 }
 
 class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
-
-
-
-
-
-
-
-
   // ORG (Depot List from API)
   List<DepotModel> _depotList = [];
   DepotModel? _selectedOrg;
   bool _isLoadingDepot = false;
   String? _depotError;
 
-
-
-  // ✅ D MAN (Dummy for now)
+  // ✅ D MAN
   List<DManModel> _dManList = [];
   DManModel? _selectedDMan;
   bool _isLoadingDMan = false;
   String? _dManError;
 
-
+  // ✅ DRIVER (From API)
   List<DriverModel> _driverList = [];
   DriverModel? _selectedDriver;
   bool _isLoadingDriver = false;
   String? _driverError;
 
-
-  // ✅ SHIPPING AID (Dummy for now)
-  List<ShippingAidModel> _shippingAidList = [];
-  ShippingAidModel? _selectedShippingAid;
+  // ✅ SHIPPING AID (From API)  ❗ FIX: Datum list use হবে
+  List<Datum> _shippingAidList = [];
+  Datum? _selectedShippingAid;
   bool _isLoadingShippingAid = false;
   String? _shippingAidError;
 
@@ -90,16 +73,9 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
   String? _selectedGpTripType;
 
-
-
-
-
-
-
-
   bool _thirdEyeEnabled = true;
 
-  // ✅ VEHICLE (Dummy for now)
+  // ✅ VEHICLE
   List<VehicleModel> _vehicleList = [];
   VehicleModel? _selectedVehicle;
   bool _isLoadingVehicle = false;
@@ -109,10 +85,9 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   void initState() {
     super.initState();
     _fetchDepotList();
-    // _fetchVehicleListDummy();
-    _fetchDManListDummy();// ✅ dummy data load
-    _fetchDriverListDummy();
-    _fetchShippingAidListDummy();
+
+    // ✅ ShippingAid Org-dependent না হলে initState এ call দিলেই হবে
+    _fetchShippingAidListFromApi();
   }
 
   dynamic _safeJsonDecode(String body) {
@@ -199,22 +174,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     }
   }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  /// ✅ Dummy vehicles now (Replace with API later)
-
+  // ✅ VEHICLE LIST by org code
   Future<void> _fetchVehicleListByOrgCode(String orgCode) async {
     if (!mounted) return;
 
@@ -224,7 +184,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
       _vehicleList = [];
       _selectedVehicle = null;
 
-      // org change হলে পুরানো selection clear করা ভালো
       _vehicleIdCtrl.clear();
       _vehicleNameCtrl.clear();
       _lKplCtrl.clear();
@@ -234,7 +193,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
     try {
       final uri = Uri.parse(
-        'https://ego.rflgroupbd.com:8077/ords/rpro/Challan_Trip/LOV_EYE_REQ',
+        'https://ego.rflgroupbd.com:8077/ords/rpro/Challan_Trip/TRIP_LOV_LIST1',
       ).replace(queryParameters: {
         'p_org_code': orgCode.trim(),
       });
@@ -252,7 +211,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
       final decoded = _safeJsonDecode(body);
 
-      // response: { "data": [ ... ] }
       List<dynamic> rawList = [];
       if (decoded is Map<String, dynamic>) {
         final data = decoded['data'] ?? decoded['DATA'];
@@ -271,7 +229,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
           .where((v) => v.vehicleId.isNotEmpty)
           .toList();
 
-      // ✅ duplicate veh_id থাকলে unique করে নিলাম
       final uniqueMap = <String, VehicleModel>{};
       for (final v in parsed) {
         uniqueMap[v.vehicleId] = v;
@@ -296,7 +253,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     }
   }
 
-  /// ✅ Retry handler (Vehicle dropdown এর onRetry এর জন্য)
   Future<void> _retryVehicleFetch() async {
     final orgCode = _selectedOrg?.organizationCode ?? "";
     if (orgCode.trim().isEmpty) {
@@ -308,18 +264,260 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     await _fetchVehicleListByOrgCode(orgCode);
   }
 
+  // ✅ DMAN
+  static const String _dmanUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/Challan_Trip/TRIP_LOV_LIST1";
+  static const String _dmanOrgParamKey = "P_ORG_CODE";
 
+  Future<void> _fetchDManListByOrgCode(String orgCode) async {
+    if (!mounted) return;
 
+    if (orgCode.trim().isEmpty) {
+      setState(() {
+        _dManList = [];
+        _selectedDMan = null;
+        _dManIdCtrl.clear();
+        _dManNameCtrl.clear();
+        _dManError = "Select Org Code first";
+      });
+      return;
+    }
 
+    setState(() {
+      _isLoadingDMan = true;
+      _dManError = null;
 
+      _dManList = [];
+      _selectedDMan = null;
+      _dManIdCtrl.clear();
+      _dManNameCtrl.clear();
+    });
 
+    try {
+      final uri = Uri.parse(_dmanUrl).replace(queryParameters: {
+        _dmanOrgParamKey: orgCode.trim(),
+      });
 
+      final res = await http.post(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      );
 
+      final body = utf8.decode(res.bodyBytes).trim();
 
+      if (res.statusCode != 200) {
+        throw Exception("DMAN API failed: HTTP ${res.statusCode}");
+      }
+
+      final decoded = _safeJsonDecode(body);
+
+      List<dynamic> rawList = [];
+      if (decoded is List) {
+        rawList = decoded;
+      } else if (decoded is Map<String, dynamic>) {
+        final data = decoded["data"] ??
+            decoded["DATA"] ??
+            decoded["items"] ??
+            decoded["ITEMS"];
+        if (data is List) rawList = data;
+      }
+
+      if (rawList.isEmpty) {
+        throw const FormatException("DMAN list not found in response");
+      }
+
+      final list = rawList
+          .whereType<Map>()
+          .map((e) => DManModel.fromJson(Map<String, dynamic>.from(e)))
+          .where((d) => d.dManId.trim().isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.dManId.compareTo(b.dManId));
+
+      if (!mounted) return;
+      setState(() => _dManList = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _dManList = [];
+        _dManError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingDMan = false);
+    }
+  }
+
+  Future<void> _retryDManFetch() async {
+    final orgCode = _selectedOrg?.organizationCode ?? "";
+    if (orgCode.trim().isEmpty) {
+      setState(() {
+        _dManError = "Select Org Code first";
+      });
+      return;
+    }
+    await _fetchDManListByOrgCode(orgCode);
+  }
+
+  // ✅ DRIVER (From API)
+  static const String _driverUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/Challan_Trip/TRIP_LOV_LIST1";
+  static const String _driverOrgParamKey = "P_ORG_CODE";
+
+  Future<void> _fetchDriverListByOrgCode(String orgCode) async {
+    if (!mounted) return;
+
+    if (orgCode.trim().isEmpty) {
+      setState(() {
+        _driverList = [];
+        _selectedDriver = null;
+        _driverIdCtrl.clear();
+        _hiredDrvNameCtrl.clear();
+        _driverError = "Select Org Code first";
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoadingDriver = true;
+      _driverError = null;
+
+      _driverList = [];
+      _selectedDriver = null;
+      _driverIdCtrl.clear();
+      _hiredDrvNameCtrl.clear();
+    });
+
+    try {
+      final uri = Uri.parse(_driverUrl).replace(queryParameters: {
+        _driverOrgParamKey: orgCode.trim(),
+      });
+
+      final res = await http.put(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      );
+
+      final body = utf8.decode(res.bodyBytes).trim();
+
+      if (res.statusCode != 200) {
+        throw Exception("Driver API failed: HTTP ${res.statusCode}");
+      }
+
+      final decoded = _safeJsonDecode(body);
+
+      List<dynamic> rawList = [];
+      if (decoded is List) {
+        rawList = decoded;
+      } else if (decoded is Map<String, dynamic>) {
+        final data = decoded["data"] ??
+            decoded["DATA"] ??
+            decoded["items"] ??
+            decoded["ITEMS"] ??
+            decoded["drivers"] ??
+            decoded["DRIVERS"];
+        if (data is List) rawList = data;
+      }
+
+      if (rawList.isEmpty) {
+        throw const FormatException("Driver list not found in response");
+      }
+
+      final parsed = rawList
+          .whereType<Map>()
+          .map((e) => DriverModel.fromJson(Map<String, dynamic>.from(e)))
+          .where((d) => d.driverId.trim().isNotEmpty)
+          .toList();
+
+      final unique = <String, DriverModel>{};
+      for (final d in parsed) {
+        unique[d.driverId] = d;
+      }
+
+      final list = unique.values.toList()
+        ..sort((a, b) => a.driverId.compareTo(b.driverId));
+
+      if (!mounted) return;
+      setState(() => _driverList = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _driverList = [];
+        _driverError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingDriver = false);
+    }
+  }
+
+  Future<void> _retryDriverFetch() async {
+    final orgCode = _selectedOrg?.organizationCode ?? "";
+    if (orgCode.trim().isEmpty) {
+      setState(() {
+        _driverError = "Select Org Code first";
+      });
+      return;
+    }
+    await _fetchDriverListByOrgCode(orgCode);
+  }
+
+  // ✅ SHIPPING AID (TRIP_LOV_LIST2)  --- FIXED ---
+  static const String _shippingAidUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/Challan_Trip/TRIP_LOV_LIST2";
+
+  Future<void> _fetchShippingAidListFromApi() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingShippingAid = true;
+      _shippingAidError = null;
+      _shippingAidList = [];
+      _selectedShippingAid = null;
+      _shippingAidCtrl.clear();
+    });
+
+    try {
+      final res = await http.get(
+        Uri.parse(_shippingAidUrl),
+        headers: const {'Accept': 'application/json'},
+      );
+
+      final body = utf8.decode(res.bodyBytes).trim();
+
+      if (res.statusCode != 200) {
+        throw Exception("ShippingAid API failed: HTTP ${res.statusCode}");
+      }
+
+      // ✅ safe decode + wrapper parse
+      final decoded = _safeJsonDecode(body);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException("ShippingAid response is not a JSON object");
+      }
+
+      final wrapper = ShippingAidModel.fromJson(decoded);
+
+      final list = (wrapper.data ?? [])
+          .where((d) => d.shippingAid.isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.shippingAid.compareTo(b.shippingAid));
+
+      if (!mounted) return;
+      setState(() => _shippingAidList = list);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _shippingAidList = [];
+        _shippingAidError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingShippingAid = false);
+    }
+  }
 
   final _formKey = GlobalKey<FormState>();
 
-  // Left side
+  // Left side controllers
   final _orgCodeCtrl = TextEditingController();
   final _thirdEyeReqNoCtrl = TextEditingController();
 
@@ -336,7 +534,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   final _hiredDrvNameCtrl = TextEditingController();
   final _shippingAidCtrl = TextEditingController();
 
-  // Right side
+  // Right side controllers
   final _gpTripNoCtrl = TextEditingController();
   final _gpTripTypeCtrl = TextEditingController();
   final _mobNoCtrl = TextEditingController();
@@ -527,20 +725,18 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     _advanceCtrl.clear();
     _tripVlstCtrl.clear();
     _tripVltCtrl.clear();
-    _dManIdCtrl.clear();
-    _dManNameCtrl.clear();
-    _gpTripTypeCtrl.clear();
-
 
     setState(() {
       _selectedOrg = null;
       _selectedDMan = null;
-      _tripDate = null;
-      _tripVlstDate = null;
-      _tripVltDate = null;
       _selectedDriver = null;
       _selectedShippingAid = null;
       _selectedGpTripType = null;
+
+      _tripDate = null;
+      _tripVlstDate = null;
+      _tripVltDate = null;
+
       _isPaid = false;
     });
   }
@@ -598,140 +794,10 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     );
   }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  Future<void> _fetchShippingAidListDummy() async {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoadingShippingAid = true;
-      _shippingAidError = null;
-    });
-
-    try {
-      await Future.delayed(const Duration(milliseconds: 200));
-
-      final list = <ShippingAidModel>[
-        const ShippingAidModel(shippingAid: "SA-001", shippingName: "Hasan"),
-        const ShippingAidModel(shippingAid: "SA-002", shippingName: "Masud"),
-        const ShippingAidModel(shippingAid: "SA-003", shippingName: "Shihab"),
-        const ShippingAidModel(shippingAid: "SA-004", shippingName: "Rony"),
-      ]..sort((a, b) => a.shippingAid.compareTo(b.shippingAid));
-
-      if (!mounted) return;
-      setState(() => _shippingAidList = list);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _shippingAidList = [];
-        _shippingAidError = e.toString();
-      });
-    } finally {
-      if (!mounted) return;
-      setState(() => _isLoadingShippingAid = false);
-    }
-  }
-
-
-
-
-
-
-
-
-
-
-
-  Future<void> _fetchDManListDummy() async {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoadingDMan = true;
-      _dManError = null;
-    });
-
-    try {
-      await Future.delayed(const Duration(milliseconds: 200));
-
-      final list = <DManModel>[
-        const DManModel(dManId: "DM-001", dManName: "Rahim Uddin"),
-        const DManModel(dManId: "DM-002", dManName: "Karim Ahmed"),
-        const DManModel(dManId: "DM-003", dManName: "Sabbir Hossain"),
-        const DManModel(dManId: "DM-004", dManName: "Mizanur Rahman"),
-      ]..sort((a, b) => a.dManId.compareTo(b.dManId));
-
-      if (!mounted) return;
-      setState(() => _dManList = list);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _dManList = [];
-        _dManError = e.toString();
-      });
-    } finally {
-      if (!mounted) return;
-      setState(() => _isLoadingDMan = false);
-    }
-  }
-
-
-
-
-  Future<void> _fetchDriverListDummy() async {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoadingDriver = true;
-      _driverError = null;
-    });
-
-    try {
-      await Future.delayed(const Duration(milliseconds: 200));
-
-      final list = <DriverModel>[
-        const DriverModel(driverId: "DRV-001", driverName: "Al Amin"),
-        const DriverModel(driverId: "DRV-002", driverName: "Fahim Hossain"),
-        const DriverModel(driverId: "DRV-003", driverName: "Rasel Mia"),
-        const DriverModel(driverId: "DRV-004", driverName: "Shakil Ahmed"),
-      ]..sort((a, b) => a.driverId.compareTo(b.driverId));
-
-      if (!mounted) return;
-      setState(() => _driverList = list);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _driverList = [];
-        _driverError = e.toString();
-      });
-    } finally {
-      if (!mounted) return;
-      setState(() => _isLoadingDriver = false);
-    }
-  }
-
-
-
-
-
-
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "${widget.fromName}"),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, c) {
@@ -740,18 +806,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
             final left = _cardSection(
               title: "Create GP/Trip",
               children: [
-
-
-
-
-
-
-
-
-                /// ✅ Org Code dropdown (reused)
-                ///
-                ///
-                ///
                 SearchableBottomSheetField<DepotModel>(
                   label: "Org Code",
                   placeholder: "Tap to select organization",
@@ -763,7 +817,8 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   validator: (v) => v == null ? "Required" : null,
                   searchHint: "Search org name / org code / org id...",
                   itemKey: (d) => "${d.organizationId}",
-                  itemTitle: (d) => "${d.organizationCode} ${d.organizationName} (${d.organizationId})",
+                  itemTitle: (d) =>
+                  "${d.organizationCode} ${d.organizationName} (${d.organizationId})",
                   queryMatch: (d, q) {
                     final name = d.organizationName.toLowerCase();
                     final code = d.organizationCode.toLowerCase();
@@ -771,49 +826,75 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                     return name.contains(q) || code.contains(q) || id.contains(q);
                   },
                   onChanged: (picked) async {
-                    // ✅ 1) Org selection set
+                    if (picked == null) {
+                      setState(() {
+                        _selectedOrg = null;
+                        _orgCodeCtrl.clear();
+
+                        _selectedVehicle = null;
+                        _vehicleList = [];
+                        _vehicleError = null;
+                        _vehicleIdCtrl.clear();
+                        _vehicleNameCtrl.clear();
+                        _lKplCtrl.clear();
+                        _eKplCtrl.clear();
+                        _mKplCtrl.clear();
+
+                        _selectedDMan = null;
+                        _dManList = [];
+                        _dManError = null;
+                        _dManIdCtrl.clear();
+                        _dManNameCtrl.clear();
+
+                        _selectedDriver = null;
+                        _driverList = [];
+                        _driverError = null;
+                        _driverIdCtrl.clear();
+                        _hiredDrvNameCtrl.clear();
+                      });
+                      return;
+                    }
+
                     setState(() {
                       _selectedOrg = picked;
+                      _orgCodeCtrl.text = picked.organizationCode;
 
-                      // ✅ IMPORTANT: API তে p_org_code লাগে organizationCode (DB2)
-                      _orgCodeCtrl.text = picked?.organizationCode ?? "";
-
-                      // ✅ 2) Org change হলে Vehicle related সব clear
                       _selectedVehicle = null;
                       _vehicleList = [];
                       _vehicleError = null;
-
                       _vehicleIdCtrl.clear();
                       _vehicleNameCtrl.clear();
                       _lKplCtrl.clear();
                       _eKplCtrl.clear();
                       _mKplCtrl.clear();
 
-                      // ✅ 3rd Eye / Trip related optional clear (চাইলে রাখবেন)
-                      // _thirdEyeReqNoCtrl.clear();
-                      // _gpTripNoCtrl.clear();
+                      _selectedDMan = null;
+                      _dManList = [];
+                      _dManError = null;
+                      _dManIdCtrl.clear();
+                      _dManNameCtrl.clear();
+
+                      _selectedDriver = null;
+                      _driverList = [];
+                      _driverError = null;
+                      _driverIdCtrl.clear();
+                      _hiredDrvNameCtrl.clear();
                     });
 
-                    // ✅ 3) Org null/empty হলে আর কিছু করবো না
-                    final orgCode = picked?.organizationCode ?? "";
-                    if (orgCode.trim().isEmpty) return;
+                    final orgCode = picked.organizationCode.trim();
+                    if (orgCode.isEmpty) return;
 
-                    // ✅ 4) Org select করার পরই vehicle API hit
-                    await _fetchVehicleListByOrgCode(orgCode);
+                    try {
+                      await Future.wait([
+                        _fetchVehicleListByOrgCode(orgCode),
+                        _fetchDManListByOrgCode(orgCode),
+                        _fetchDriverListByOrgCode(orgCode),
+                        // ShippingAid যদি org-wise হয়, এখানে call দাও (না হলে initState এ already আসছে)
+                        // _fetchShippingAidListFromApi(),
+                      ]);
+                    } catch (_) {}
                   },
                 ),
-
-
-
-
-
-
-
-
-
-
-
-
                 const SizedBox(height: 12),
 
                 Row(
@@ -829,8 +910,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                     const SizedBox(width: 10),
                     Switch(
                       value: _thirdEyeEnabled,
-                      thumbColor:
-                      const WidgetStatePropertyAll<Color>(Colors.black),
+                      thumbColor: const WidgetStatePropertyAll<Color>(Colors.black),
                       onChanged: (bool value) {
                         setState(() {
                           _thirdEyeEnabled = value;
@@ -845,7 +925,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
                 const SizedBox(height: 12),
 
-                /// ✅ Vehicle ID dropdown (dummy now) — same reusable widget
                 SearchableBottomSheetField<VehicleModel>(
                   label: "Vehicle ID",
                   placeholder: "Tap to select vehicle",
@@ -869,19 +948,12 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                       _selectedVehicle = picked;
                       _vehicleIdCtrl.text = picked?.vehicleId ?? "";
                       _vehicleNameCtrl.text = picked?.vehicleName ?? "";
-
-                      _lKplCtrl.text=picked?.lKpl ?? "";
-                      _eKplCtrl.text=picked?.eKpl ?? "";
-                      _mKplCtrl.text=picked?.mKpl ?? "";
-
-
+                      _lKplCtrl.text = picked?.lKpl ?? "";
+                      _eKplCtrl.text = picked?.eKpl ?? "";
+                      _mKplCtrl.text = picked?.mKpl ?? "";
                     });
                   },
                 ),
-
-
-
-
 
                 const SizedBox(height: 12),
 
@@ -920,26 +992,16 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 ),
                 const SizedBox(height: 12),
 
-                // _textField(
-                //   controller: _dManIdCtrl,
-                //   label: "D Man ID",
-                // ),
-                // const SizedBox(height: 12),
-                //
-                // _textField(
-                //   controller: _dManNameCtrl,
-                //   label: "DMAN Name",
-                // ),
-
-
                 SearchableBottomSheetField<DManModel>(
                   label: "D Man ID",
-                  placeholder: "Tap to select D Man",
+                  placeholder: _selectedOrg == null
+                      ? "Select Org Code first"
+                      : "Tap to select D Man",
                   items: _dManList,
                   value: _selectedDMan,
                   isLoading: _isLoadingDMan,
                   loadErrorText: _dManError,
-                  onRetry: _fetchDManListDummy,
+                  onRetry: _retryDManFetch,
                   validator: (v) => v == null ? "Required" : null,
                   searchHint: "Search dman id / name...",
                   itemKey: (d) => d.dManId,
@@ -963,12 +1025,8 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 _textField(
                   controller: _dManNameCtrl,
                   label: "DMAN Name",
-                  enabled: false, // ✅ auto fill only (চাইলে true করে দিও)
+                  enabled: false,
                 ),
-
-
-
-
 
                 const SizedBox(height: 12),
 
@@ -979,7 +1037,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   value: _selectedDriver,
                   isLoading: _isLoadingDriver,
                   loadErrorText: _driverError,
-                  onRetry: _fetchDriverListDummy,
+                  onRetry: _retryDriverFetch,
                   validator: (v) => v == null ? "Required" : null,
                   searchHint: "Search driver id / name...",
                   itemKey: (d) => d.driverId,
@@ -1003,19 +1061,20 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 _textField(
                   controller: _hiredDrvNameCtrl,
                   label: "Hired Drv Name",
-                  enabled: true, // ✅ auto fill only
+                  enabled: true,
                 ),
 
                 const SizedBox(height: 12),
 
-                SearchableBottomSheetField<ShippingAidModel>(
+                // ✅ Shipping Aid dropdown (FIXED)
+                SearchableBottomSheetField<Datum>(
                   label: "Shipping A.ID",
                   placeholder: "Tap to select shipping A.ID",
                   items: _shippingAidList,
                   value: _selectedShippingAid,
                   isLoading: _isLoadingShippingAid,
                   loadErrorText: _shippingAidError,
-                  onRetry: _fetchShippingAidListDummy,
+                  onRetry: _fetchShippingAidListFromApi,
                   validator: (v) => v == null ? "Required" : null,
                   searchHint: "Search shipping id / name...",
                   itemKey: (s) => s.shippingAid,
@@ -1032,10 +1091,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                     });
                   },
                 ),
-
-
-
-
               ],
             );
 
@@ -1045,8 +1100,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 _textField(
                   controller: _gpTripNoCtrl,
                   label: "GP/Trip NO",
-                  validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? "Required" : null,
+                  validator: (v) => (v == null || v.trim().isEmpty) ? "Required" : null,
                 ),
                 const SizedBox(height: 12),
 
@@ -1058,7 +1112,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   isLoading: false,
                   loadErrorText: null,
                   onRetry: null,
-                  validator: (v) => (v == null || v.isEmpty) ? "Required" : null, // চাইলে remove করো
+                  validator: (v) => (v == null || v.isEmpty) ? "Required" : null,
                   searchHint: "Search trip type...",
                   itemKey: (t) => t,
                   itemTitle: (t) => t,
@@ -1120,6 +1174,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                     ),
                   ],
                 ),
+
                 const SizedBox(height: 8),
 
                 Row(
@@ -1224,10 +1279,11 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: _submit,
-                            icon: const Icon(Icons.check,color: Colors.white,),
-                            label: Text("Submit",style: TextStyle(
-                              color: Colors.white
-                            ),),
+                            icon: const Icon(Icons.check, color: Colors.white),
+                            label: const Text(
+                              "Submit",
+                              style: TextStyle(color: Colors.white),
+                            ),
                           ),
                         ),
                       ],
@@ -1243,5 +1299,15 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     );
   }
 }
+
+
+
+
+
+
+
+
+
+
 
 
