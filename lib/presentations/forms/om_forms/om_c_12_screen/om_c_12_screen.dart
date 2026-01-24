@@ -541,7 +541,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   DateTime? _tripDate;
 
   final _tripDescCtrl = TextEditingController();
-  final _kplExtraCtrl = TextEditingController(text: "0");
+  final _kplExtraCtrl = TextEditingController();
   bool _isPaid = false;
 
   final _tripFairCtrl = TextEditingController();
@@ -926,7 +926,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 const SizedBox(height: 12),
 
                 SearchableBottomSheetField<VehicleModel>(
-                  label: "Vehicle ID",
+                  label: "Vehicle",
                   placeholder: "Tap to select vehicle",
                   items: _vehicleList,
                   value: _selectedVehicle,
@@ -957,12 +957,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
                 const SizedBox(height: 12),
 
-                _textField(
-                  controller: _vehicleNameCtrl,
-                  label: "Vehicle Name",
-                ),
-                const SizedBox(height: 12),
-
                 Row(
                   children: [
                     Expanded(
@@ -988,12 +982,23 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                         keyboardType: TextInputType.number,
                       ),
                     ),
+
+                    const SizedBox(width: 10),
+
+                    Expanded(
+                      child: _textField(
+                        controller: _kplExtraCtrl,
+                        label: "KPL Extra",
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+
                   ],
                 ),
                 const SizedBox(height: 12),
 
                 SearchableBottomSheetField<DManModel>(
-                  label: "D Man ID",
+                  label: "D Man",
                   placeholder: _selectedOrg == null
                       ? "Select Org Code first"
                       : "Tap to select D Man",
@@ -1020,18 +1025,18 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   },
                 ),
 
-                const SizedBox(height: 12),
-
-                _textField(
-                  controller: _dManNameCtrl,
-                  label: "DMAN Name",
-                  enabled: false,
-                ),
+                // const SizedBox(height: 12),
+                //
+                // _textField(
+                //   controller: _dManNameCtrl,
+                //   label: "DMAN Name",
+                //   enabled: false,
+                // ),
 
                 const SizedBox(height: 12),
 
                 SearchableBottomSheetField<DriverModel>(
-                  label: "Driver ID",
+                  label: "Driver",
                   placeholder: "Tap to select driver",
                   items: _driverList,
                   value: _selectedDriver,
@@ -1056,19 +1061,19 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   },
                 ),
 
-                const SizedBox(height: 12),
-
-                _textField(
-                  controller: _hiredDrvNameCtrl,
-                  label: "Hired Drv Name",
-                  enabled: true,
-                ),
+                // const SizedBox(height: 12),
+                //
+                // _textField(
+                //   controller: _hiredDrvNameCtrl,
+                //   label: "Hired Drv Name",
+                //   enabled: true,
+                // ),
 
                 const SizedBox(height: 12),
 
                 // ✅ Shipping Aid dropdown (FIXED)
                 SearchableBottomSheetField<Datum>(
-                  label: "Shipping A.ID",
+                  label: "Shipping Assistant",
                   placeholder: "Tap to select shipping A.ID",
                   items: _shippingAidList,
                   value: _selectedShippingAid,
@@ -1143,22 +1148,32 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                     onPicked: (d) => setState(() => _tripDate = d),
                   ),
                 ),
-                const SizedBox(height: 12),
-
-                _textField(
-                  controller: _tripDescCtrl,
-                  label: "Trip Desc",
-                  maxLines: 3,
-                ),
+                // const SizedBox(height: 12),
+                //
+                // _textField(
+                //   controller: _tripDescCtrl,
+                //   label: "Trip Desc",
+                //   maxLines: 3,
+                // ),
                 const SizedBox(height: 12),
 
                 Row(
                   children: [
+                    // Expanded(
+                    //   child: _textField(
+                    //     controller: _kplExtraCtrl,
+                    //     label: "KPL Extra",
+                    //     keyboardType: TextInputType.number,
+                    //   ),
+                    // ),
+
+
+
                     Expanded(
                       child: _textField(
-                        controller: _kplExtraCtrl,
-                        label: "KPL Extra",
-                        keyboardType: TextInputType.number,
+                        controller: _tripDescCtrl,
+                        label: "Trip Desc",
+                        maxLines: 1,
                       ),
                     ),
                     const SizedBox(width: 12),
