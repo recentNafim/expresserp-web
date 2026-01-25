@@ -72,7 +72,7 @@ class _InvC11ScreenBodyState extends State<InvC11ScreenBody> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv11"+widget.fromName),
       body: BlocListener<GrnRcvBloc, GrnRcvState>(
         listener: (context, state) {
           if (state.isSuccess) {

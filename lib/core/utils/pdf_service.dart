@@ -403,18 +403,61 @@ class PdfService {
                       barcode: pw.Barcode.qrCode(),
                       width: 80,
                       height: 80,
-                      data:
-                          "${grnQrData.lotNumber}"
-                              "\n${grnQrData.organizationId}"
-                              "\n${grnQrData.qty}"
-                              "\n${grnQrData.inventoryItemId}"
-                              "\n${grnQrData.itemCode}-${grnQrData.itemName}"
-                              "\n${grnQrData.subInventoryCode}"
-                              "\n${grnQrData.locatorDesc}"
-                               "\n${grnQrData.locatorId.toString()}"
-                        "\n${grnQrData.poHeaderId}"
-                        "\n${grnQrData.poLineId}"
-                        "\n${grnQrData.poDistributionId}",
+
+
+
+
+                      // data:
+                      // "${grnQrData.lotNumber}"
+                      //     "\n${grnQrData.organizationId}"
+                      //     "\n${grnQrData.qty}"
+                      //     "\n${grnQrData.inventoryItemId}"
+                      //     "\n${grnQrData.itemCode}-${grnQrData.itemName}"
+                      // // "\n${grnQrData.subInventoryCode}"
+                      // // "\n${grnQrData.locatorDesc}"
+                      // // "\n${grnQrData.locatorId}"
+                      //     "\n${grnQrData.poHeaderId}"
+                      //     "\n${grnQrData.poLineId}"
+                      //     "\n${grnQrData.poDistributionId}",
+
+
+                      data: "${grnQrData.lotNumber}"
+                          "\n${grnQrData.organizationId}"
+                          "\n${grnQrData.qty}"
+                          "\n${grnQrData.inventoryItemId}"
+                          "\n${grnQrData.itemCode}-${grnQrData.itemName}"
+                      // "\n${grnQrData.subInventoryCode}"
+                      // "\n${grnQrData.locatorDesc}"
+                      // "\n${grnQrData.locatorId}"
+                          "\n${grnQrData.poHeaderId}"
+                          "\n${grnQrData.poLineId}"
+                          "\n${grnQrData.poDistributionId}",
+
+
+
+
+
+                      // data:
+                      //     "${grnQrData.lotNumber}"
+                      //         "\n${grnQrData.organizationId}"
+                      //         "\n${grnQrData.qty}"
+                      //         "\n${grnQrData.inventoryItemId}"
+                      //         "\n${grnQrData.itemCode}-${grnQrData.itemName}"
+                      //         "\n${grnQrData.subInventoryCode}"
+                      //         "\n${grnQrData.locatorDesc}"
+                      //          "\n${grnQrData.locatorId.toString()}"
+                      //   "\n${grnQrData.poHeaderId}"
+                      //   "\n${grnQrData.poLineId}"
+                      //   "\n${grnQrData.poDistributionId}",
+
+
+
+
+
+
+
+
+
                     ),
                   ],
                 ),
