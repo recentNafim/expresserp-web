@@ -16,7 +16,7 @@ import 'models/trip lov2_vehicle_datum.dart';
 import 'models/vehicle_model.dart';
 import 'widgets/searchable_bottom_sheet_field.dart';
 
-/// ✅ TRIP_LOV_LIST2 Vehicle Response Model (SAMS_SAID / SAMS_NAME)
+
 class TripLov2VehicleResponse {
   final List<TripLov2VehicleDatum> data;
   TripLov2VehicleResponse({required this.data});
