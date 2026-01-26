@@ -553,6 +553,11 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     }
   }
 
+
+
+
+
+
   Future<void> _retryVehicleFetch() async {
     if (_thirdEyeEnabled) {
       if (_selectedEyeReq == null) {
@@ -566,17 +571,70 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     await _fetchVehicleListFromTripLovList2();
   }
 
-  /// ✅ Req select -> Vehicle + KPL fill
-  void _applyEyeReqSelection(EyeReqModel? picked) {
-    setState(() {
-      _selectedEyeReq = picked;
-      _thirdEyeReqNoCtrl.text = picked?.reqeId ?? "";
-    });
 
+
+
+
+
+  /// ✅ Req select -> Vehicle + KPL fill
+  // void _applyEyeReqSelection(EyeReqModel? picked) {
+  //   setState(() {
+  //     _selectedEyeReq = picked;
+  //     _thirdEyeReqNoCtrl.text = picked?.reqeId ?? "";
+  //   });
+  //
+  //   if (picked == null) {
+  //     setState(() {
+  //       _vehicleList = [];
+  //       _selectedVehicle = null;
+  //       _vehicleIdCtrl.clear();
+  //       _vehicleNameCtrl.clear();
+  //       _lKplCtrl.clear();
+  //       _eKplCtrl.clear();
+  //       _mKplCtrl.clear();
+  //       if (_kplExtraCtrl.text.trim().isEmpty) _kplExtraCtrl.text = "0";
+  //     });
+  //     return;
+  //   }
+  //
+  //   final vm = VehicleModel.fromEyeReq({
+  //     "veh_id": picked.vehId,
+  //     "vehicle_name": picked.vehicleName,
+  //     "kpl_load": picked.kplLoad,
+  //     "kpl_empty": picked.kplEmpty,
+  //     "kpl_mover": picked.kplMover,
+  //   });
+  //
+  //   setState(() {
+  //     _vehicleList = [vm];
+  //     _selectedVehicle = vm;
+  //
+  //     _vehicleIdCtrl.text = vm.vehicleId;
+  //     _vehicleNameCtrl.text = vm.vehicleName;
+  //   });
+  //
+  //   _fillKplFields(l: vm.lKpl, e: vm.eKpl, m: vm.mKpl, keepExtra: true);
+  // }
+
+
+
+
+
+
+
+
+
+  void _applyEyeReqSelection(EyeReqModel? picked) {
     if (picked == null) {
       setState(() {
+        _selectedEyeReq = null;
+        _thirdEyeReqNoCtrl.clear();
+
         _vehicleList = [];
         _selectedVehicle = null;
+        _vehicleError = null;
+        _isLoadingVehicle = false;
+
         _vehicleIdCtrl.clear();
         _vehicleNameCtrl.clear();
         _lKplCtrl.clear();
@@ -596,15 +654,38 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     });
 
     setState(() {
+      _selectedEyeReq = picked;
+      _thirdEyeReqNoCtrl.text = picked.reqeId;
+
+      // ✅ IMPORTANT: vehicle list + value একসাথে সেট
       _vehicleList = [vm];
       _selectedVehicle = vm;
 
       _vehicleIdCtrl.text = vm.vehicleId;
       _vehicleNameCtrl.text = vm.vehicleName;
-    });
 
-    _fillKplFields(l: vm.lKpl, e: vm.eKpl, m: vm.mKpl, keepExtra: true);
+      _lKplCtrl.text = _nz(vm.lKpl);
+      _eKplCtrl.text = _nz(vm.eKpl);
+      _mKplCtrl.text = _nz(vm.mKpl);
+
+      if (_kplExtraCtrl.text.trim().isEmpty) _kplExtraCtrl.text = "0";
+
+      _vehicleError = null;
+      _isLoadingVehicle = false;
+    });
   }
+
+
+
+
+
+
+
+
+
+
+
+
 
   // ✅ SHIPPING AID
   Uri get _shippingAidUri => _u('/ords/rpro/Challan_Trip/TRIP_LOV_LIST2');
@@ -1014,39 +1095,149 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     };
   }
 
-  void _submit() {
-    final tripNo = (100000 + Random.secure().nextInt(900000)).toString();
 
-    // final payload = _buildPayload(); // দরকার হলে ব্যবহার করবে
 
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text("Trip no: "),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.route_rounded, size: 34), // ✅ qr icon নয়
-            const SizedBox(height: 10),
-            Text(
-              tripNo,
-              style: const TextStyle(
-                fontSize: 56,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 4,
-              ),
-            ),
-          ],
+
+
+
+
+
+
+
+
+
+
+
+
+  // void _submit() {
+  //   final tripNo = (100000 + Random.secure().nextInt(900000)).toString();
+  //
+  //   // final payload = _buildPayload(); // দরকার হলে ব্যবহার করবে
+  //
+  //   showDialog(
+  //     context: context,
+  //     builder: (_) => AlertDialog(
+  //       title: const Text("Trip no: "),
+  //       content: Column(
+  //         mainAxisSize: MainAxisSize.min,
+  //         children: [
+  //           const Icon(Icons.route_rounded, size: 34), // ✅ qr icon নয়
+  //           const SizedBox(height: 10),
+  //           Text(
+  //             tripNo,
+  //             style: const TextStyle(
+  //               fontSize: 56,
+  //               fontWeight: FontWeight.w800,
+  //               letterSpacing: 4,
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: const Text("OK"),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
+
+
+
+
+
+
+
+
+
+  Future<void> _submit() async {
+    final ok = _formKey.currentState?.validate() ?? false;
+    if (!ok) return;
+
+    try {
+      final org = _selectedOrg!;
+      final veh = _selectedVehicle!;
+      final dman = _selectedDMan!;
+      final drv = _selectedDriver!;
+      final ship = _selectedShippingAid!;
+
+      final params = <String, String>{
+        "P_TRIP_DESC": _tripDescCtrl.text.trim(),
+        "P_VEHICLE_ID": veh.vehicleId.trim(),
+        "P_DRIVER_ID": drv.driverId.trim(),
+        "P_D_MAN_ID": dman.dManId.trim(),
+        "P_TRIP_FAIR": _tripFairCtrl.text.trim(),
+        "P_CHTP_ADVA": _advanceCtrl.text.trim(),
+        "P_CHTP_PAID": _isPaid ? "Y" : "N",
+        "P_SAMS_SAID": ship.shippingAid.trim(),
+        "P_TRIP_VLST": _tripVlstCtrl.text.trim(),
+        "P_TRIP_VLFT": _tripVltCtrl.text.trim(),
+        "P_KPL_LOAD": _lKplCtrl.text.trim().isEmpty ? "0" : _lKplCtrl.text.trim(),
+        "P_KPL_EMPTY": _eKplCtrl.text.trim().isEmpty ? "0" : _eKplCtrl.text.trim(),
+        "P_KPL_MOVER": _mKplCtrl.text.trim().isEmpty ? "0" : _mKplCtrl.text.trim(),
+        "P_KPL_EXTRA": _kplExtraCtrl.text.trim().isEmpty ? "0" : _kplExtraCtrl.text.trim(),
+        "P_TRIP_CANCEL": "N",
+
+        // 3rd eye (simple)
+        "P_REQ_NO": _thirdEyeEnabled ? (_selectedEyeReq?.reqeId ?? "") : "",
+        "P_REQ_ID": _thirdEyeEnabled ? (_selectedEyeReq?.reqeTrid ?? "") : "",
+
+        "P_MOB_NO": _mobNoCtrl.text.trim(),
+        "P_DRV_NAME": drv.driverName.trim(),
+        "P_DMN_NAME": dman.dManName.trim(),
+        "P_OU_ID": org.organizationId.toString(),
+        "P_ORG_ID": org.organizationId.toString(),
+        "P_ORG_CODE": org.organizationCode.trim(),
+        "P_CHTP_VHCL": (veh.vehicleNo ?? "").trim(),
+        "P_TRIP_TYPE": "P",
+        "P_TRIP_TYP": "P",
+      };
+
+      final uri = _u("/ords/rpro/Challan_trip_insert/Challan_trip_insert", qp: params);
+
+      final res = await http.post(uri, headers: const {"Accept": "application/json"});
+      final body = utf8.decode(res.bodyBytes).trim();
+
+      if (res.statusCode != 200) {
+        throw Exception("HTTP ${res.statusCode}\n$body");
+      }
+
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text("Success"),
+          content: Text(body),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text("OK"),
-          ),
-        ],
-      ),
-    );
+      );
+    } catch (e) {
+      showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text("Failed"),
+          content: Text(e.toString()),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
+        ),
+      );
+    }
   }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   // -------------------- UI --------------------
   @override
@@ -1120,16 +1311,75 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
                 const SizedBox(height: 12),
 
+
+
+
+
+
+
+
+                // SearchableBottomSheetField<VehicleModel>(
+                //   label: "Vehicle",
+                //   placeholder:
+                //   _thirdEyeEnabled && _selectedEyeReq == null ? "Select 3rd EyE Req No first" : "Tap to select vehicle",
+                //   items: _vehicleList,
+                //   value: _selectedVehicle,
+                //   isLoading: _isLoadingVehicle,
+                //   loadErrorText: _vehicleError,
+                //   onRetry: _retryVehicleFetch,
+                //   validator: (v) => v == null ? "Required" : null,
+                //   searchHint: "Search vehicle id / name / vehicle no...",
+                //   itemKey: (v) => v.vehicleId,
+                //   itemTitle: (v) => v.displayText,
+                //   queryMatch: (v, q) {
+                //     final id = v.vehicleId.toLowerCase();
+                //     final name = v.vehicleName.toLowerCase();
+                //     final no = (v.vehicleNo ?? "").toLowerCase();
+                //     final qq = q.toLowerCase();
+                //     return id.contains(qq) || name.contains(qq) || no.contains(qq);
+                //   },
+                //   onChanged: (picked) {
+                //     setState(() {
+                //       _selectedVehicle = picked;
+                //       _vehicleIdCtrl.text = picked?.vehicleId ?? "";
+                //       _vehicleNameCtrl.text = picked?.vehicleName ?? "";
+                //     });
+                //
+                //     _fillKplFields(
+                //       l: picked?.lKpl,
+                //       e: picked?.eKpl,
+                //       m: picked?.mKpl,
+                //       keepExtra: true,
+                //     );
+                //   },
+                // ),
+
+
+
+
+
+
+
+
+
                 SearchableBottomSheetField<VehicleModel>(
+                  key: ValueKey("veh_${_selectedVehicle?.vehicleId}_${_vehicleList.length}"),
                   label: "Vehicle",
-                  placeholder:
-                  _thirdEyeEnabled && _selectedEyeReq == null ? "Select 3rd EyE Req No first" : "Tap to select vehicle",
+                  placeholder: _thirdEyeEnabled && _selectedEyeReq == null
+                      ? "Select 3rd EyE Req No first"
+                      : "Tap to select vehicle",
                   items: _vehicleList,
                   value: _selectedVehicle,
                   isLoading: _isLoadingVehicle,
                   loadErrorText: _vehicleError,
                   onRetry: _retryVehicleFetch,
-                  validator: (v) => v == null ? "Required" : null,
+
+                  // ✅ validator টা এইভাবে দাও (3rd eye enabled হলে auto pass)
+                  validator: (v) {
+                    if (_thirdEyeEnabled && _selectedEyeReq != null) return null;
+                    return v == null ? "Required" : null;
+                  },
+
                   searchHint: "Search vehicle id / name / vehicle no...",
                   itemKey: (v) => v.vehicleId,
                   itemTitle: (v) => v.displayText,
@@ -1145,16 +1395,24 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                       _selectedVehicle = picked;
                       _vehicleIdCtrl.text = picked?.vehicleId ?? "";
                       _vehicleNameCtrl.text = picked?.vehicleName ?? "";
-                    });
 
-                    _fillKplFields(
-                      l: picked?.lKpl,
-                      e: picked?.eKpl,
-                      m: picked?.mKpl,
-                      keepExtra: true,
-                    );
+                      _lKplCtrl.text = _nz(picked?.lKpl);
+                      _eKplCtrl.text = _nz(picked?.eKpl);
+                      _mKplCtrl.text = _nz(picked?.mKpl);
+                      if (_kplExtraCtrl.text.trim().isEmpty) _kplExtraCtrl.text = "0";
+                    });
                   },
                 ),
+
+
+
+
+
+
+
+
+
+
 
                 const SizedBox(height: 12),
 
