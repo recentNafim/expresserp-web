@@ -149,14 +149,17 @@ class _InvC12ScreenBodyState extends State<InvC12ScreenBody> {
                     child: ReadQrWidget(
                       qrType: "Item QR",
                       onPressed: () async {
-                        var data = await buildScanner(context, controller);
+                        final data = await buildScanner(context, controller);
+
+                        // ✅ user dialog dismiss করলে বা empty scan হলে stop
+                        if (data.trim().isEmpty) return;
+
                         if (context.mounted) {
-                          context.read<ItemQrCubit>().setItemData(
-                            itemQrData: data,
-                          );
+                          context.read<ItemQrCubit>().setItemData(itemQrData: data);
                         }
                       },
                     ),
+
                   ),
                 ],
               ),
@@ -368,11 +371,20 @@ class _IotTrnViewState extends State<IotTrnView> {
             children: [
               IconButton.filled(
                 onPressed: () async {
-                  var qrData = await buildScanner(context, controller);
+                  final qrData = await buildScanner(context, controller);
+                  if (qrData.trim().isEmpty) return;
+
                   if (context.mounted) {
                     context.read<RackQrCubit>().setrackData(rackQrData: qrData);
                   }
                 },
+
+                // onPressed: () async {
+                //   var qrData = await buildScanner(context, controller);
+                //   if (context.mounted) {
+                //     context.read<RackQrCubit>().setrackData(rackQrData: qrData);
+                //   }
+                // },
                 icon: Icon(
                   Icons.qr_code_scanner_rounded,
                   color: appTheme.white,

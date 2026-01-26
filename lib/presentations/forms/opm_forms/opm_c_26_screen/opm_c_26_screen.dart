@@ -260,7 +260,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: CommonAppBar(
-        appBartitle: widget.fromName,
+        appBartitle: "opm26"+widget.fromName,
       ),
       body: BlocListener<SmplSaveBloc, SmplSaveState>(
         listener: (context, state) {
