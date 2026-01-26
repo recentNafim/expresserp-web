@@ -78,7 +78,7 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "inv10"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: BlocListener<GrnQrSaveBloc, GrnQrSaveState>(
         listener: (context, state) {
           if (state.isSuccess) {

@@ -140,7 +140,7 @@ class _OpmC25ScreenBodyState extends State<OpmC25ScreenBody> {
         )
       ],
       child: Scaffold(
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "opm25"+widget.fromName),
         body: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: 15,
