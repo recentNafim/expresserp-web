@@ -23,7 +23,7 @@ final class ItemStockListDeselect extends ItemStockListEvent {}
 
 class ItemStockListState extends BaseState {
   final ItemStock? selectedValue;
-  final List<ItemStock>? itemStockList;
+   final List<ItemStock>? itemStockList;
 
   ItemStockListState({
     super.isLoading = false,

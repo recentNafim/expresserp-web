@@ -1154,31 +1154,142 @@ class _OmC11ScreenBodyState extends State<OmC11ScreenBody> {
   // ==============================
   // ✅ Extract IDs from QR raw text
   // ==============================
-  int? _extractInventoryItemIdFromScan(String scan) {
-    // JSON style: "inventoryItemId":5058048
-    final m1 = RegExp(r'"inventoryItemId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
-    if (m1 != null) return int.tryParse(m1.group(1)!);
 
-    // Text style
-    final m2 = RegExp(r'(inventoryItemId|inventory_item_id|inventory)\s*[:=]\s*(\d+)', caseSensitive: false)
+
+
+
+
+
+
+
+
+  // int? _extractInventoryItemIdFromScan(String scan) {
+  //   // JSON style: "inventoryItemId":5058048
+  //   final m1 = RegExp(r'"inventoryItemId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+  //   if (m1 != null) return int.tryParse(m1.group(1)!);
+  //
+  //   // Text style
+  //   final m2 = RegExp(r'(inventoryItemId|inventory_item_id|inventory)\s*[:=]\s*(\d+)', caseSensitive: false)
+  //       .firstMatch(scan);
+  //   if (m2 != null) return int.tryParse(m2.group(2)!);
+  //
+  //   return null;
+  // }
+
+
+
+
+
+
+
+  List<String> _scanLines(String scan) {
+    return scan
+        .split(RegExp(r'[\r\n]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  bool _isDigits(String s) => RegExp(r'^\d+$').hasMatch(s);
+
+  int? _extractInventoryItemIdFromScan(String scan) {
+    // 1) JSON style: "inventoryItemId":1653141
+    final mJson =
+    RegExp(r'"inventoryItemId"\s*:\s*(\d+)', caseSensitive: false)
         .firstMatch(scan);
-    if (m2 != null) return int.tryParse(m2.group(2)!);
+    if (mJson != null) return int.tryParse(mJson.group(1)!);
+
+    // 2) Text style: inventoryItemId: 1653141
+    final mText = RegExp(
+      r'(inventoryItemId|inventory_item_id)\s*[:=]\s*(\d+)',
+      caseSensitive: false,
+    ).firstMatch(scan);
+    if (mText != null) return int.tryParse(mText.group(2)!);
+
+    // 3) ✅ Newline QR style: digits-only line followed by item line containing '-'
+    final lines = _scanLines(scan);
+
+    // common pattern: ... [invId] then [itemNo-itemName]
+    for (int i = 0; i < lines.length - 1; i++) {
+      if (_isDigits(lines[i]) && lines[i + 1].contains('-')) {
+        return int.tryParse(lines[i]);
+      }
+    }
+
+    // (optional) if your QR exactly matches known layout:
+    // if (lines.length >= 5 && _isDigits(lines[3]) && lines[4].contains('-')) {
+    //   return int.tryParse(lines[3]);
+    // }
 
     return null;
   }
 
   int? _extractLocatorIdFromScan(String scan) {
-    // JSON style: "locatorId":21914
-    final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
-    if (m1 != null) return int.tryParse(m1.group(1)!);
+    // 1) JSON style: "locatorId":6311
+    final mJson =
+    RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    if (mJson != null) return int.tryParse(mJson.group(1)!);
 
-    // Text style
-    final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
-        .firstMatch(scan);
-    if (m2 != null) return int.tryParse(m2.group(2)!);
+    // 2) Text style: locatorId: 6311 / locator_id=6311 / flocator=6311
+    final mText = RegExp(
+      r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)',
+      caseSensitive: false,
+    ).firstMatch(scan);
+    if (mText != null) return int.tryParse(mText.group(2)!);
+
+    // 3) ✅ Newline QR style:
+    // find line containing 'locator' then next digits-only line = locatorId
+    final lines = _scanLines(scan);
+    final idx = lines.lastIndexWhere((l) => l.toLowerCase().contains('locator'));
+    if (idx != -1) {
+      for (int i = idx + 1; i < lines.length; i++) {
+        if (_isDigits(lines[i])) return int.tryParse(lines[i]);
+      }
+    }
 
     return null;
   }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  // int? _extractLocatorIdFromScan(String scan) {
+  //   // JSON style: "locatorId":21914
+  //   final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+  //   if (m1 != null) return int.tryParse(m1.group(1)!);
+  //
+  //   // Text style
+  //   final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
+  //       .firstMatch(scan);
+  //   if (m2 != null) return int.tryParse(m2.group(2)!);
+  //
+  //   return null;
+  // }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   int? _fallbackInvIdFromItemName(String? itemName) {
     if (itemName == null) return null;
@@ -1483,36 +1594,79 @@ class _OmC11ScreenBodyState extends State<OmC11ScreenBody> {
                     Expanded(
                       child: ReadQrWidget(
                         qrType: "Item QR",
+
                         onPressed: () async {
                           if (_selectedFromDepot == null) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Please select Receiver Organization first."),
-                              ),
+                              const SnackBar(content: Text("Please select Receiver Organization first.")),
                             );
                             return;
                           }
                           if ((_selectedTransferId ?? "").trim().isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Please select Transfer ID first."),
-                              ),
+                              const SnackBar(content: Text("Please select Transfer ID first.")),
                             );
                             return;
                           }
 
-                          final raw = await buildScanner(context, controller);
+                          // ✅ fresh controller each scan (more reliable)
+                          final c = MobileScannerController();
+                          final raw = await buildScanner(context, c);
+                          c.dispose();
+
                           if (!context.mounted) return;
 
-                          // ✅ extract ids from raw scan
-                          _scanInventoryItemId = _extractInventoryItemIdFromScan(raw);
-                          _scanLocatorId = _extractLocatorIdFromScan(raw);
+                          final trimmed = raw.trim();
+                          if (trimmed.isEmpty) return;
 
-                          context.read<ItemQrCubit>().setItemData(itemQrData: raw);
+                          final lines = _scanLines(trimmed);
+                          debugPrint("🧾 QR LINES => ${lines.join(" | ")}");
 
-                          debugPrint("✅ QR RAW: $raw");
+                          _scanInventoryItemId = _extractInventoryItemIdFromScan(trimmed);
+                          _scanLocatorId = _extractLocatorIdFromScan(trimmed);
+
                           debugPrint("✅ invId=$_scanInventoryItemId locId=$_scanLocatorId");
+
+                          context.read<ItemQrCubit>().setItemData(itemQrData: trimmed);
                         },
+
+
+
+
+                        // onPressed: () async {
+                        //   if (_selectedFromDepot == null) {
+                        //     ScaffoldMessenger.of(context).showSnackBar(
+                        //       const SnackBar(
+                        //         content: Text("Please select Receiver Organization first."),
+                        //       ),
+                        //     );
+                        //     return;
+                        //   }
+                        //   if ((_selectedTransferId ?? "").trim().isEmpty) {
+                        //     ScaffoldMessenger.of(context).showSnackBar(
+                        //       const SnackBar(
+                        //         content: Text("Please select Transfer ID first."),
+                        //       ),
+                        //     );
+                        //     return;
+                        //   }
+                        //
+                        //   final raw = await buildScanner(context, controller);
+                        //   if (!context.mounted) return;
+                        //
+                        //   // ✅ extract ids from raw scan
+                        //   _scanInventoryItemId = _extractInventoryItemIdFromScan(raw);
+                        //   _scanLocatorId = _extractLocatorIdFromScan(raw);
+                        //
+                        //   context.read<ItemQrCubit>().setItemData(itemQrData: raw);
+                        //
+                        //   debugPrint("✅ QR RAW: $raw");
+                        //   debugPrint("✅ invId=$_scanInventoryItemId locId=$_scanLocatorId");
+                        // },
+
+
+
+
                       ),
                     ),
                   ],

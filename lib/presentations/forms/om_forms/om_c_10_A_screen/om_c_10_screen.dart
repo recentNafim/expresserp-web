@@ -1098,12 +1098,6 @@ import '../../../../app_data/models/depot_model.dart';
 import '../../../../config/app_config.dart';
 import 'bloc/shipment_item_bloc.dart';
 
-// ✅ AppConfig (path ঠিক করো)
-// import 'package:pran_rfl_erp/core/config/app_config.dart';
-
-// ✅ DepotListResponse (path ঠিক করো)
-// import 'depot_list_response.dart';
-
 class OmC10AScreen extends StatelessWidget {
   const OmC10AScreen({super.key, required this.fromName});
   static const String routeName = "OM-C-10-SCREEN";
@@ -1170,30 +1164,141 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   int? _scanInventoryItemId;
   int? _scanLocatorId;
 
-  int? _extractInventoryItemIdFromScan(String scan) {
-    final lines = scan.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-    if (lines.isEmpty) return null;
 
-    // first line example: "837793-Refrigerator Box..."
-    final firstLine = lines.first;
-    final firstPart = firstLine.split('-').first.trim();
-    final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
 
-    return int.tryParse(digits);
+
+
+
+
+  // int? _extractInventoryItemIdFromScan(String scan) {
+  //   final lines = scan.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+  //   if (lines.isEmpty) return null;
+  //
+  //   // first line example: "837793-Refrigerator Box..."
+  //   final firstLine = lines.first;
+  //   final firstPart = firstLine.split('-').first.trim();
+  //   final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
+  //
+  //   return int.tryParse(digits);
+  // }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  List<String> _scanLines(String scan) {
+    return scan
+        .split(RegExp(r'[\r\n]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
 
-  int? _extractLocatorIdFromScan(String scan) {
-    // JSON style: "locatorId":21914
-    final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
-    if (m1 != null) return int.tryParse(m1.group(1)!);
+  bool _isDigits(String s) => RegExp(r'^\d+$').hasMatch(s);
 
-    // Text style: Locator: 21914 / locator_id=21914 / flocator=21914
-    final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
-        .firstMatch(scan);
-    if (m2 != null) return int.tryParse(m2.group(2)!);
+  int? _extractInventoryItemIdFromScan(String scan) {
+    // 1) JSON style: "inventoryItemId":1653141
+    final mJson = RegExp(r'"inventoryItemId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    if (mJson != null) return int.tryParse(mJson.group(1)!);
+
+    // 2) Text style: inventoryItemId: 1653141
+    final mText = RegExp(r'(inventoryItemId|inventory_item_id)\s*[:=]\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    if (mText != null) return int.tryParse(mText.group(2)!);
+
+    // 3) ✅ Your QR (newline) style:
+    // line[3] is inventory item id, line[4] is itemno-name
+    final lines = _scanLines(scan);
+    if (lines.length >= 5 && _isDigits(lines[3]) && lines[4].contains('-')) {
+      return int.tryParse(lines[3]);
+    }
+
+    // 4) fallback: find a digits-only line that is followed by an item line containing '-'
+    for (int i = 0; i < lines.length - 1; i++) {
+      if (_isDigits(lines[i]) && lines[i + 1].contains('-')) {
+        return int.tryParse(lines[i]);
+      }
+    }
 
     return null;
   }
+
+  int? _extractLocatorIdFromScan(String scan) {
+    // 1) JSON style: "locatorId":6311
+    final mJson = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    if (mJson != null) return int.tryParse(mJson.group(1)!);
+
+    // 2) Text style: locatorId: 6311 / locator_id=6311 / flocator=6311
+    final mText = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    if (mText != null) return int.tryParse(mText.group(2)!);
+
+    // 3) ✅ Your QR (newline) style:
+    // locator name line contains "locator", next digits-only line is locatorId
+    final lines = _scanLines(scan);
+
+    final idx = lines.lastIndexWhere((l) => l.toLowerCase().contains('locator'));
+    if (idx != -1) {
+      for (int i = idx + 1; i < lines.length; i++) {
+        if (_isDigits(lines[i])) return int.tryParse(lines[i]);
+      }
+    }
+
+    // 4) fallback: last digits-only line (avoids qty/org most of the time)
+    final digitLines = lines.where(_isDigits).toList();
+    if (digitLines.isNotEmpty) return int.tryParse(digitLines.last);
+
+    return null;
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  // int? _extractLocatorIdFromScan(String scan) {
+  //   // JSON style: "locatorId":21914
+  //   final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+  //   if (m1 != null) return int.tryParse(m1.group(1)!);
+  //
+  //   // Text style: Locator: 21914 / locator_id=21914 / flocator=21914
+  //   final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
+  //       .firstMatch(scan);
+  //   if (m2 != null) return int.tryParse(m2.group(2)!);
+  //
+  //   return null;
+  // }
+
+
+
+
+
 
   int? _fallbackInvIdFromItemName(String? itemName) {
     if (itemName == null) return null;
@@ -1607,9 +1712,35 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
                           debugPrint("++++++++++++Transfer qr data $data++++++++++++++++++++++");
 
+
+
+
+
+
+
+
+
                           // ✅ capture inv & locator for submit payload
+                          // _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
+                          // _scanLocatorId = _extractLocatorIdFromScan(data);
+
+
+
+                          final lines = _scanLines(data);
+                          debugPrint("🧾 QR LINES => ${lines.join(" | ")}");
+
                           _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
                           _scanLocatorId = _extractLocatorIdFromScan(data);
+
+                          debugPrint("✅ invId=$_scanInventoryItemId, locId=$_scanLocatorId");
+
+
+
+
+
+
+
+
 
                           if (context.mounted) {
                             context.read<ItemQrCubit>().setItemData(itemQrData: data);
