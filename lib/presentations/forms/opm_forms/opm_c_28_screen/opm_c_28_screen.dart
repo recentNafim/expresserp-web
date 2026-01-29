@@ -1246,7 +1246,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "oppm28"+widget.fromName),
         body: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 15),
@@ -1291,7 +1291,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                                   value: context
                                       .watch<VariableStateHandlerCubit<UserMachine>>()
                                       .state,
-                                  hintText: "Select Machine (Optional)",
+                                  hintText: "Select Machine",
                                   items: state is UserBasicDataSuccess
                                       ? (state.prodBasicData.userMachineData ?? [])
                                       : [],

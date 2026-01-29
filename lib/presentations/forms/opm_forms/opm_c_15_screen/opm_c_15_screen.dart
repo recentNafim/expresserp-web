@@ -56,7 +56,7 @@ class _OpmC15ScreenBodyState extends State<OpmC15ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "opm15"+widget.fromName),
       body: Center(
         child: SingleChildScrollView(
           child: Container(

@@ -231,6 +231,7 @@ class DataRepoImpl implements DataRepo {
   @override
   Future<void> clearUserFrmLocal() async {
     await localDataRepository.clearUserFrmLocal();
+
   }
 
   @override
@@ -292,6 +293,12 @@ class DataRepoImpl implements DataRepo {
     }
     throw ApiDataException(decodedRes.errmsg);
   }
+
+
+
+
+
+  ////////////////////Batch Data////////////////////////////////////////
 
   @override
   Future<List<UserBatch>> getProdBatchData({

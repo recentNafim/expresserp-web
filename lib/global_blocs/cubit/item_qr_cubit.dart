@@ -86,9 +86,10 @@ class ItemQrCubit extends Cubit<ItemQrState> {
   void resetItemData() => emit(ItemQrInitial());
 }
 
-/// ----------------------
-/// ✅ Universal QR Parser
-/// ----------------------
+
+
+
+
 UserBatchQrData _parseUserBatchQr(String raw) {
   final lines = _normalizeLines(raw);
 
@@ -177,6 +178,16 @@ UserBatchQrData _parseUserBatchQr(String raw) {
     locLocator: locatorDesc ?? base.locLocator,
   );
 }
+
+
+
+
+
+
+
+
+
+
 
 /// Helpers
 List<String> _normalizeLines(String raw) {

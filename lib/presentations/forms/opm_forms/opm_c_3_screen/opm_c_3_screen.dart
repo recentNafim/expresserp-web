@@ -175,7 +175,7 @@ class _TransferScreenBodyState extends State<TransferScreenBody> {
         )
       ],
       child: Scaffold(
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "opm03"+widget.fromName),
         body: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: 15,
