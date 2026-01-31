@@ -70,8 +70,8 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
 
   SwitchBloc? _switchBloc;
 
-  // ✅ Scope control
-  bool _remoteScopeActive = false;
+  // race-condition avoid
+  int _configReqId = 0;
 
   @override
   void dispose() {
@@ -84,17 +84,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
     passwordFocusNode.dispose();
 
     _switchBloc?.close();
-
-    // ✅ dispose screen -> remove remote scope
-    _popRemoteScopeIfNeeded();
-
     super.dispose();
-  }
-
-  void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      CustomSnackBar.errorSnackber(message: msg),
-    );
   }
 
   String _resolveBaseUrl(String env) {
@@ -104,131 +94,68 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
     return "";
   }
 
-  void _popRemoteScopeIfNeeded() {
-    if (_remoteScopeActive) {
-      try {
-        getIt.popScope();
-      } catch (_) {}
-      _remoteScopeActive = false;
+  void _showError(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      CustomSnackBar.errorSnackber(message: msg),
+    );
+  }
+
+  /// ✅ DIContainer change না করে: আগের remote DI registrations remove করার safest উপায় = scope pop + new scope push
+  Future<void> _resetRemoteScope() async {
+    // pop existing scope (থাকলে)
+    try {
+      await getIt.popScope();
+    } catch (_) {
+      // scope না থাকলে ignore
     }
+
+    // push fresh scope
+    getIt.pushNewScope(scopeName: "remote");
   }
-
-  void _pushFreshRemoteScope() {
-    // আগের remote scope থাকলে remove
-    _popRemoteScopeIfNeeded();
-
-    // ✅ নতুন remote scope (এখানে DIContainer যা যা register করবে সব এই scope-এ যাবে)
-    getIt.pushNewScope();
-    _remoteScopeActive = true;
-  }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // Future<void> _prepareCompany(String env) async {
-  //   setState(() => _isConfiguring = true);
-  //
-  //   try {
-  //     // ✅ KEY FIX: DIContainer call করার আগে নতুন scope
-  //     _pushFreshRemoteScope();
-  //
-  //     // এখন DIContainer যত টাইপই register করুক — "already registered" হবে না
-  //     await DIContainer.configureRemoteServices(env: env);
-  //
-  //     // Save company to local (আগের মতোই)
-  //     final baseUrl = _resolveBaseUrl(env);
-  //     await getIt<LocalDataRepository>().saveCompanyToLocal(
-  //       comModel: CompanyModel(
-  //         baseUrl: baseUrl,
-  //         comName: env,
-  //       ),
-  //     );
-  //
-  //     // Re-create bloc with NEW configured service
-  //     await _switchBloc?.close();
-  //     _switchBloc = SwitchBloc(getService());
-  //     _configuredCompany = env;
-  //
-  //     if (mounted) setState(() {});
-  //   } catch (e) {
-  //     // configure fail হলে scope remove করে দেই যাতে broken scope না থাকে
-  //     _popRemoteScopeIfNeeded();
-  //
-  //     if (!mounted) return;
-  //     _showError("Company configuration failed: $e");
-  //   } finally {
-  //     if (!mounted) return;
-  //     setState(() => _isConfiguring = false);
-  //   }
-  // }
-
-
-
-
 
   Future<void> _prepareCompany(String env) async {
+    final reqId = ++_configReqId;
+
     setState(() => _isConfiguring = true);
 
     try {
-      // ✅ KEY FIX: DIContainer call করার আগে নতুন scope
-      _pushFreshRemoteScope();
+      // ✅ MUST: scope reset BEFORE DIContainer call
+      await _resetRemoteScope();
 
-      // এখন DIContainer যত টাইপই register করুক — "already registered" হবে না
       await DIContainer.configureRemoteServices(env: env);
 
-      // Save company to local (আগের মতোই)
+      // ✅ debug
+      debugPrint("Selected Env=$env");
+      debugPrint("Injected baseUrl=${getIt<AppConfig>().baseUrl}");
+
+      // Save company to local
       final baseUrl = _resolveBaseUrl(env);
-      final company = CompanyModel(
-        baseUrl: baseUrl,
-        comName: env,
+      await getIt<LocalDataRepository>().saveCompanyToLocal(
+        comModel: CompanyModel(baseUrl: baseUrl, comName: env),
       );
 
-      await getIt<LocalDataRepository>().saveCompanyToLocal(comModel: company);
-
-      // ✅ IMPORTANT: LoggedUserInfoCubit state update
-      // না দিলে dashboard এ Company text change হবে না
+      // ✅ UI/company text update করার জন্য cubit refresh
       if (mounted) {
-        context.read<LoggedUserInfoCubit>().setCompany(companyModel: company);
+        context.read<LoggedUserInfoCubit>().checkLoggedUser();
       }
+
+      if (!mounted || reqId != _configReqId) return;
 
       // Re-create bloc with NEW configured service
       await _switchBloc?.close();
       _switchBloc = SwitchBloc(getService());
       _configuredCompany = env;
 
-      if (mounted) setState(() {});
+      setState(() {});
     } catch (e) {
-      // configure fail হলে scope remove করে দেই যাতে broken scope না থাকে
-      _popRemoteScopeIfNeeded();
-
-      if (!mounted) return;
+      if (!mounted || reqId != _configReqId) return;
       _showError("Company configuration failed: $e");
     } finally {
-      if (!mounted) return;
+      if (!mounted || reqId != _configReqId) return;
       setState(() => _isConfiguring = false);
     }
   }
-
-
-
-
-
-
-
 
   Future<void> _onLoginPressed() async {
     if (selectedCompany == null || (selectedCompany?.isEmpty ?? true)) {
@@ -266,7 +193,8 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
 
   @override
   Widget build(BuildContext context) {
-    final blocReady = _switchBloc != null && _configuredCompany == selectedCompany;
+    final blocReady =
+        _switchBloc != null && _configuredCompany == selectedCompany;
 
     return Scaffold(
       body: Container(
@@ -275,10 +203,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             stops: const [0.5, 0.5],
-            colors: [
-              appTheme.primary,
-              appTheme.white,
-            ],
+            colors: [appTheme.primary, appTheme.white],
           ),
         ),
         child: Column(
@@ -291,10 +216,8 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 15,
-                    vertical: 15,
-                  ),
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
                   decoration: BoxDecoration(
                     color: appTheme.white,
                     borderRadius: BorderRadius.circular(10),
@@ -329,7 +252,6 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                         color: appTheme.secondary,
                       ),
                       const SizedBox(height: 12),
-
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
@@ -342,20 +264,18 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                       ),
                       const SizedBox(height: 10),
 
+                      // ✅ FIX: onChanged must be sync (async দেওয়া যাবে না)
                       CommonDropdownButton<String>(
                         hintText: "Select (PRAN / RFL)",
                         items: const ["PRAN", "RFL"],
                         value: selectedCompany,
-                        onChanged: (value) {
-                          if (value == null) return;
-                          if (_isConfiguring) return; // configuring চললে ignore
+                        onChanged: (v) {
+                          if (v == null) return;
 
-                          setState(() {
-                            selectedCompany = value;
-                          });
+                          setState(() => selectedCompany = v);
 
-                          // ✅ async call without await (কারণ onChanged void চায়)
-                          _prepareCompany(value);
+                          // async call, but callback sync রাখলাম
+                          _prepareCompany(v);
                         },
                       ),
 
@@ -403,6 +323,9 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                           child: BlocConsumer<SwitchBloc, SwitchState>(
                             listener: (context, state) {
                               if (state is SwitchSuccess) {
+                                // ✅ companyModel refresh (important!)
+                                context.read<LoggedUserInfoCubit>().checkLoggedUser();
+
                                 context.pushReplacementNamed(
                                   ModulesDashboardScreen.routeName,
                                 );
@@ -418,15 +341,16 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                             },
                             builder: (context, state) {
                               return ElevatedButton(
-                                onPressed: _isConfiguring ? null : _onLoginPressed,
+                                onPressed:
+                                _isConfiguring ? null : _onLoginPressed,
                                 child: Text(
                                   _isConfiguring
                                       ? "Preparing..."
-                                      : (state is SwitchLoading ? "Logging..." : "Login"),
-                                  textAlign: TextAlign.center,
-                                  style: textTheme.bodyMedium!.copyWith(
-                                    color: appTheme.white,
-                                  ),
+                                      : (state is SwitchLoading
+                                      ? "Logging..."
+                                      : "Login"),
+                                  style: textTheme.bodyMedium!
+                                      .copyWith(color: appTheme.white),
                                 ),
                               );
                             },
@@ -437,9 +361,8 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                           onPressed: _isConfiguring ? null : _onLoginPressed,
                           child: Text(
                             _isConfiguring ? "Preparing..." : "Login",
-                            style: textTheme.bodyMedium!.copyWith(
-                              color: appTheme.white,
-                            ),
+                            style: textTheme.bodyMedium!
+                                .copyWith(color: appTheme.white),
                           ),
                         ),
                     ],
