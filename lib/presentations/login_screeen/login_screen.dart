@@ -172,6 +172,7 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
                                     );
                               }
                             },
+
                             child: Text(
                               state is LoginLoading ? "Logging..." : "Login",
                               textAlign: TextAlign.center,

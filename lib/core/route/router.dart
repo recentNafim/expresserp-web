@@ -69,6 +69,7 @@ import 'package:pran_rfl_erp/presentations/splash_screen/splash_screen.dart';
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_update_screen/user_profile_update_screen.dart';
 
+import '../../presentations/company_switch/company_select_login_screen.dart';
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
 import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
 import '../../presentations/forms/om_forms/om_c_12_screen/om_c_12_screen.dart';
@@ -207,6 +208,13 @@ class AppNavigation {
         builder: (context, state) {
           return const OpmProdSupervisorScreen();
         },
+      ),
+
+
+      GoRoute(
+        path: CompanySelectLoginScreen.routePath,
+        name: CompanySelectLoginScreen.routeName,
+        builder: (context, state) => const CompanySelectLoginScreen(),
       ),
 
 

@@ -92,6 +92,7 @@ class _CompanySelectBodyState extends State<CompanySelectBody> {
                   }
                 }
               },
+
               child: Text(
                 "Enter",
                 style: textTheme.bodySmall!.copyWith(color: appTheme.white),

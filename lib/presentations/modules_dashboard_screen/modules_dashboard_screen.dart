@@ -16,6 +16,8 @@ import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/cubit/app_in
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
 
 import '../about/about_page.dart';
+
+import '../company_switch/company_select_login_screen.dart';
 import '../opm_dash_details_screen.dart/opm_dash_details_screen.dart';
 import 'widgets/opm_dash_sm_widget.dart';
 
@@ -215,6 +217,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                             ),
                                           ),
                                           onPressed: () {
+
+                                            context.pushReplacementNamed(CompanySelectLoginScreen.routeName);
 
                                           },
                                           child: Text(
