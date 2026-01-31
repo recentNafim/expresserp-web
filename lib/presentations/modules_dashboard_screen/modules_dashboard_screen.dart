@@ -15,6 +15,7 @@ import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/cubit/app_info_cubit_cubit.dart';
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
 
+import '../../app_data/repositories/local_data_repository/local_data_repository.dart';
 import '../about/about_page.dart';
 
 import '../company_switch/company_select_login_screen.dart';
@@ -69,6 +70,41 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     context.read<OpmDashSmBloc>().add(GetOpmDashSm(userId: loggedUser.userId));
     super.initState();
   }
+
+
+
+
+
+
+
+  bool _goCompanySelectAfterLogout = false;
+
+  Future<void> _logout({required bool switchCompany}) async {
+    _goCompanySelectAfterLogout = switchCompany;
+
+    // ✅ Switch করলে company local থেকে remove
+    if (switchCompany) {
+      try {
+        await getIt<LocalDataRepository>().clearCompanyFrmLocal();
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Failed to clear company: $e")),
+        );
+      }
+    }
+
+    if (!mounted) return;
+    context.read<LoginBloc>().add(Logout());
+  }
+
+
+
+
+
+
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -170,8 +206,14 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                 BlocConsumer<LoginBloc, LoginState>(
                                   listener: (context, state) {
                                     if (state is LoginInitial) {
+                                      final goCompany = _goCompanySelectAfterLogout;
+                                      _goCompanySelectAfterLogout = false;
+
                                       context.pushReplacementNamed(
-                                          LoginScreen.routeName);
+                                        goCompany
+                                            ? CompanySelectLoginScreen.routeName
+                                            : LoginScreen.routeName,
+                                      );
                                     }
                                   },
                                   builder: (context, state) {
@@ -180,20 +222,67 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                       crossAxisAlignment: CrossAxisAlignment.end,
                                       children: [
                                         // ✅ Logout Button
+                                        // ElevatedButton(
+                                        //   style: ElevatedButton.styleFrom().copyWith(
+                                        //     padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                                        //       EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                        //     ),
+                                        //     minimumSize: WidgetStateProperty.all<Size>(
+                                        //       const Size(80, 30),
+                                        //     ),
+                                        //     backgroundColor: const WidgetStatePropertyAll(
+                                        //       Color.fromARGB(255, 151, 21, 11),
+                                        //     ),
+                                        //   ),
+                                        //   onPressed: () {
+                                        //     context.read<LoginBloc>().add(Logout());
+                                        //   },
+                                        //   child: Text(
+                                        //     state is LoginLoading ? "Logging Out.." : "Logout",
+                                        //     style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
+                                        //   ),
+                                        // ),
+                                        //
+                                        // const SizedBox(height: 6),
+                                        //
+                                        //
+                                        // // ✅ Company Switch Button (Logout-এর নিচে)
+                                        // ElevatedButton(
+                                        //   style: ElevatedButton.styleFrom().copyWith(
+                                        //     padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                                        //       EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                        //     ),
+                                        //     minimumSize: WidgetStateProperty.all<Size>(
+                                        //       const Size(80, 30),
+                                        //     ),
+                                        //     backgroundColor: const WidgetStatePropertyAll(
+                                        //       Color.fromARGB(255, 151, 21, 11),
+                                        //     ),
+                                        //   ),
+                                        //   onPressed: () {
+                                        //
+                                        //     context.pushReplacementNamed(CompanySelectLoginScreen.routeName);
+                                        //
+                                        //   },
+                                        //   child: Text(
+                                        //     "Switch",
+                                        //     style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
+                                        //   ),
+                                        // ),
+
+
+
+                                        // ✅ Logout Button
                                         ElevatedButton(
                                           style: ElevatedButton.styleFrom().copyWith(
                                             padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
                                               EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                                             ),
-                                            minimumSize: WidgetStateProperty.all<Size>(
-                                              const Size(80, 30),
-                                            ),
-                                            backgroundColor: const WidgetStatePropertyAll(
-                                              Color.fromARGB(255, 151, 21, 11),
-                                            ),
+                                            minimumSize: WidgetStateProperty.all<Size>(const Size(80, 30)),
+                                            backgroundColor: const WidgetStatePropertyAll(Color.fromARGB(255, 151, 21, 11)),
                                           ),
-                                          onPressed: () {
-                                            context.read<LoginBloc>().add(Logout());
+                                          onPressed: () async {
+                                            await _logout(switchCompany: false);
                                           },
                                           child: Text(
                                             state is LoginLoading ? "Logging Out.." : "Logout",
@@ -203,29 +292,28 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
                                         const SizedBox(height: 6),
 
-                                        // ✅ Company Switch Button (Logout-এর নিচে)
+// ✅ Switch Button
                                         ElevatedButton(
                                           style: ElevatedButton.styleFrom().copyWith(
                                             padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
                                               EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                                             ),
-                                            minimumSize: WidgetStateProperty.all<Size>(
-                                              const Size(80, 30),
-                                            ),
-                                            backgroundColor: const WidgetStatePropertyAll(
-                                              Color.fromARGB(255, 151, 21, 11),
-                                            ),
+                                            minimumSize: WidgetStateProperty.all<Size>(const Size(80, 30)),
+                                            backgroundColor: const WidgetStatePropertyAll(Color.fromARGB(255, 151, 21, 11)),
                                           ),
-                                          onPressed: () {
-
-                                            context.pushReplacementNamed(CompanySelectLoginScreen.routeName);
-
+                                          onPressed: () async {
+                                            await _logout(switchCompany: true);
                                           },
                                           child: Text(
                                             "Switch",
                                             style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
                                           ),
                                         ),
+
+
+
+
+
                                       ],
                                     );
                                   },

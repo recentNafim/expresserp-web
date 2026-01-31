@@ -18,7 +18,8 @@ import 'package:pran_rfl_erp/core/utils/image_constant.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/modules_dashboard_screen.dart';
 
-import '../../app_dependency/di_container.dart'; // getService()
+import '../../app_data/repositories/remote_data_repository/data_repo.dart';
+
 import 'bloc/switch_bloc.dart';
 import '../../app_dependency/di_container.dart' show getIt;
 
@@ -41,6 +42,19 @@ class _CompanySelectLoginBody extends StatefulWidget {
   State<_CompanySelectLoginBody> createState() => _CompanySelectLoginBodyState();
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
   // Company
   String? selectedCompany;
@@ -55,7 +69,9 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
   final GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
   SwitchBloc? _switchBloc;
-  int _configReqId = 0; // race-condition avoid
+
+  // ✅ Scope control
+  bool _remoteScopeActive = false;
 
   @override
   void dispose() {
@@ -68,7 +84,17 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
     passwordFocusNode.dispose();
 
     _switchBloc?.close();
+
+    // ✅ dispose screen -> remove remote scope
+    _popRemoteScopeIfNeeded();
+
     super.dispose();
+  }
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      CustomSnackBar.errorSnackber(message: msg),
+    );
   }
 
   String _resolveBaseUrl(String env) {
@@ -78,50 +104,131 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
     return "";
   }
 
-  void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      CustomSnackBar.errorSnackber(message: msg),
-    );
+  void _popRemoteScopeIfNeeded() {
+    if (_remoteScopeActive) {
+      try {
+        getIt.popScope();
+      } catch (_) {}
+      _remoteScopeActive = false;
+    }
   }
 
-  Future<void> _prepareCompany(String env) async {
-    final reqId = ++_configReqId;
+  void _pushFreshRemoteScope() {
+    // আগের remote scope থাকলে remove
+    _popRemoteScopeIfNeeded();
 
-    setState(() {
-      _isConfiguring = true;
-    });
+    // ✅ নতুন remote scope (এখানে DIContainer যা যা register করবে সব এই scope-এ যাবে)
+    getIt.pushNewScope();
+    _remoteScopeActive = true;
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  // Future<void> _prepareCompany(String env) async {
+  //   setState(() => _isConfiguring = true);
+  //
+  //   try {
+  //     // ✅ KEY FIX: DIContainer call করার আগে নতুন scope
+  //     _pushFreshRemoteScope();
+  //
+  //     // এখন DIContainer যত টাইপই register করুক — "already registered" হবে না
+  //     await DIContainer.configureRemoteServices(env: env);
+  //
+  //     // Save company to local (আগের মতোই)
+  //     final baseUrl = _resolveBaseUrl(env);
+  //     await getIt<LocalDataRepository>().saveCompanyToLocal(
+  //       comModel: CompanyModel(
+  //         baseUrl: baseUrl,
+  //         comName: env,
+  //       ),
+  //     );
+  //
+  //     // Re-create bloc with NEW configured service
+  //     await _switchBloc?.close();
+  //     _switchBloc = SwitchBloc(getService());
+  //     _configuredCompany = env;
+  //
+  //     if (mounted) setState(() {});
+  //   } catch (e) {
+  //     // configure fail হলে scope remove করে দেই যাতে broken scope না থাকে
+  //     _popRemoteScopeIfNeeded();
+  //
+  //     if (!mounted) return;
+  //     _showError("Company configuration failed: $e");
+  //   } finally {
+  //     if (!mounted) return;
+  //     setState(() => _isConfiguring = false);
+  //   }
+  // }
+
+
+
+
+
+  Future<void> _prepareCompany(String env) async {
+    setState(() => _isConfiguring = true);
 
     try {
+      // ✅ KEY FIX: DIContainer call করার আগে নতুন scope
+      _pushFreshRemoteScope();
+
+      // এখন DIContainer যত টাইপই register করুক — "already registered" হবে না
       await DIContainer.configureRemoteServices(env: env);
 
       // Save company to local (আগের মতোই)
       final baseUrl = _resolveBaseUrl(env);
-      await getIt<LocalDataRepository>().saveCompanyToLocal(
-        comModel: CompanyModel(
-          baseUrl: baseUrl,
-          comName: env,
-        ),
+      final company = CompanyModel(
+        baseUrl: baseUrl,
+        comName: env,
       );
 
-      // stale request ignore
-      if (!mounted || reqId != _configReqId) return;
+      await getIt<LocalDataRepository>().saveCompanyToLocal(comModel: company);
+
+      // ✅ IMPORTANT: LoggedUserInfoCubit state update
+      // না দিলে dashboard এ Company text change হবে না
+      if (mounted) {
+        context.read<LoggedUserInfoCubit>().setCompany(companyModel: company);
+      }
 
       // Re-create bloc with NEW configured service
       await _switchBloc?.close();
       _switchBloc = SwitchBloc(getService());
       _configuredCompany = env;
 
-      setState(() {});
+      if (mounted) setState(() {});
     } catch (e) {
-      if (!mounted || reqId != _configReqId) return;
+      // configure fail হলে scope remove করে দেই যাতে broken scope না থাকে
+      _popRemoteScopeIfNeeded();
+
+      if (!mounted) return;
       _showError("Company configuration failed: $e");
     } finally {
-      if (!mounted || reqId != _configReqId) return;
-      setState(() {
-        _isConfiguring = false;
-      });
+      if (!mounted) return;
+      setState(() => _isConfiguring = false);
     }
   }
+
+
+
+
+
+
+
 
   Future<void> _onLoginPressed() async {
     if (selectedCompany == null || (selectedCompany?.isEmpty ?? true)) {
@@ -159,8 +266,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
 
   @override
   Widget build(BuildContext context) {
-    final blocReady =
-        _switchBloc != null && _configuredCompany == selectedCompany;
+    final blocReady = _switchBloc != null && _configuredCompany == selectedCompany;
 
     return Scaffold(
       body: Container(
@@ -223,6 +329,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                         color: appTheme.secondary,
                       ),
                       const SizedBox(height: 12),
+
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
@@ -239,15 +346,16 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                         hintText: "Select (PRAN / RFL)",
                         items: const ["PRAN", "RFL"],
                         value: selectedCompany,
-                        onChanged: (value) async {
+                        onChanged: (value) {
                           if (value == null) return;
+                          if (_isConfiguring) return; // configuring চললে ignore
 
                           setState(() {
                             selectedCompany = value;
                           });
 
-                          // Optional: select করলেই configure করে ফেলি
-                          await _prepareCompany(value);
+                          // ✅ async call without await (কারণ onChanged void চায়)
+                          _prepareCompany(value);
                         },
                       ),
 
@@ -289,7 +397,6 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
 
                       const SizedBox(height: 22),
 
-                      // ✅ BlocConsumer only when bloc ready
                       if (blocReady)
                         BlocProvider.value(
                           value: _switchBloc!,
@@ -298,9 +405,6 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                               if (state is SwitchSuccess) {
                                 context.pushReplacementNamed(
                                   ModulesDashboardScreen.routeName,
-                                  extra: {
-                                    // "menuItems": state.menuItems,
-                                  },
                                 );
 
                                 context.read<LoggedUserInfoCubit>().setLoggedUser(
@@ -309,11 +413,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                               }
 
                               if (state is SwitchError) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  CustomSnackBar.errorSnackber(
-                                    message: state.error.toString(),
-                                  ),
-                                );
+                                _showError(state.error.toString());
                               }
                             },
                             builder: (context, state) {
@@ -342,16 +442,6 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                             ),
                           ),
                         ),
-
-                      if (selectedCompany == null) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          "Select company first (PRAN/RFL)",
-                          style: textTheme.bodySmall!.copyWith(
-                            color: appTheme.tertiary,
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
