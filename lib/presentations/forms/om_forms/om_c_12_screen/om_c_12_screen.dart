@@ -58,6 +58,12 @@ class OmC12TripFormBody extends StatefulWidget {
   State<OmC12TripFormBody> createState() => _OmC12TripFormBodyState();
 }
 
+
+
+
+
+
+
 class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   // ✅ এখানে যেই config দরকার, সেটাই select করো
   // PRAN: AppConfigImplPran.instance
@@ -77,6 +83,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
   DepotModel? _selectedOrg;
   bool _isLoadingDepot = false;
   String? _depotError;
+  bool _isSubmitting = false;
 
   // ✅ D MAN
   List<DManModel> _dManList = [];
@@ -1098,6 +1105,79 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
 
 
+  // -------------------- Time Helpers --------------------
+  String _fmtTime(TimeOfDay t) {
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    return "$hh:$mm"; // HH:mm
+  }
+
+  TimeOfDay? _tryParseTime(String raw) {
+    final s = raw.trim();
+    final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(s);
+    if (m == null) return null;
+
+    final h = int.tryParse(m.group(1)!);
+    final min = int.tryParse(m.group(2)!);
+    if (h == null || min == null) return null;
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+
+    return TimeOfDay(hour: h, minute: min);
+  }
+
+  Future<void> _pickTimeToController(TextEditingController controller) async {
+    final initial = _tryParseTime(controller.text) ?? TimeOfDay.now();
+
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      builder: (ctx, child) {
+        // ✅ 24-hour format force (HH:mm)
+        final mq = MediaQuery.of(ctx);
+        return MediaQuery(
+          data: mq.copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      setState(() => controller.text = _fmtTime(picked));
+    }
+  }
+
+  Widget _timePickerField({
+    required TextEditingController controller,
+    required String label,
+    String? Function(String?)? validator,
+    bool enabled = true,
+  }) {
+    return TextFormField(
+      controller: controller,
+      readOnly: true,
+      enabled: enabled,
+      onTap: enabled ? () => _pickTimeToController(controller) : null,
+      validator: validator,
+      decoration: _dec(
+        label,
+        hint: "Select time (HH:mm)",
+        suffixIcon: const Icon(Icons.access_time),
+      ),
+    );
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1151,75 +1231,250 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
 
 
+  // Future<void> _submit() async {
+  //   final ok = _formKey.currentState?.validate() ?? false;
+  //   if (!ok) return;
+  //
+  //   try {
+  //     final org = _selectedOrg!;
+  //     final veh = _selectedVehicle!;
+  //     final dman = _selectedDMan!;
+  //     final drv = _selectedDriver!;
+  //     final ship = _selectedShippingAid!;
+  //
+  //     final params = <String, String>{
+  //       "P_TRIP_DESC": _tripDescCtrl.text.trim(),
+  //       "P_VEHICLE_ID": veh.vehicleId.trim(),
+  //       "P_DRIVER_ID": drv.driverId.trim(),
+  //       "P_D_MAN_ID": dman.dManId.trim(),
+  //       "P_TRIP_FAIR": _tripFairCtrl.text.trim(),
+  //       "P_CHTP_ADVA": _advanceCtrl.text.trim(),
+  //       "P_CHTP_PAID": _isPaid ? "Y" : "N",
+  //       "P_SAMS_SAID": ship.shippingAid.trim(),
+  //       "P_TRIP_VLST": _tripVlstCtrl.text.trim(),
+  //       "P_TRIP_VLFT": _tripVltCtrl.text.trim(),
+  //       "P_KPL_LOAD": _lKplCtrl.text.trim().isEmpty ? "0" : _lKplCtrl.text.trim(),
+  //       "P_KPL_EMPTY": _eKplCtrl.text.trim().isEmpty ? "0" : _eKplCtrl.text.trim(),
+  //       "P_KPL_MOVER": _mKplCtrl.text.trim().isEmpty ? "0" : _mKplCtrl.text.trim(),
+  //       "P_KPL_EXTRA": _kplExtraCtrl.text.trim().isEmpty ? "0" : _kplExtraCtrl.text.trim(),
+  //       "P_TRIP_CANCEL": "N",
+  //
+  //       // 3rd eye (simple)
+  //       "P_REQ_NO": _thirdEyeEnabled ? (_selectedEyeReq?.reqeId ?? "") : "",
+  //       "P_REQ_ID": _thirdEyeEnabled ? (_selectedEyeReq?.reqeTrid ?? "") : "",
+  //
+  //       "P_MOB_NO": _mobNoCtrl.text.trim(),
+  //       "P_DRV_NAME": drv.driverName.trim(),
+  //       "P_DMN_NAME": dman.dManName.trim(),
+  //       "P_OU_ID": org.organizationId.toString(),
+  //       "P_ORG_ID": org.organizationId.toString(),
+  //       "P_ORG_CODE": org.organizationCode.trim(),
+  //       "P_CHTP_VHCL": (veh.vehicleNo ?? "").trim(),
+  //       "P_TRIP_TYPE": "P",
+  //       "P_TRIP_TYP": "P",
+  //     };
+  //
+  //     final uri = _u("/ords/rpro/Challan_trip_insert/Challan_trip_insert", qp: params);
+  //
+  //     final res = await http.post(uri, headers: const {"Accept": "application/json"});
+  //     final body = utf8.decode(res.bodyBytes).trim();
+  //
+  //     if (res.statusCode != 200) {
+  //       throw Exception("HTTP ${res.statusCode}\n$body");
+  //     }
+  //
+  //     showDialog(
+  //       context: context,
+  //       builder: (_) => AlertDialog(
+  //         title: const Text("Success"),
+  //         content: Text(body),
+  //         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
+  //       ),
+  //     );
+  //   } catch (e) {
+  //     showDialog(
+  //       context: context,
+  //       builder: (_) => AlertDialog(
+  //         title: const Text("Failed"),
+  //         content: Text(e.toString()),
+  //         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
+  //       ),
+  //     );
+  //   }
+  // }
+
+
+
+
   Future<void> _submit() async {
     final ok = _formKey.currentState?.validate() ?? false;
     if (!ok) return;
 
+    if (_isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+
     try {
-      final org = _selectedOrg!;
+      final DepotModel org = _selectedOrg!;
       final veh = _selectedVehicle!;
       final dman = _selectedDMan!;
       final drv = _selectedDriver!;
       final ship = _selectedShippingAid!;
+
+      // ⚠️ IMPORTANT: OU_ID এবং ORG_ID আলাদা হতে পারে
+      // DepotModel এ যদি ouId/operatingUnitId থাকে, সেটাই ব্যবহার করো:
+      final orgId = org.organizationId.toString();
+      // final uId =(org.operatingUnitId ?? org.organizationId).toString(); // <-- field না থাকলে এই লাইন error দিবে
+      // যদি তোমার DepotModel এ operatingUnitId না থাকে, তাহলে উপরের লাইনটা replace করে দাও:
+       final ouId = org.organizationId.toString();
 
       final params = <String, String>{
         "P_TRIP_DESC": _tripDescCtrl.text.trim(),
         "P_VEHICLE_ID": veh.vehicleId.trim(),
         "P_DRIVER_ID": drv.driverId.trim(),
         "P_D_MAN_ID": dman.dManId.trim(),
-        "P_TRIP_FAIR": _tripFairCtrl.text.trim(),
-        "P_CHTP_ADVA": _advanceCtrl.text.trim(),
+        "P_TRIP_FAIR": _tripFairCtrl.text.trim().isEmpty ? "0" : _tripFairCtrl.text.trim(),
+        "P_CHTP_ADVA": _advanceCtrl.text.trim().isEmpty ? "0" : _advanceCtrl.text.trim(),
         "P_CHTP_PAID": _isPaid ? "Y" : "N",
+        "P_CHTP_VHCL": (veh.vehicleNo ?? "").trim(),
         "P_SAMS_SAID": ship.shippingAid.trim(),
-        "P_TRIP_VLST": _tripVlstCtrl.text.trim(),
-        "P_TRIP_VLFT": _tripVltCtrl.text.trim(),
+
+        // ✅ time format (API যেটা চায় সেটায় পাঠাও)
+        "P_TRIP_VLST": _toApiTime(_tripVlstCtrl.text, dot: true), // dot:true => 06.00 PM
+        "P_TRIP_VLFT": _toApiTime(_tripVltCtrl.text, dot: false), // colon => 07:30 PM
+
         "P_KPL_LOAD": _lKplCtrl.text.trim().isEmpty ? "0" : _lKplCtrl.text.trim(),
         "P_KPL_EMPTY": _eKplCtrl.text.trim().isEmpty ? "0" : _eKplCtrl.text.trim(),
         "P_KPL_MOVER": _mKplCtrl.text.trim().isEmpty ? "0" : _mKplCtrl.text.trim(),
         "P_KPL_EXTRA": _kplExtraCtrl.text.trim().isEmpty ? "0" : _kplExtraCtrl.text.trim(),
+
         "P_TRIP_CANCEL": "N",
 
-        // 3rd eye (simple)
+        // ✅ 3rd eye
         "P_REQ_NO": _thirdEyeEnabled ? (_selectedEyeReq?.reqeId ?? "") : "",
         "P_REQ_ID": _thirdEyeEnabled ? (_selectedEyeReq?.reqeTrid ?? "") : "",
 
+        "P_TRIP_TYPE": "P",
         "P_MOB_NO": _mobNoCtrl.text.trim(),
         "P_DRV_NAME": drv.driverName.trim(),
         "P_DMN_NAME": dman.dManName.trim(),
-        "P_OU_ID": org.organizationId.toString(),
-        "P_ORG_ID": org.organizationId.toString(),
-        "P_ORG_CODE": org.organizationCode.trim(),
-        "P_CHTP_VHCL": (veh.vehicleNo ?? "").trim(),
-        "P_TRIP_TYPE": "P",
-        "P_TRIP_TYP": "P",
+
+        // ✅ curl অনুযায়ী
+        "P_OU_ID": ouId,
+        "P_ORG_ID": orgId,
       };
 
-      final uri = _u("/ords/rpro/Challan_trip_insert/Challan_trip_insert", qp: params);
+      final uri = _u(
+        "/ords/rpro/Challan_trip_insert/Challan_trip_insert",
+        qp: params,
+      );
 
-      final res = await http.post(uri, headers: const {"Accept": "application/json"});
+      final res = await http.post(
+        uri,
+        headers: const {"Accept": "application/json"},
+      );
+
       final body = utf8.decode(res.bodyBytes).trim();
 
-      if (res.statusCode != 200) {
-        throw Exception("HTTP ${res.statusCode}\n$body");
+      // ✅ response pretty print (json হলে)
+      String displayText = "${res.body}";
+      try {
+        final decoded = _safeJsonDecode(body);
+        displayText = const JsonEncoder.withIndent("  ").convert(decoded);
+      } catch (_) {}
+
+      if (!mounted) return;
+
+      // ✅ success dialog (replace your current success showDialog)
+      final decoded = _safeJsonDecode(body);
+
+// trip_no + org_code safe extract
+      String tripNo = "";
+      String orgCode = "";
+      if (decoded is Map<String, dynamic>) {
+        tripNo = "${decoded["trip_no"] ?? decoded["TRIP_NO"] ?? ""}".trim();
+        orgCode = "${decoded["org_code"] ?? decoded["ORG_CODE"] ?? ""}".trim();
       }
 
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text("Success"),
-          content: Text(body),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
+          title: const Text("Trip no: "),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // ✅ Trip No highlight
+              Container(
+                width: double.infinity, // normal width, dialog width অনুযায়ী
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.green.withOpacity(0.35)),
+                ),
+                child: Center(
+                  child: Text(
+                    tripNo.isEmpty ? "—" : tripNo,
+                    style: const TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // ✅ Org code normal
+              Row(
+                children: [
+                  const Text(
+                    "Org Code: ",
+                    style: TextStyle(fontSize: 16),
+                  ),
+                  Text(
+                    orgCode.isEmpty ? "—" : orgCode,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("OK"),
+            ),
+          ],
         ),
       );
+
+
+
+
     } catch (e) {
+      if (!mounted) return;
+
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
           title: const Text("Failed"),
-          content: Text(e.toString()),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
+          content: SelectableText(e.toString()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("OK"),
+            ),
+          ],
         ),
       );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
@@ -1228,7 +1483,24 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
 
 
+  String _toApiTime(String raw, {bool dot = false}) {
+    final t = raw.trim();
+    final parsed = _tryParseTime(t); // already in your code
+    if (parsed == null) return t;
 
+    final h = parsed.hour;
+    final m = parsed.minute;
+
+    final isPm = h >= 12;
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+
+    final hh = h12.toString().padLeft(2, '0');
+    final mm = m.toString().padLeft(2, '0');
+
+    // dot=true হলে "06.00 PM", না হলে "06:00 PM"
+    final sep = dot ? '.' : ':';
+    return "$hh$sep$mm ${isPm ? 'PM' : 'AM'}";
+  }
 
 
 
@@ -1613,12 +1885,26 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
+                    // Expanded(
+                    //   child: _textField(
+                    //     controller: _tripVlstCtrl,
+                    //     label: "Trip Vlst",
+                    //   ),
+                    // ),
+
+
                     Expanded(
-                      child: _textField(
+                      child: _timePickerField(
                         controller: _tripVlstCtrl,
                         label: "Trip Vlst",
+                        // চাইলে required করতে পারো:
+                        // validator: (v) => (v == null || v.trim().isEmpty) ? "Required" : null,
                       ),
                     ),
+
+
+
+
                     const SizedBox(width: 10),
                     Expanded(
                       child: _dateField(
@@ -1635,12 +1921,27 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
+                    // Expanded(
+                    //   child: _textField(
+                    //     controller: _tripVltCtrl,
+                    //     label: "Trip Vlft",
+                    //   ),
+                    // ),
+
+
+
                     Expanded(
-                      child: _textField(
+                      child: _timePickerField(
                         controller: _tripVltCtrl,
                         label: "Trip Vlft",
+                        // validator: (v) => (v == null || v.trim().isEmpty) ? "Required" : null,
                       ),
                     ),
+
+
+
+
+
                     const SizedBox(width: 10),
                     Expanded(
                       child: _dateField(
@@ -1708,27 +2009,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     );
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

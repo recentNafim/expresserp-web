@@ -159,6 +159,12 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                     ],
                                   ),
                                 ),
+
+
+
+
+
+
                                 BlocConsumer<LoginBloc, LoginState>(
                                   listener: (context, state) {
                                     if (state is LoginInitial) {
@@ -167,36 +173,56 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                     }
                                   },
                                   builder: (context, state) {
-                                    return ElevatedButton(
-                                      style:
-                                          ElevatedButton.styleFrom().copyWith(
-                                        padding: const WidgetStatePropertyAll<
-                                            EdgeInsetsGeometry>(
-                                          EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 10,
+                                    return Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        // ✅ Logout Button
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom().copyWith(
+                                            padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                                              EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                            ),
+                                            minimumSize: WidgetStateProperty.all<Size>(
+                                              const Size(80, 30),
+                                            ),
+                                            backgroundColor: const WidgetStatePropertyAll(
+                                              Color.fromARGB(255, 151, 21, 11),
+                                            ),
+                                          ),
+                                          onPressed: () {
+                                            context.read<LoginBloc>().add(Logout());
+                                          },
+                                          child: Text(
+                                            state is LoginLoading ? "Logging Out.." : "Logout",
+                                            style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
                                           ),
                                         ),
-                                        minimumSize:
-                                            WidgetStateProperty.all<Size>(
-                                          const Size(80, 30),
+
+                                        const SizedBox(height: 6),
+
+                                        // ✅ Company Switch Button (Logout-এর নিচে)
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom().copyWith(
+                                            padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                                              EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                            ),
+                                            minimumSize: WidgetStateProperty.all<Size>(
+                                              const Size(80, 30),
+                                            ),
+                                            backgroundColor: const WidgetStatePropertyAll(
+                                              Color.fromARGB(255, 151, 21, 11),
+                                            ),
+                                          ),
+                                          onPressed: () {
+
+                                          },
+                                          child: Text(
+                                            "Switch",
+                                            style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
+                                          ),
                                         ),
-                                        backgroundColor:
-                                            const WidgetStatePropertyAll(
-                                          Color.fromARGB(255, 151, 21, 11),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        context.read<LoginBloc>().add(Logout());
-                                      },
-                                      child: Text(
-                                        state is LoginLoading
-                                            ? "Logging Out.."
-                                            : "Logout",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.white,
-                                        ),
-                                      ),
+                                      ],
                                     );
                                   },
                                 ),
