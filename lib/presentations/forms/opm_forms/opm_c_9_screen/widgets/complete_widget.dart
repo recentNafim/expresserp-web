@@ -46,6 +46,7 @@ class _CompleteWidgetContentState extends State<CompleteWidgetContent> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text("Item: ${widget.data.itemCode} - ${widget.data.itemName}"),
+          Text("ORG code: ${widget.data.orgCode}"),
           Text("Batch No: ${widget.data.batchNo}"),
           Text("Batch Qty: ${widget.data.batchQty}"),
           Text("Made Qty: ${widget.data.madeQty}"),

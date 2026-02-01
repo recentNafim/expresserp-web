@@ -177,19 +177,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
   dynamic _safeJsonDecode(String body) {
     final trimmed = body.trim();
     if (trimmed.isEmpty) throw const FormatException("Empty response");
@@ -437,27 +424,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
 
 
-
-
-
-
-
-
-  // int? _extractInventoryItemIdFromScan(String scan) {
-  //   final lines = scan.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-  //   if (lines.isEmpty) return null;
-  //
-  //   final firstLine = lines.first;
-  //   final firstPart = firstLine.split('-').first.trim();
-  //   final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
-  //
-  //   return int.tryParse(digits);
-  // }
-
-
-
-
-
   int? _extractInventoryItemIdFromScan(String scan) {
     final lines = scan
         .split(RegExp(r'[\r\n]+'))
@@ -477,43 +443,6 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
     return int.tryParse(digits);
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // int? _extractLocatorIdFromScan(String scan) {
-  //   final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
-  //   if (m1 != null) return int.tryParse(m1.group(1)!);
-  //
-  //   final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
-  //       .firstMatch(scan);
-  //   if (m2 != null) return int.tryParse(m2.group(2)!);
-  //
-  //   return null;
-  // }
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 

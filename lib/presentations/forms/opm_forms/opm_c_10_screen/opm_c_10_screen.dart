@@ -117,6 +117,7 @@ class _OpmC10ScreenBodyState extends State<OpmC10ScreenBody> {
                                     }
                                     return "Close";
                                   },
+
                                   builder: (context, state) {
                                     return Align(
                                       alignment: Alignment.centerRight,

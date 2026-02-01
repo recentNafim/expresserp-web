@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../../app_data/models/depot_model.dart';
@@ -285,6 +286,8 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     );
   }
 
+
+
   TextFormField _textField({
     required TextEditingController controller,
     required String label,
@@ -294,6 +297,11 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     Widget? suffixIcon,
     bool enabled = true,
     String? hint,
+
+    // ✅ NEW
+    List<TextInputFormatter>? inputFormatters,
+    int? maxLength,
+    bool hideCounter = true,
   }) {
     return TextFormField(
       controller: controller,
@@ -301,9 +309,20 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
       maxLines: maxLines,
       enabled: enabled,
       validator: validator,
-      decoration: _dec(label, suffixIcon: suffixIcon, hint: hint),
+
+      // ✅ NEW
+      inputFormatters: inputFormatters,
+      maxLength: maxLength,
+      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+
+      decoration: _dec(label, suffixIcon: suffixIcon, hint: hint).copyWith(
+        counterText: hideCounter ? "" : null,
+      ),
     );
   }
+
+
+
 
   Widget _dateField({
     required String label,
@@ -581,53 +600,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
 
 
-
-
   /// ✅ Req select -> Vehicle + KPL fill
-  // void _applyEyeReqSelection(EyeReqModel? picked) {
-  //   setState(() {
-  //     _selectedEyeReq = picked;
-  //     _thirdEyeReqNoCtrl.text = picked?.reqeId ?? "";
-  //   });
-  //
-  //   if (picked == null) {
-  //     setState(() {
-  //       _vehicleList = [];
-  //       _selectedVehicle = null;
-  //       _vehicleIdCtrl.clear();
-  //       _vehicleNameCtrl.clear();
-  //       _lKplCtrl.clear();
-  //       _eKplCtrl.clear();
-  //       _mKplCtrl.clear();
-  //       if (_kplExtraCtrl.text.trim().isEmpty) _kplExtraCtrl.text = "0";
-  //     });
-  //     return;
-  //   }
-  //
-  //   final vm = VehicleModel.fromEyeReq({
-  //     "veh_id": picked.vehId,
-  //     "vehicle_name": picked.vehicleName,
-  //     "kpl_load": picked.kplLoad,
-  //     "kpl_empty": picked.kplEmpty,
-  //     "kpl_mover": picked.kplMover,
-  //   });
-  //
-  //   setState(() {
-  //     _vehicleList = [vm];
-  //     _selectedVehicle = vm;
-  //
-  //     _vehicleIdCtrl.text = vm.vehicleId;
-  //     _vehicleNameCtrl.text = vm.vehicleName;
-  //   });
-  //
-  //   _fillKplFields(l: vm.lKpl, e: vm.eKpl, m: vm.mKpl, keepExtra: true);
-  // }
-
-
-
-
-
-
 
 
 
@@ -681,17 +654,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
       _isLoadingVehicle = false;
     });
   }
-
-
-
-
-
-
-
-
-
-
-
 
 
   // ✅ SHIPPING AID
@@ -814,6 +776,38 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     }
     await _fetchDManListByOrgCode(orgCode);
   }
+
+
+  String? _validateBdMobileNo(String? v) {
+    final s = (v ?? "").trim();
+
+    if (s.isEmpty) return "Mob No is required";
+
+    // country code / plus / 00 reject
+    if (s.startsWith('+') || s.startsWith('00') || s.startsWith('880') || s.startsWith('+880')) {
+      return "Country code allowed না। 11 digit local number দিন";
+    }
+
+    // only digits
+    if (!RegExp(r'^\d+$').hasMatch(s)) {
+      return "Only number (0-9) allowed";
+    }
+
+    // exactly 11 digits
+    if (s.length != 11) {
+      return "Phone number must be exactly 11 digits";
+    }
+
+    // optional: BD mobile usually starts with 01
+    if (!s.startsWith('01')) {
+      return "BD mobile number সাধারণত 01 দিয়ে শুরু হয়";
+    }
+
+    return null;
+  }
+
+
+
 
   // -------------------- DRIVER --------------------
   Uri _driverUri(String orgCode) => _u(
@@ -1172,140 +1166,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // void _submit() {
-  //   final tripNo = (100000 + Random.secure().nextInt(900000)).toString();
-  //
-  //   // final payload = _buildPayload(); // দরকার হলে ব্যবহার করবে
-  //
-  //   showDialog(
-  //     context: context,
-  //     builder: (_) => AlertDialog(
-  //       title: const Text("Trip no: "),
-  //       content: Column(
-  //         mainAxisSize: MainAxisSize.min,
-  //         children: [
-  //           const Icon(Icons.route_rounded, size: 34), // ✅ qr icon নয়
-  //           const SizedBox(height: 10),
-  //           Text(
-  //             tripNo,
-  //             style: const TextStyle(
-  //               fontSize: 56,
-  //               fontWeight: FontWeight.w800,
-  //               letterSpacing: 4,
-  //             ),
-  //           ),
-  //         ],
-  //       ),
-  //       actions: [
-  //         TextButton(
-  //           onPressed: () => Navigator.pop(context),
-  //           child: const Text("OK"),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  // }
-
-
-
-
-
-
-
-
-
-  // Future<void> _submit() async {
-  //   final ok = _formKey.currentState?.validate() ?? false;
-  //   if (!ok) return;
-  //
-  //   try {
-  //     final org = _selectedOrg!;
-  //     final veh = _selectedVehicle!;
-  //     final dman = _selectedDMan!;
-  //     final drv = _selectedDriver!;
-  //     final ship = _selectedShippingAid!;
-  //
-  //     final params = <String, String>{
-  //       "P_TRIP_DESC": _tripDescCtrl.text.trim(),
-  //       "P_VEHICLE_ID": veh.vehicleId.trim(),
-  //       "P_DRIVER_ID": drv.driverId.trim(),
-  //       "P_D_MAN_ID": dman.dManId.trim(),
-  //       "P_TRIP_FAIR": _tripFairCtrl.text.trim(),
-  //       "P_CHTP_ADVA": _advanceCtrl.text.trim(),
-  //       "P_CHTP_PAID": _isPaid ? "Y" : "N",
-  //       "P_SAMS_SAID": ship.shippingAid.trim(),
-  //       "P_TRIP_VLST": _tripVlstCtrl.text.trim(),
-  //       "P_TRIP_VLFT": _tripVltCtrl.text.trim(),
-  //       "P_KPL_LOAD": _lKplCtrl.text.trim().isEmpty ? "0" : _lKplCtrl.text.trim(),
-  //       "P_KPL_EMPTY": _eKplCtrl.text.trim().isEmpty ? "0" : _eKplCtrl.text.trim(),
-  //       "P_KPL_MOVER": _mKplCtrl.text.trim().isEmpty ? "0" : _mKplCtrl.text.trim(),
-  //       "P_KPL_EXTRA": _kplExtraCtrl.text.trim().isEmpty ? "0" : _kplExtraCtrl.text.trim(),
-  //       "P_TRIP_CANCEL": "N",
-  //
-  //       // 3rd eye (simple)
-  //       "P_REQ_NO": _thirdEyeEnabled ? (_selectedEyeReq?.reqeId ?? "") : "",
-  //       "P_REQ_ID": _thirdEyeEnabled ? (_selectedEyeReq?.reqeTrid ?? "") : "",
-  //
-  //       "P_MOB_NO": _mobNoCtrl.text.trim(),
-  //       "P_DRV_NAME": drv.driverName.trim(),
-  //       "P_DMN_NAME": dman.dManName.trim(),
-  //       "P_OU_ID": org.organizationId.toString(),
-  //       "P_ORG_ID": org.organizationId.toString(),
-  //       "P_ORG_CODE": org.organizationCode.trim(),
-  //       "P_CHTP_VHCL": (veh.vehicleNo ?? "").trim(),
-  //       "P_TRIP_TYPE": "P",
-  //       "P_TRIP_TYP": "P",
-  //     };
-  //
-  //     final uri = _u("/ords/rpro/Challan_trip_insert/Challan_trip_insert", qp: params);
-  //
-  //     final res = await http.post(uri, headers: const {"Accept": "application/json"});
-  //     final body = utf8.decode(res.bodyBytes).trim();
-  //
-  //     if (res.statusCode != 200) {
-  //       throw Exception("HTTP ${res.statusCode}\n$body");
-  //     }
-  //
-  //     showDialog(
-  //       context: context,
-  //       builder: (_) => AlertDialog(
-  //         title: const Text("Success"),
-  //         content: Text(body),
-  //         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
-  //       ),
-  //     );
-  //   } catch (e) {
-  //     showDialog(
-  //       context: context,
-  //       builder: (_) => AlertDialog(
-  //         title: const Text("Failed"),
-  //         content: Text(e.toString()),
-  //         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("OK"))],
-  //       ),
-  //     );
-  //   }
-  // }
-
-
-
-
   Future<void> _submit() async {
     final ok = _formKey.currentState?.validate() ?? false;
     if (!ok) return;
@@ -1454,6 +1314,8 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
         ),
       );
 
+      _resetForm();
+
 
 
 
@@ -1501,12 +1363,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     final sep = dot ? '.' : ':';
     return "$hh$sep$mm ${isPm ? 'PM' : 'AM'}";
   }
-
-
-
-
-
-
 
 
 
@@ -1584,56 +1440,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 const SizedBox(height: 12),
 
 
-
-
-
-
-
-
-                // SearchableBottomSheetField<VehicleModel>(
-                //   label: "Vehicle",
-                //   placeholder:
-                //   _thirdEyeEnabled && _selectedEyeReq == null ? "Select 3rd EyE Req No first" : "Tap to select vehicle",
-                //   items: _vehicleList,
-                //   value: _selectedVehicle,
-                //   isLoading: _isLoadingVehicle,
-                //   loadErrorText: _vehicleError,
-                //   onRetry: _retryVehicleFetch,
-                //   validator: (v) => v == null ? "Required" : null,
-                //   searchHint: "Search vehicle id / name / vehicle no...",
-                //   itemKey: (v) => v.vehicleId,
-                //   itemTitle: (v) => v.displayText,
-                //   queryMatch: (v, q) {
-                //     final id = v.vehicleId.toLowerCase();
-                //     final name = v.vehicleName.toLowerCase();
-                //     final no = (v.vehicleNo ?? "").toLowerCase();
-                //     final qq = q.toLowerCase();
-                //     return id.contains(qq) || name.contains(qq) || no.contains(qq);
-                //   },
-                //   onChanged: (picked) {
-                //     setState(() {
-                //       _selectedVehicle = picked;
-                //       _vehicleIdCtrl.text = picked?.vehicleId ?? "";
-                //       _vehicleNameCtrl.text = picked?.vehicleName ?? "";
-                //     });
-                //
-                //     _fillKplFields(
-                //       l: picked?.lKpl,
-                //       e: picked?.eKpl,
-                //       m: picked?.mKpl,
-                //       keepExtra: true,
-                //     );
-                //   },
-                // ),
-
-
-
-
-
-
-
-
-
                 SearchableBottomSheetField<VehicleModel>(
                   key: ValueKey("veh_${_selectedVehicle?.vehicleId}_${_vehicleList.length}"),
                   label: "Vehicle",
@@ -1675,15 +1481,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                     });
                   },
                 ),
-
-
-
-
-
-
-
-
-
 
 
                 const SizedBox(height: 12),
@@ -1834,11 +1631,28 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                   },
                 ),
                 const SizedBox(height: 12),
+
+
+
+
+
+
                 _textField(
                   controller: _mobNoCtrl,
                   label: "Mob No",
-                  keyboardType: TextInputType.phone,
+                  keyboardType: TextInputType.number, // phone না, number দিলে better
+                  maxLength: 11,
+                  inputFormatters:  [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(11),
+                  ],
+                  validator: _validateBdMobileNo,
+                    hint: "017XXXXXXXX"
                 ),
+
+
+
+
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -1885,12 +1699,7 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    // Expanded(
-                    //   child: _textField(
-                    //     controller: _tripVlstCtrl,
-                    //     label: "Trip Vlst",
-                    //   ),
-                    // ),
+
 
 
                     Expanded(
@@ -1921,14 +1730,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    // Expanded(
-                    //   child: _textField(
-                    //     controller: _tripVltCtrl,
-                    //     label: "Trip Vlft",
-                    //   ),
-                    // ),
-
-
 
                     Expanded(
                       child: _timePickerField(
@@ -1937,9 +1738,6 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
                         // validator: (v) => (v == null || v.trim().isEmpty) ? "Required" : null,
                       ),
                     ),
-
-
-
 
 
                     const SizedBox(width: 10),
@@ -2009,6 +1807,4 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
     );
   }
 }
-
-
 
