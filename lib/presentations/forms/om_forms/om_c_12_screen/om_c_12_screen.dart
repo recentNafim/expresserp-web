@@ -1265,22 +1265,72 @@ class _OmC12TripFormBodyState extends State<OmC12TripFormBody> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ✅ Trip No highlight
-              Container(
-                width: double.infinity, // normal width, dialog width অনুযায়ী
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.10),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.green.withOpacity(0.35)),
-                ),
-                child: Center(
-                  child: Text(
-                    tripNo.isEmpty ? "—" : tripNo,
-                    style: const TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
-                    ),
+              // Container(
+              //   width: double.infinity, // normal width, dialog width অনুযায়ী
+              //   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              //   decoration: BoxDecoration(
+              //     color: Colors.green.withOpacity(0.10),
+              //     borderRadius: BorderRadius.circular(12),
+              //     border: Border.all(color: Colors.green.withOpacity(0.35)),
+              //   ),
+              //   child: Center(
+              //     child: Text(
+              //       tripNo.isEmpty ? "—" : tripNo,
+              //       style: const TextStyle(
+              //         fontSize: 30,
+              //         fontWeight: FontWeight.w800,
+              //         letterSpacing: 1.2,
+              //       ),
+              //     ),
+              //   ),
+              // ),
+
+
+
+
+              GestureDetector(
+                onTap: tripNo.isEmpty
+                    ? null
+                    : () async {
+                  await Clipboard.setData(ClipboardData(text: tripNo));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Trip No copied to clipboard"),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  }
+                },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.green.withOpacity(0.35)),
+                  ),
+                  child: Column(
+                    children: [
+                      SelectableText(
+                        tripNo.isEmpty ? "—" : tripNo,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "Tap to copy",
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.green,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
