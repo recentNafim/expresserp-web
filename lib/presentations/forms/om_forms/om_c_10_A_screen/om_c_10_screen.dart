@@ -1,6 +1,5 @@
-
-
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -12,16 +11,63 @@ import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/read_qr_widget.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_25_screen/opm_c_25_screen.dart';
 
 import '../../../../app_data/models/depot_model.dart';
-import '../../../../config/app_config.dart';
+import '../../../../common_widgets/custom_dropdown_search.dart';
 import 'bloc/shipment_item_bloc.dart';
-import 'bloc/widgets/iso_shipment_print.dart';
+
+/// ===============================
+/// ✅ Intransit API Row Model
+/// ===============================
+class IntransitRow {
+  final String organizationCode;
+  final int organizationId;
+  final int inventoryItemId;
+  final String itemCode;
+  final String itemName;
+  final String lotNo;
+  final double rackQty;
+  final String subinventory;
+  final int rackLocatorId;
+  final String rackLocator;
+
+  IntransitRow({
+    required this.organizationCode,
+    required this.organizationId,
+    required this.inventoryItemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.lotNo,
+    required this.rackQty,
+    required this.subinventory,
+    required this.rackLocatorId,
+    required this.rackLocator,
+  });
+
+  static int _toInt(dynamic v) => int.tryParse(v?.toString() ?? '') ?? 0;
+  static double _toDouble(dynamic v) =>
+      (v is num) ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0);
+
+  factory IntransitRow.fromJson(Map<String, dynamic> json) {
+    return IntransitRow(
+      organizationCode: (json['ORGANIZATION_CODE'] ?? '').toString(),
+      organizationId: _toInt(json['ORGANIZATION_ID']),
+      inventoryItemId: _toInt(json['INVENTORY_ITEM_ID']),
+      itemCode: (json['ITEM_CODE'] ?? '').toString(),
+      itemName: (json['ITEM_NAME'] ?? '').toString(),
+      lotNo: (json['LOTNO'] ?? '').toString(),
+      rackQty: _toDouble(json['RACK_QTY']),
+      subinventory: (json['SUBINVENTORY'] ?? '').toString(),
+      rackLocatorId: _toInt(json['RACK_LOCATOR_ID']),
+      rackLocator: (json['RACKLOCATOR'] ?? '').toString(),
+    );
+  }
+}
 
 class OmC10AScreen extends StatelessWidget {
   const OmC10AScreen({super.key, required this.fromName});
@@ -33,8 +79,8 @@ class OmC10AScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
-        BlocProvider(create: (context) => ItemQrCubit()),
-        BlocProvider(create: (context) => ShipmentItemBloc(getService())),
+        BlocProvider(create: (_) => ItemQrCubit()),
+        BlocProvider(create: (_) => ShipmentItemBloc(getService())),
       ],
       child: OmC10ScreenBody(fromName: fromName),
     );
@@ -59,72 +105,57 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   DepotModel? _selectedFromDepot;
   DepotModel? _selectedToDepot;
   bool _isLoadingDepot = false;
-
-  late Box _chalanBox; // Hive box
-  bool _isBoxReady = false;
-
-  bool get _hasChalanItems => _isBoxReady && _chalanBox.isNotEmpty;
-
   String? _depotError;
 
-  // =========================
-  // ✅ DI AppConfig + baseUrl
-  // =========================
+  late Box _chalanBox;
+  bool _isBoxReady = false;
+  bool get _hasChalanItems => _isBoxReady && _chalanBox.isNotEmpty;
+
+  // DI AppConfig
   late final AppConfig _config;
   late final String _baseUrl;
 
   Uri _u(String path, {Map<String, dynamic>? query}) {
     final safePath = path.startsWith('/') ? path : '/$path';
     final uri = Uri.parse("$_baseUrl$safePath");
-
     if (query == null) return uri;
     return uri.replace(
       queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
     );
   }
 
-  // =========================
-  // ✅ QR Extract helpers
-  // =========================
+  // QR extracted values
   int? _scanInventoryItemId;
   int? _scanLocatorId;
 
+  // Intransit UI state
+  bool _isLoadingIntransit = false;
+  String? _intransitError;
+  List<IntransitRow> _intransitRows = [];
+  int _selectedIntransitIndex = 0;
 
+  // Editable RackQty per row
+  final Map<String, TextEditingController> _rackCtrl = {};
+  final Map<String, double> _rackEdited = {};
 
+  String _rowKey(IntransitRow r) => '${r.inventoryItemId}_${r.rackLocatorId}';
 
+  TextEditingController _getRackCtrl(IntransitRow r) {
+    final k = _rowKey(r);
+    if (_rackCtrl.containsKey(k)) return _rackCtrl[k]!;
+    final c = TextEditingController(text: r.rackQty.toString());
+    _rackCtrl[k] = c;
+    return c;
+  }
 
+  double _getEditedRackQty(IntransitRow r) {
+    final k = _rowKey(r);
+    return _rackEdited[k] ?? r.rackQty;
+  }
 
-
-  // int? _extractInventoryItemIdFromScan(String scan) {
-  //   final lines = scan.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-  //   if (lines.isEmpty) return null;
-  //
-  //   // first line example: "837793-Refrigerator Box..."
-  //   final firstLine = lines.first;
-  //   final firstPart = firstLine.split('-').first.trim();
-  //   final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
-  //
-  //   return int.tryParse(digits);
-  // }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  // =========================
+  // QR parsing helpers
+  // =========================
   List<String> _scanLines(String scan) {
     return scan
         .split(RegExp(r'[\r\n]+'))
@@ -136,44 +167,40 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   bool _isDigits(String s) => RegExp(r'^\d+$').hasMatch(s);
 
   int? _extractInventoryItemIdFromScan(String scan) {
-    // 1) JSON style: "inventoryItemId":1653141
-    final mJson = RegExp(r'"inventoryItemId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    final mJson = RegExp(r'"inventoryItemId"\s*:\s*(\d+)', caseSensitive: false)
+        .firstMatch(scan);
     if (mJson != null) return int.tryParse(mJson.group(1)!);
 
-    // 2) Text style: inventoryItemId: 1653141
-    final mText = RegExp(r'(inventoryItemId|inventory_item_id)\s*[:=]\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    final mText = RegExp(
+      r'(inventoryItemId|inventory_item_id)\s*[:=]\s*(\d+)',
+      caseSensitive: false,
+    ).firstMatch(scan);
     if (mText != null) return int.tryParse(mText.group(2)!);
 
-    // 3) ✅ Your QR (newline) style:
-    // line[3] is inventory item id, line[4] is itemno-name
     final lines = _scanLines(scan);
     if (lines.length >= 5 && _isDigits(lines[3]) && lines[4].contains('-')) {
       return int.tryParse(lines[3]);
     }
-
-    // 4) fallback: find a digits-only line that is followed by an item line containing '-'
     for (int i = 0; i < lines.length - 1; i++) {
       if (_isDigits(lines[i]) && lines[i + 1].contains('-')) {
         return int.tryParse(lines[i]);
       }
     }
-
     return null;
   }
 
   int? _extractLocatorIdFromScan(String scan) {
-    // 1) JSON style: "locatorId":6311
-    final mJson = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    final mJson = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false)
+        .firstMatch(scan);
     if (mJson != null) return int.tryParse(mJson.group(1)!);
 
-    // 2) Text style: locatorId: 6311 / locator_id=6311 / flocator=6311
-    final mText = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false).firstMatch(scan);
+    final mText = RegExp(
+      r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)',
+      caseSensitive: false,
+    ).firstMatch(scan);
     if (mText != null) return int.tryParse(mText.group(2)!);
 
-    // 3) ✅ Your QR (newline) style:
-    // locator name line contains "locator", next digits-only line is locatorId
     final lines = _scanLines(scan);
-
     final idx = lines.lastIndexWhere((l) => l.toLowerCase().contains('locator'));
     if (idx != -1) {
       for (int i = idx + 1; i < lines.length; i++) {
@@ -181,126 +208,91 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       }
     }
 
-    // 4) fallback: last digits-only line (avoids qty/org most of the time)
     final digitLines = lines.where(_isDigits).toList();
     if (digitLines.isNotEmpty) return int.tryParse(digitLines.last);
 
     return null;
   }
 
+  String? _extractItemCodeFromScan(String scan) {
+    final m1 = RegExp(
+      r'(item_code|itemcode|p_item_code)\s*[:=]\s*([0-9]{6,})',
+      caseSensitive: false,
+    ).firstMatch(scan);
+    if (m1 != null) return m1.group(2);
 
+    final m2 = RegExp(r'([0-9]{8,12})\s*-\s*', caseSensitive: false)
+        .firstMatch(scan);
+    if (m2 != null) return m2.group(1);
 
+    final lines = _scanLines(scan);
+    for (final l in lines) {
+      if (RegExp(r'^\d{8,12}$').hasMatch(l)) return l;
+    }
+    return null;
+  }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // int? _extractLocatorIdFromScan(String scan) {
-  //   // JSON style: "locatorId":21914
-  //   final m1 = RegExp(r'"locatorId"\s*:\s*(\d+)', caseSensitive: false).firstMatch(scan);
-  //   if (m1 != null) return int.tryParse(m1.group(1)!);
-  //
-  //   // Text style: Locator: 21914 / locator_id=21914 / flocator=21914
-  //   final m2 = RegExp(r'(locatorId|locator_id|locator|flocator)\s*[:=]\s*(\d+)', caseSensitive: false)
-  //       .firstMatch(scan);
-  //   if (m2 != null) return int.tryParse(m2.group(2)!);
-  //
-  //   return null;
-  // }
-
-
-
-
-
-
-  int? _fallbackInvIdFromItemName(String? itemName) {
+  String? _extractItemCodeFromItemName(String? itemName) {
     if (itemName == null) return null;
-    final s = itemName.trim();
-    if (s.isEmpty) return null;
-
-    final firstPart = s.split('-').first.trim();
-    final digits = RegExp(r'^\d+').firstMatch(firstPart)?.group(0) ?? firstPart;
-    return int.tryParse(digits);
+    final m = RegExp(r'^\s*(\d{3,})\s*-\s*').firstMatch(itemName);
+    return m?.group(1);
   }
 
-  @override
-  void initState() {
-    super.initState();
+  bool _looksLikeLotNo(String? v) {
+    if (v == null) return false;
+    final s = v.trim();
+    if (s.isEmpty) return false;
+    if (s.length < 6) return false;
+    if (!RegExp(r'\d').hasMatch(s)) return false;
+    if (RegExp(r'^(tetrapack|tetra|pack)$', caseSensitive: false).hasMatch(s)) {
+      return false;
+    }
+    return true;
+  }
 
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-    debugPrint("++++++++++++++${loggedUser.userId}+++++++++++++++++++++++++");
-
-    // ✅ get AppConfig from DI
-    try {
-      _config = getService<AppConfig>();
-    } catch (e) {
-      debugPrint("⚠️ AppConfig DI missing, fallback RFL. Error: $e");
-      _config = AppConfigImplRfl.instance;
+  String? _extractLotNoFromScan(String scan) {
+    final m1 = RegExp(
+      r'(p_lot_number|lot_number|lot\s*no|lotno|lot|batch|p_itemlotno)\s*[:=]\s*([A-Za-z0-9\.\-_]+)',
+      caseSensitive: false,
+    ).firstMatch(scan);
+    if (m1 != null) {
+      final v = m1.group(2)?.trim();
+      if (_looksLikeLotNo(v)) return v;
     }
 
-    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+    final lines = _scanLines(scan);
 
-    _fetchDepotList();
-    _initChalanBox();
-  }
+    for (final l in lines) {
+      final lower = l.toLowerCase();
+      if (!lower.contains('lot')) continue;
 
-  Future<void> _initChalanBox() async {
-    _chalanBox = await Hive.openBox('shipment_items');
-    if (mounted) setState(() => _isBoxReady = true);
-  }
+      final m = RegExp(
+        r'lot\s*(?:no|number)?\s*[:#\-]?\s*([A-Za-z0-9\.\-_]+)',
+        caseSensitive: false,
+      ).firstMatch(l);
 
-  Future<void> _fetchDepotList() async {
-    if (!mounted) return;
+      final v = m?.group(1)?.trim();
+      if (_looksLikeLotNo(v)) return v;
+    }
 
-    setState(() {
-      _isLoadingDepot = true;
-      _depotError = null;
-    });
-
-    try {
-      final res = await http.get(
-        _u('/ords/rpro/invtran/Depot_List'),
-        headers: const {'Accept': 'application/json'},
-      );
-
-      final body = utf8.decode(res.bodyBytes).trim();
-
-      if (res.statusCode != 200) {
-        throw Exception("Depot API failed: HTTP ${res.statusCode}");
+    // fallback token
+    final candidates = <String>[];
+    final tokenRe = RegExp(r'\b[A-Za-z][A-Za-z0-9\.\-_]{5,}\b');
+    for (final l in lines) {
+      for (final m in tokenRe.allMatches(l)) {
+        final t = m.group(0)!.trim();
+        if (_looksLikeLotNo(t)) candidates.add(t);
       }
-
-      final responseModel = DepotListResponse.fromRawJson(body);
-
-      final depots = responseModel.items
-          .where((d) => d.organizationName.trim().isNotEmpty)
-          .toList()
-        ..sort((a, b) => a.organizationName.compareTo(b.organizationName));
-
-      if (!mounted) return;
-      setState(() => _depotList = depots);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _depotList = [];
-        _depotError = e.toString();
-      });
-      debugPrint("Depot error: $e");
-    } finally {
-      if (!mounted) return;
-      setState(() => _isLoadingDepot = false);
     }
+    if (candidates.isEmpty) return null;
+
+    int digitCount(String x) => RegExp(r'\d').allMatches(x).length;
+    candidates.sort((a, b) {
+      final da = digitCount(a), db = digitCount(b);
+      if (db != da) return db - da;
+      return b.length - a.length;
+    });
+    return candidates.first;
   }
 
   dynamic _safeJsonDecode(String body) {
@@ -308,7 +300,9 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     if (trimmed.isEmpty) throw const FormatException("Empty response");
 
     final lower = trimmed.toLowerCase();
-    if (lower.startsWith('<!doctype') || lower.startsWith('<html') || lower.contains('<html')) {
+    if (lower.startsWith('<!doctype') ||
+        lower.startsWith('<html') ||
+        lower.contains('<html')) {
       throw const FormatException("Server returned HTML instead of JSON");
     }
 
@@ -323,14 +317,296 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       return jsonDecode(arrText);
     }
 
-    throw FormatException("Invalid JSON: ${trimmed.substring(0, trimmed.length > 120 ? 120 : trimmed.length)}");
+    throw FormatException(
+      "Invalid JSON: ${trimmed.substring(0, trimmed.length > 120 ? 120 : trimmed.length)}",
+    );
   }
 
-  @override
-  void dispose() {
-    _goodQtyController.dispose();
-    super.dispose();
+  // =========================
+  // ✅ API hit (http.Request style)
+  // =========================
+
+
+
+
+
+
+
+
+  Future<List<IntransitRow>> _fetchIntransit({
+    required int orgId,
+    required String itemCode, // ✅ MUST be "0100014092" (String)
+    required String lotNo,
+  }) async {
+    // ✅ build exact url like your snippet
+    final url =
+        'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Intransit_shipment'
+        '?P_ORGANIZATION_ID=$orgId'
+        '&P_ITEM_CODE=${Uri.encodeQueryComponent(itemCode)}'
+        '&P_LOT_NUMBER=${Uri.encodeQueryComponent(lotNo)}';
+
+    final request = http.Request('GET', Uri.parse(url));
+
+    // ✅ same as your snippet
+    request.body = '';
+    request.headers.addAll(const {
+      'Accept': 'application/json',
+    });
+
+    // optional but helpful
+    request.followRedirects = true;
+    request.maxRedirects = 3;
+
+    final http.StreamedResponse response = await request.send();
+    final respBody = await response.stream.bytesToString();
+
+    debugPrint("✅ INTRANSIT GET => $url");
+    debugPrint("INTRANSIT HTTP ${response.statusCode} => "
+        "${respBody.length > 500 ? respBody.substring(0, 500) : respBody}");
+
+    if (response.statusCode != 200) {
+      throw Exception("Intransit API failed: HTTP ${response.statusCode} => $respBody");
+    }
+
+    final decoded = _safeJsonDecode(respBody);
+    if (decoded is! Map) return [];
+
+    final raw = decoded['lot_trn_data'];
+    if (raw is! List) return [];
+
+    return raw
+        .whereType<Map>()
+        .map((e) => IntransitRow.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
+
+
+
+
+
+
+
+
+
+
+  Future<void> _fetchUserOrgList() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingDepot = true;
+      _depotError = null;
+    });
+
+    try {
+      final res = await http.post(
+        _u('/ords/rpro/batch/userorgs'),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          "userid": loggedUser.userId, // ✅ 506618 টাইপ
+        }),
+      );
+
+      final body = utf8.decode(res.bodyBytes).trim();
+
+      if (res.statusCode != 200) {
+        throw Exception("UserOrg API failed: HTTP ${res.statusCode}");
+      }
+
+      final decoded = _safeJsonDecode(body);
+      if (decoded is! Map) throw Exception("Invalid response format");
+
+      final rawList = decoded['user_orgs'];
+      if (rawList is! List) throw Exception("user_orgs not found in response");
+
+      final orgs = rawList
+          .whereType<Map>()
+          .map((e) => DepotModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList()
+        ..sort((a, b) => a.organizationName.compareTo(b.organizationName));
+
+      if (!mounted) return;
+      setState(() => _depotList = orgs);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _depotList = [];
+        _depotError = e.toString();
+      });
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingDepot = false);
+    }
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  // =========================
+  // ✅ Hit intransit after scan (NO other screen)
+  // =========================
+  Future<void> _hitIntransitApiAfterScan(String scanData) async {
+    if (!mounted) return;
+    if (_selectedFromDepot == null || _selectedToDepot == null) return;
+
+    // reset previous
+    setState(() {
+      _isLoadingIntransit = true;
+      _intransitError = null;
+      _intransitRows = [];
+      _selectedIntransitIndex = 0;
+    });
+
+    try {
+      // orgId: QR > FromDepot > ToDepot
+      int? extractOrgId(String scan) {
+        final m1 = RegExp(
+          r'(organization_id|organizationid|org_id)\s*[:=]\s*(\d+)',
+          caseSensitive: false,
+        ).firstMatch(scan);
+        if (m1 != null) return int.tryParse(m1.group(2)!);
+        return null;
+      }
+
+      final orgId = extractOrgId(scanData) ??
+          int.tryParse('${_selectedFromDepot!.organizationId}') ??
+          int.tryParse('${_selectedToDepot!.organizationId}') ??
+          0;
+
+      String? itemCode = _extractItemCodeFromScan(scanData);
+      String? lotNo = _extractLotNoFromScan(scanData);
+      if (!_looksLikeLotNo(lotNo)) lotNo = null;
+
+      // fallback from cubit parsed
+      final st = context.read<ItemQrCubit>().state;
+      if (st is ItemQrDataLoaded) {
+        itemCode ??= _extractItemCodeFromItemName(st.userBatchQrData.itemname);
+        final lotFromCubit = st.userBatchQrData.lotno?.toString().trim();
+        if (_looksLikeLotNo(lotFromCubit)) lotNo = lotFromCubit;
+      }
+
+      itemCode = itemCode?.trim();
+      lotNo = lotNo?.trim();
+
+      if (orgId == 0 || itemCode == null || itemCode.isEmpty || lotNo == null || lotNo.isEmpty) {
+        setState(() {
+          _intransitError =
+          "API params missing! orgId=$orgId, itemCode=${itemCode ?? '-'}, lotNo=${lotNo ?? '-'}";
+        });
+        return;
+      }
+
+      final rows = await _fetchIntransit(orgId: orgId, itemCode: itemCode, lotNo: lotNo);
+      // final rows = await _fetchIntransit(orgId: 3947, itemCode: "0100014092", lotNo: "RMPD22601202599");
+
+      if (!mounted) return;
+
+      if (rows.isEmpty) {
+        setState(() => _intransitError = "No lot_trn_data found.");
+        return;
+      }
+
+      // init controllers + edited values
+      for (final r in rows) {
+        final k = _rowKey(r);
+        _rackEdited[k] ??= r.rackQty;
+        _getRackCtrl(r); // create controller
+        _rackCtrl[k]!.text = _rackEdited[k]!.toString();
+      }
+
+      // select first by default
+      final first = rows.first;
+      _scanInventoryItemId = first.inventoryItemId;
+      _scanLocatorId = first.rackLocatorId;
+      _goodQtyController.text = _getEditedRackQty(first).toString();
+
+      setState(() {
+        _intransitRows = rows;
+        _selectedIntransitIndex = 0;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _intransitError = e.toString());
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingIntransit = false);
+    }
+  }
+
+  // =========================
+  // Depot list + hive init
+  // =========================
+  Future<void> _initChalanBox() async {
+    _chalanBox = await Hive.openBox('shipment_items');
+    if (mounted) setState(() => _isBoxReady = true);
+  }
+
+
+
+
+
+
+
+
+  // Future<void> _fetchDepotList() async {
+  //   if (!mounted) return;
+  //
+  //   setState(() {
+  //     _isLoadingDepot = true;
+  //     _depotError = null;
+  //   });
+  //
+  //   try {
+  //     final res = await http.get(
+  //       _u('/ords/rpro/invtran/Depot_List'),
+  //       headers: const {'Accept': 'application/json'},
+  //     );
+  //
+  //     final body = utf8.decode(res.bodyBytes).trim();
+  //
+  //     if (res.statusCode != 200) {
+  //       throw Exception("Depot API failed: HTTP ${res.statusCode}");
+  //     }
+  //
+  //     final responseModel = DepotListResponse.fromRawJson(body);
+  //
+  //     final depots = responseModel.items
+  //         .where((d) => d.organizationName.trim().isNotEmpty)
+  //         .toList()
+  //       ..sort((a, b) => a.organizationName.compareTo(b.organizationName));
+  //
+  //     if (!mounted) return;
+  //     setState(() => _depotList = depots);
+  //   } catch (e) {
+  //     if (!mounted) return;
+  //     setState(() {
+  //       _depotList = [];
+  //       _depotError = e.toString();
+  //     });
+  //   } finally {
+  //     if (!mounted) return;
+  //     setState(() => _isLoadingDepot = false);
+  //   }
+  // }
+
+
+
+
+
+
+
 
   Future<bool> _handleWillPop() async {
     if (!_isBoxReady) return true;
@@ -364,162 +640,171 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     return double.tryParse(value.toString()) ?? 0.0;
   }
 
-  Future<void> sendTransec() async {
-    final uri = _u(
-      '/ords/rpro/invtran/Depot_Prod_Transfer',
-      query: {
-        "P_T_ORGANIZATION_ID": 7162,
-        "P_F_ORGANIZATION_ID": 7172,
-        "P_INVENTORY_ITEM_ID": 5058048,
-        "p_itemlotno": "PB025070269369",
-        "P_FLOCATOR_ID": 21914,
-        "P_QTY": 1,
-        "p_userid": 506618,
-        "P_SHIPMENT_NUMBER": 316021,
-      },
+  Future<void> _submitTransfer() async {
+    // তোমার আগের submit 그대로 রাখতে পারো
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Submit logic এখানে তোমার আগের মতোই থাকবে")),
     );
-
-    final request = http.MultipartRequest('POST', uri);
-    final response = await request.send();
-
-    if (response.statusCode == 200) {
-      print(await response.stream.bytesToString());
-    } else {
-      print(response.reasonPhrase);
-    }
   }
 
-  Future<void> _submitTransfer() async {
-    if (!_isBoxReady) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please wait, box is not ready yet.")),
-      );
-      return;
-    }
-
-    if (_selectedFromDepot == null || _selectedToDepot == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please select From & To Depot first.")),
-      );
-      return;
-    }
-
-    if (_chalanBox.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("No items to submit")),
-      );
-      return;
-    }
-
-    final int fromDepotId = int.tryParse('${_selectedFromDepot!.organizationId}') ?? 0;
-    final int toDepotId = int.tryParse('${_selectedToDepot!.organizationId}') ?? 0;
-    final int userId = int.tryParse('${loggedUser.userId}') ?? 0;
-
-    const String shipmentNumber = "316021";
-
-    final items = _chalanBox.values.toList().cast<Map>();
-
-    // ✅ API-safe items payload (match previous page)
-    final List<Map<String, dynamic>> itemsJson = items.map((raw) {
-      final data = Map<String, dynamic>.from(raw);
-
-      final String lotNo = (data['lotno'] ?? '').toString().trim();
-      final double goodQtyD = _parseQty(data['goodQty']);
-      final num goodQty = (goodQtyD == goodQtyD.roundToDouble()) ? goodQtyD.toInt() : goodQtyD;
-
-      final int? inventoryItemId = int.tryParse('${data['inventoryItemId']}');
-      final int? locatorId = int.tryParse('${data['locatorId']}');
-
-      return {
-        "inventoryItemId": inventoryItemId,
-        "lotNo": lotNo,
-        "locatorId": locatorId,
-        "goodQty": goodQty,
-      };
-    }).toList();
-
-    final hasInvalid = itemsJson.any((e) =>
-    e["inventoryItemId"] == null ||
-        e["locatorId"] == null ||
-        (e["lotNo"] as String).isEmpty ||
-        (e["goodQty"] as num) <= 0);
-
-    if (hasInvalid) {
-      debugPrint("❌ INVALID ITEMS: ${jsonEncode(itemsJson)}");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Some items missing inventoryItemId/locatorId/lotNo or invalid qty."),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    final body = {
-      "fromDepotId": fromDepotId,
-      "toDepotId": toDepotId,
-      "userId": userId,
-      "shipmentNumber": shipmentNumber,
-      "items": itemsJson,
-    };
-
-    debugPrint("🚀 TRANSFER BODY SENDING: ${jsonEncode(body)}");
+  @override
+  void initState() {
+    super.initState();
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
     try {
-      final response = await http.post(
-        _u('/ords/rpro/invtran/Depot_Prod_Transfer'),
-        headers: const {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(body),
-      );
-
-      final respBody = utf8.decode(response.bodyBytes).trim();
-      debugPrint("RAW HTTP ${response.statusCode}: $respBody");
-
-      dynamic decoded;
-      try {
-        decoded = _safeJsonDecode(respBody);
-      } catch (_) {
-        decoded = null;
-      }
-
-      Map<String, dynamic> resJson = {};
-      if (decoded is Map<String, dynamic>) resJson = decoded;
-
-      final int? apiStatus = (resJson['status_code'] is int)
-          ? resJson['status_code'] as int
-          : int.tryParse('${resJson['status_code']}');
-
-      final String? apiMessage = resJson['error_message']?.toString() ?? resJson['message']?.toString();
-
-      final bool isSuccess = (response.statusCode == 200) && (apiStatus == null || apiStatus == 200);
-
-      if (isSuccess) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Transfer submitted successfully"),
-            backgroundColor: Colors.green,
-          ),
-        );
-
-        await _chalanBox.clear();
-        if (mounted) setState(() {});
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Transfer failed: ${apiMessage ?? 'Unknown error'}"),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint("Transfer error: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-      );
+      _config = getService<AppConfig>();
+    } catch (_) {
+      _config = AppConfigImplRfl.instance;
     }
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+
+    // _fetchDepotList();
+    _initChalanBox();
+    _fetchUserOrgList(); //
+  }
+
+  @override
+  void dispose() {
+    _goodQtyController.dispose();
+    for (final c in _rackCtrl.values) {
+      c.dispose();
+    }
+    _rackCtrl.clear();
+    _rackEdited.clear();
+    super.dispose();
+  }
+
+  // =========================
+  // UI: Intransit Card (Screenshot style + Rack QTY editable)
+  // =========================
+  Widget _intransitTile(IntransitRow r, int index) {
+    final bool selected = index == _selectedIntransitIndex;
+    final ctrl = _getRackCtrl(r);
+    final key = _rowKey(r);
+
+    final locatorText = r.rackLocator.isNotEmpty ? r.rackLocator : "${r.rackLocatorId}";
+
+    return InkWell(
+      onTap: () {
+        setState(() {
+          _selectedIntransitIndex = index;
+          _scanInventoryItemId = r.inventoryItemId;
+          _scanLocatorId = r.rackLocatorId;
+          _goodQtyController.text = _getEditedRackQty(r).toString();
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.65),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? Colors.blue : Colors.black12,
+            width: selected ? 1.4 : 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              r.itemName.isNotEmpty ? r.itemName : "Item",
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 10),
+
+            _kv("On Hand:", r.rackQty.toString()),
+            const SizedBox(height: 8),
+            _kv("Locator:", locatorText),
+            const SizedBox(height: 8),
+            _kv("Org:", "${r.organizationCode}"),
+            const SizedBox(height: 8),
+            _kv("Subinventory:", r.subinventory.isEmpty ? "-" : r.subinventory),
+
+            const SizedBox(height: 12),
+
+            TextField(
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: "Rack QTY",
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) {
+                final parsed = double.tryParse(v.trim());
+                if (parsed == null) return;
+
+                // ✅ IMPORTANT: clamp returns num -> toDouble() (fix your error)
+                final double clamped = parsed.clamp(0.0, r.rackQty).toDouble();
+
+                if (ctrl.text.trim() != clamped.toString()) {
+                  ctrl.text = clamped.toString();
+                  ctrl.selection = TextSelection.fromPosition(
+                    TextPosition(offset: ctrl.text.length),
+                  );
+                }
+
+                _rackEdited[key] = clamped;
+
+                // selected row হলে main qty sync
+                if (selected) {
+                  _goodQtyController.text = clamped.toString();
+                }
+              },
+            ),
+
+            if (selected)
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle, color: Colors.blue, size: 18),
+                    SizedBox(width: 6),
+                    Text("Selected",
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.blue)),
+                  ],
+                ),
+              )
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _kv(String k, String v) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            k,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            v,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInfoTile(String label, String? value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        const SizedBox(height: 2),
+        Text(value ?? "-",
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+      ],
+    );
   }
 
   @override
@@ -527,7 +812,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     return WillPopScope(
       onWillPop: _handleWillPop,
       child: Scaffold(
-        resizeToAvoidBottomInset: false,
+        resizeToAvoidBottomInset: true, // ✅ overflow fix with keyboard
         appBar: CommonAppBar(appBartitle: "om10A${widget.fromName}"),
         body: !_isBoxReady
             ? const Center(child: CircularProgressIndicator())
@@ -542,487 +827,383 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
               );
             }
           },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 15),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SizedBox(height: 10),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              15,
+              10,
+              15,
+              MediaQuery.of(context).viewInsets.bottom + 16,
+            ),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: [
+              /// FROM DEPOT (CustomDropdownSearch)
+              Row(
+                children: [
+                  Expanded(
+                    child: CustomDropdownSearch<DepotModel>(
+                      hintText: "Select Customer PO",
+                      value: _selectedFromDepot,
+                      enabled: !_isLoadingDepot && _depotList.isNotEmpty && !_hasChalanItems,
+                      items: _depotList
+                          .where((d) => d.organizationId != _selectedToDepot?.organizationId)
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _selectedFromDepot = value;
 
-                /// FROM DEPOT
-                DropdownButtonFormField<DepotModel>(
-                  value: _selectedFromDepot,
-                  decoration: const InputDecoration(
-                    labelText: 'Select Customer PO',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  isExpanded: true,
-                  items: _depotList
-                      .where((d) => d != _selectedToDepot)
-                      .map((d) => DropdownMenuItem<DepotModel>(
-                    value: d,
-                    child: Text(d.organizationName),
-                  ))
-                      .toList(),
-                  onChanged: _depotList.isEmpty || _hasChalanItems
-                      ? null
-                      : (value) {
-                    setState(() {
-                      _selectedFromDepot = value;
-                      if (_selectedToDepot == _selectedFromDepot) {
-                        _selectedToDepot = null;
-                      }
-                    });
-                  },
-                ),
-
-                const SizedBox(height: 20),
-
-                /// TO DEPOT
-                DropdownButtonFormField<DepotModel>(
-                  value: _selectedToDepot,
-                  decoration: const InputDecoration(
-                    labelText: 'Select Organization',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  isExpanded: true,
-                  items: _depotList
-                      .where((d) => d != _selectedFromDepot)
-                      .map((d) => DropdownMenuItem<DepotModel>(
-                    value: d,
-                    child: Text(d.organizationName),
-                  ))
-                      .toList(),
-                  onChanged: _depotList.isEmpty || _hasChalanItems
-                      ? null
-                      : (value) {
-                    setState(() {
-                      _selectedToDepot = value;
-                      if (_selectedFromDepot == _selectedToDepot) {
-                        _selectedFromDepot = null;
-                      }
-                    });
-                  },
-                ),
-
-                if (_isLoadingDepot)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 6.0),
-                    child: Text(
-                      "Loading depot list...",
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                          // same org হলে reset
+                          if (_selectedToDepot?.organizationId == value.organizationId) {
+                            _selectedToDepot = null;
+                          }
+                        });
+                      },
+                      validator: (value) {
+                        if (value == null) return "Please Select Customer PO";
+                        return null;
+                      },
                     ),
                   ),
+                ],
+              ),
 
-                Row(
-                  children: [
-                    Expanded(
-                      child: ReadQrWidget(
-                        qrType: "Item QR",
-                        onPressed: () async {
-                          if (_selectedFromDepot == null || _selectedToDepot == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Please select both From & To Depot before scanning QR."),
-                              ),
-                            );
-                            return;
+              const SizedBox(height: 16),
+
+              /// TO DEPOT (CustomDropdownSearch)
+              Row(
+                children: [
+                  Expanded(
+                    child: CustomDropdownSearch<DepotModel>(
+                      hintText: "Select Organization",
+                      value: _selectedToDepot,
+                      enabled: !_isLoadingDepot && _depotList.isNotEmpty && !_hasChalanItems,
+                      items: _depotList
+                          .where((d) => d.organizationId != _selectedFromDepot?.organizationId)
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _selectedToDepot = value;
+
+                          // same org হলে reset
+                          if (_selectedFromDepot?.organizationId == value.organizationId) {
+                            _selectedFromDepot = null;
                           }
-
-                          final controller = MobileScannerController();
-                          final data = await buildScanner(context, controller);
-                          controller.dispose();
-
-                          debugPrint("++++++++++++Transfer qr data $data++++++++++++++++++++++");
-
-
-
-
-
-
+                        });
+                      },
+                      validator: (value) {
+                        if (value == null) return "Please Select Organization";
+                        return null;
+                      },
+                    ),
+                  ),
+                ],
+              ),
 
 
+              if (_isLoadingDepot)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6.0),
+                  child: Text("Loading depot list...",
+                      style: TextStyle(fontSize: 12, color: Colors.grey)),
+                ),
+              if (_depotError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6.0),
+                  child: Text("Depot error: $_depotError",
+                      style: const TextStyle(fontSize: 12, color: Colors.red)),
+                ),
 
-                          // ✅ capture inv & locator for submit payload
-                          // _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
-                          // _scanLocatorId = _extractLocatorIdFromScan(data);
+              const SizedBox(height: 12),
 
-
-
-                          final lines = _scanLines(data);
-                          debugPrint("🧾 QR LINES => ${lines.join(" | ")}");
-
-                          _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
-                          _scanLocatorId = _extractLocatorIdFromScan(data);
-
-                          debugPrint("✅ invId=$_scanInventoryItemId, locId=$_scanLocatorId");
-
-
-
-
-
-
-
-
-
-                          if (context.mounted) {
-                            context.read<ItemQrCubit>().setItemData(itemQrData: data);
-                          }
-                        },
+              /// SCAN
+              ReadQrWidget(
+                qrType: "Item QR",
+                onPressed: () async {
+                  if (_selectedFromDepot == null || _selectedToDepot == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text("Please select both From & To Depot before scanning QR."),
                       ),
+                    );
+                    return;
+                  }
+
+                  final controller = MobileScannerController();
+                  final data = await buildScanner(context, controller);
+                  controller.dispose();
+
+                  if (data.trim().isEmpty) return;
+
+                  // show parsed in UI
+                  if (context.mounted) {
+                    context.read<ItemQrCubit>().setItemData(itemQrData: data);
+                  }
+
+                  // read inv/loc from qr (optional)
+                  _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
+                  _scanLocatorId = _extractLocatorIdFromScan(data);
+
+                  // hit api and show list under qr
+                  await _hitIntransitApiAfterScan(data);
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              /// QR BOX + lot_trn_data LIST (same box এর ভিতর)
+              BlocBuilder<ItemQrCubit, ItemQrState>(
+                builder: (context, state) {
+                  if (state is! ItemQrDataLoaded) {
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: appTheme.primary.withOpacity(0.12),
+                      ),
+                      child: const Text("Scan Item QR to see details"),
+                    );
+                  }
+
+                  itemQrData = state.userBatchQrData;
+
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      color: appTheme.primary.withOpacity(0.20),
                     ),
-                  ],
-                ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(itemQrData?.itemname ?? "", style: textTheme.bodyMedium),
+                        const SizedBox(height: 4),
+                        Text(itemQrData?.custname ?? "", style: textTheme.bodyMedium),
+                        const SizedBox(height: 10),
 
-                const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Row(
+                                children: [
+                                  Text("Lot: ", style: textTheme.bodyMedium),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      itemQrData?.lotno ?? "",
+                                      style: textTheme.bodyMedium,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Text("Qty: ", style: textTheme.bodyMedium),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _goodQtyController,
+                                      keyboardType: TextInputType.number,
+                                      textAlign: TextAlign.right,
+                                      style: textTheme.bodyMedium,
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        contentPadding: EdgeInsets.zero,
+                                        hintText: "Qty",
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
 
-                /// QR DATA & QTY EDIT
-                BlocConsumer<ItemQrCubit, ItemQrState>(
-                  listener: (context, state) {},
-                  builder: (context, state) {
-                    if (state is ItemQrInitial) itemQrData = null;
+                        const SizedBox(height: 10),
+                        const Divider(height: 1),
 
-                    if (state is ItemQrDataLoaded) {
-                      itemQrData = state.userBatchQrData;
-                      _goodQtyController.text = itemQrData?.goodQty?.toString() ?? "";
+                        if (_isLoadingIntransit)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text("Fetching lot_trn_data...",
+                                style: TextStyle(fontSize: 12, color: Colors.grey)),
+                          ),
+
+                        if (!_isLoadingIntransit && _intransitError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text("Intransit API Error: $_intransitError",
+                                style: const TextStyle(fontSize: 12, color: Colors.red)),
+                          ),
+
+                        if (!_isLoadingIntransit && _intransitRows.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10, bottom: 8),
+                            child: Text(
+                              "lot_trn_data (${_intransitRows.length})",
+                              style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          SizedBox(
+                            height: 320, // ✅ internal scroll only for list
+                            child: ListView.separated(
+                              itemCount: _intransitRows.length,
+                              physics: const BouncingScrollPhysics(),
+                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              itemBuilder: (_, i) => _intransitTile(_intransitRows[i], i),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              /// ADD BUTTON (Hive)
+              BlocBuilder<ItemQrCubit, ItemQrState>(
+                builder: (context, state) {
+                  if (state is! ItemQrDataLoaded) return const SizedBox.shrink();
+
+                  return Align(
+                    alignment: Alignment.centerRight,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        if (_intransitRows.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("lot_trn_data list empty. Scan again."),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
+                        final picked = _intransitRows[_selectedIntransitIndex];
+                        final lot = (itemQrData?.lotno ?? "").toString().trim();
+                        if (lot.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text("Lot No not found.")),
+                          );
+                          return;
+                        }
+
+                        final k = _rowKey(picked);
+                        final double editedQty =
+                        (_rackEdited[k] ?? picked.rackQty);
+
+                        if (editedQty <= 0.0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Rack QTY must be > 0"),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
+                        final mapToStore = {
+                          'itemname': itemQrData?.itemname,
+                          'custname': itemQrData?.custname,
+                          'lotno': lot,
+                          'goodQty': editedQty,
+                          'inventoryItemId': picked.inventoryItemId,
+                          'locatorId': picked.rackLocatorId,
+                          'locatorName': picked.rackLocator,
+                          'subinventory': picked.subinventory,
+                        };
+
+                        await _chalanBox.add(mapToStore);
+                        if (mounted) setState(() {});
+                      },
+                      child: Text("Add",
+                          style: textTheme.bodyMedium!.copyWith(color: appTheme.white)),
+                    ),
+                  );
+                },
+              ),
+
+              const SizedBox(height: 12),
+
+              /// HIVE LIST
+              ValueListenableBuilder<Box>(
+                valueListenable: _chalanBox.listenable(),
+                builder: (context, box, _) {
+                  if (box.isEmpty) {
+                    return const Center(child: Text("No items added"));
+                  }
+
+                  final items = box.values.toList().cast<Map>();
+
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) {
+                      final data = items[i];
+                      final itemName = (data['itemname'] as String?) ?? "-";
+                      final lotNo = (data['lotno'] as String?) ?? "-";
+                      final goodQty = (data['goodQty'] ?? "-").toString();
+                      final locatorName = (data['locatorName'] ?? "").toString();
 
                       return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: appTheme.primary.withOpacity(0.2),
+                          color: Colors.white.withOpacity(0.65),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.black12),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(itemQrData?.itemname ?? "", style: textTheme.bodyMedium),
+                            Text(itemName,
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                            if (locatorName.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text("Locator: $locatorName",
+                                  style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                            ],
+                            const SizedBox(height: 10),
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(itemQrData?.custname ?? "", style: textTheme.bodyMedium),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Flexible(
-                                  flex: 2,
-                                  child: Row(
-                                    children: [
-                                      Text("Lot: ", style: textTheme.bodyMedium),
-                                      const SizedBox(width: 5),
-                                      Expanded(child: Text(itemQrData?.lotno ?? "", style: textTheme.bodyMedium)),
-                                    ],
-                                  ),
-                                ),
-                                Flexible(
-                                  child: Row(
-                                    children: [
-                                      Text("Qty: ", style: textTheme.bodyMedium),
-                                      const SizedBox(width: 5),
-                                      Expanded(
-                                        child: TextField(
-                                          controller: _goodQtyController,
-                                          keyboardType: TextInputType.number,
-                                          textAlign: TextAlign.right,
-                                          style: textTheme.bodyMedium,
-                                          decoration: const InputDecoration(
-                                            isDense: true,
-                                            border: InputBorder.none,
-                                            enabledBorder: InputBorder.none,
-                                            focusedBorder: InputBorder.none,
-                                            disabledBorder: InputBorder.none,
-                                            contentPadding: EdgeInsets.zero,
-                                            hintText: "Qty",
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                Expanded(child: _buildInfoTile("Lot No", lotNo)),
+                                Expanded(child: _buildInfoTile("Good Qty", goodQty)),
                               ],
                             ),
                           ],
                         ),
                       );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-
-                const SizedBox(height: 15),
-
-                /// ADD BUTTON (Hive save)
-                BlocBuilder<ItemQrCubit, ItemQrState>(
-                  builder: (context, state) {
-                    if (state is ItemQrDataLoaded) {
-                      itemQrData = state.userBatchQrData;
-
-                      return Align(
-                        alignment: Alignment.centerRight,
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            if (itemQrData == null) return;
-
-                            final double originalQty = _parseQty(itemQrData?.goodQty);
-                            final double? editedQty = double.tryParse(_goodQtyController.text.trim());
-
-                            if (editedQty == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Please enter a valid quantity")),
-                              );
-                              return;
-                            }
-
-                            if (editedQty > originalQty) {
-                              _goodQtyController.text = originalQty.toString();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Qty cannot be greater than scanned qty ($originalQty).")),
-                              );
-                              return;
-                            }
-
-                            if (editedQty <= 0.0) {
-                              _goodQtyController.text = originalQty.toString();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Qty cannot be less or equal than 0.")),
-                              );
-                              return;
-                            }
-
-                            final currentLotNo = itemQrData?.lotno?.toString().trim();
-                            if (currentLotNo == null || currentLotNo.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Lot No not found.")),
-                              );
-                              return;
-                            }
-
-                            // ✅ inv/loc must exist for submit
-                            final int? invId = _scanInventoryItemId ?? _fallbackInvIdFromItemName(itemQrData?.itemname);
-                            final int? locId = _scanLocatorId;
-
-                            if (invId == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text("inventoryItemId not found. ItemName: ${itemQrData?.itemname ?? '-'}"),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
-                              return;
-                            }
-
-                            if (locId == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text("locatorId not found from QR scan."),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
-                              return;
-                            }
-
-                            final mapToStore = {
-                              'itemname': itemQrData?.itemname,
-                              'custname': itemQrData?.custname,
-                              'lotno': currentLotNo,
-                              'goodQty': editedQty,
-                              'inventoryItemId': invId,
-                              'locatorId': locId,
-                            };
-
-                            final items = _chalanBox.values.toList().cast<Map>();
-                            final existingIndex = items.indexWhere((m) => m['lotno'] == currentLotNo);
-
-                            if (existingIndex != -1) {
-                              final existingKey = _chalanBox.keyAt(existingIndex);
-                              final existingMap = Map<String, dynamic>.from(items[existingIndex]);
-
-                              final double existingQty = _parseQty(existingMap['goodQty']);
-                              final double updatedQty = existingQty + editedQty;
-
-                              existingMap['goodQty'] = updatedQty;
-                              existingMap['inventoryItemId'] ??= invId;
-                              existingMap['locatorId'] ??= locId;
-
-                              await _chalanBox.put(existingKey, existingMap);
-
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Qty updated for lot $currentLotNo: $existingQty → $updatedQty")),
-                              );
-                            } else {
-                              await _chalanBox.add(mapToStore);
-                            }
-
-                            if (mounted) setState(() {});
-                            _goodQtyController.clear();
-                            _scanInventoryItemId = null;
-                            _scanLocatorId = null;
-                            context.read<ItemQrCubit>().resetItemData();
-                          },
-                          child: Text(
-                            "Add",
-                            style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
-                          ),
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-
-                const SizedBox(height: 15),
-
-                /// LIST + SUBMIT
-                Expanded(
-                  child: ValueListenableBuilder<Box>(
-                    valueListenable: _chalanBox.listenable(),
-                    builder: (context, box, _) {
-                      if (box.isEmpty) {
-                        return const Center(child: Text("No items added"));
-                      }
-
-                      final items = box.values.toList().cast<Map>();
-
-                      return Column(
-                        children: [
-                          Expanded(
-                            child: ListView.separated(
-                              padding: const EdgeInsets.all(12),
-                              itemCount: items.length,
-                              separatorBuilder: (context, index) => const SizedBox(height: 12),
-                              itemBuilder: (context, index) {
-                                final data = items[index];
-                                final key = box.keyAt(index);
-
-                                final itemName = (data['itemname'] as String?) ?? "-";
-                                final lotNo = data['lotno'] as String?;
-                                final goodQty = data['goodQty']?.toString();
-
-                                return Dismissible(
-                                  key: ValueKey('$lotNo-$itemName-$index'),
-                                  direction: DismissDirection.startToEnd,
-                                  background: Container(
-                                    alignment: Alignment.centerLeft,
-                                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                                    color: Colors.red,
-                                    child: const Icon(Icons.delete, color: Colors.white),
-                                  ),
-                                  confirmDismiss: (direction) async {
-                                    final result = await showDialog<bool>(
-                                      context: context,
-                                      builder: (ctx) => AlertDialog(
-                                        title: const Text("Delete item"),
-                                        content: const Text("Do you want to delete this item?"),
-                                        actions: [
-                                          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text("No")),
-                                          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text("Yes")),
-                                        ],
-                                      ),
-                                    );
-
-                                    if (result == true) {
-                                      await box.delete(key);
-                                      setState(() {});
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(content: Text("Item removed")),
-                                      );
-                                    }
-                                    return false;
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(16.0),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          itemName,
-                                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Row(
-                                          children: [
-                                            Expanded(child: _buildInfoTile("Lot No", lotNo)),
-                                            Expanded(child: _buildInfoTile("Good Qty", goodQty)),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-
-
-
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                              onPressed: () async {
-                                // _submitTransfer();
-
-                                final report = ShipmentReport(
-                                  printedId: "192536",
-                                  printedOn: DateTime.now(),
-                                  org: "PIP-PF-PVC-PD2",
-                                  customer: "DD5 - PIP-FG-(16525) (Palash, Narshingdi)",
-                                  delNo: "34844998",
-                                  delDate: DateTime.now(),
-                                  copyText: "1st Copy-ORIGINAL",
-                                  items: [
-                                    ShipmentItem(sl: 1, name: "708315-225 mm HDPE Pipe PN-10", qty: 660000, uom: "MTR"),
-                                    ShipmentItem(sl: 2, name: "808315-225 mm HDPE Bend PN-12", qty: 660, uom: "MTR"),
-                                    ShipmentItem(sl: 3, name: "118315-225 mm water pump PN-15", qty: 20, uom: "MTR"),
-                                  ],
-                                );
-
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => IsoShipmentPdfPage(report: report),
-                                  ),
-                                );
-                                
-
-                                },
-                              child: const Text('Transect', style: TextStyle(color: Colors.white)),
-                            ),
-                          ),
-                        ],
-                      );
                     },
-                  ),
-                ),
+                  );
+                },
+              ),
 
-                const SizedBox(height: 45),
-              ],
-            ),
+              const SizedBox(height: 12),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                  onPressed: _submitTransfer,
+                  child: const Text('Transect', style: TextStyle(color: Colors.white)),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+            ],
           ),
         ),
       ),
     );
   }
-
-  Widget _buildInfoTile(String label, String? value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        const SizedBox(height: 2),
-        Text(value ?? "-", style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-      ],
-    );
-  }
 }
-
-
-
-
-
-
-

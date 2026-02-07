@@ -105,7 +105,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     // normalize (শেষে / থাকলে remove)
     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
 
-    _fetchDepotList();
+    _fetchUserOrgList();
     _initChalanBox();
   }
 
@@ -125,14 +125,7 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
 
 
 
-
-
-
-
-
-
-
-  Future<void> _fetchDepotList() async {
+  Future<void> _fetchUserOrgList() async {
     if (!mounted) return;
 
     setState(() {
@@ -141,28 +134,28 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
     });
 
     try {
-      final res = await http.get(
-        _u('/ords/rpro/invtran/Depot_List'),
-        headers: const {'Accept': 'application/json'},
+      final res = await http.post(
+        _u('/ords/rpro/batch/userorgs'),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({"userid": loggedUser.userId}),
       );
 
       final body = utf8.decode(res.bodyBytes).trim();
 
       if (res.statusCode != 200) {
-        throw Exception("Depot API failed: HTTP ${res.statusCode}");
+        throw Exception("UserOrg API failed: HTTP ${res.statusCode} => $body");
       }
 
-      final responseModel = DepotListResponse.fromRawJson(body);
+      final orgs = DepotModel.listFromRawJson(body);
 
-      final depots = responseModel.items
-          .where((d) => d.organizationName.trim().isNotEmpty)
-          .toList()
-        ..sort((a, b) => a.organizationName.compareTo(b.organizationName));
+      // final orgs = responseModel.items
+      //   ..sort((a, b) => a.organizationName.compareTo(b.organizationName));
 
       if (!mounted) return;
-      setState(() {
-        _depotList = depots;
-      });
+      setState(() => _depotList = orgs);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -174,6 +167,14 @@ class _OmC8ScreenBodyState extends State<OmC9ScreenBody> {
       setState(() => _isLoadingDepot = false);
     }
   }
+
+
+
+
+
+
+
+
 
 
 
