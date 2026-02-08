@@ -20,54 +20,12 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import '../../../../app_data/models/depot_model.dart';
 import '../../../../common_widgets/custom_dropdown_search.dart';
 import 'bloc/shipment_item_bloc.dart';
+import 'models/in_transit_row.dart';
 
 /// ===============================
 /// ✅ Intransit API Row Model
 /// ===============================
-class IntransitRow {
-  final String organizationCode;
-  final int organizationId;
-  final int inventoryItemId;
-  final String itemCode;
-  final String itemName;
-  final String lotNo;
-  final double rackQty;
-  final String subinventory;
-  final int rackLocatorId;
-  final String rackLocator;
 
-  IntransitRow({
-    required this.organizationCode,
-    required this.organizationId,
-    required this.inventoryItemId,
-    required this.itemCode,
-    required this.itemName,
-    required this.lotNo,
-    required this.rackQty,
-    required this.subinventory,
-    required this.rackLocatorId,
-    required this.rackLocator,
-  });
-
-  static int _toInt(dynamic v) => int.tryParse(v?.toString() ?? '') ?? 0;
-  static double _toDouble(dynamic v) =>
-      (v is num) ? v.toDouble() : (double.tryParse(v?.toString() ?? '') ?? 0);
-
-  factory IntransitRow.fromJson(Map<String, dynamic> json) {
-    return IntransitRow(
-      organizationCode: (json['ORGANIZATION_CODE'] ?? '').toString(),
-      organizationId: _toInt(json['ORGANIZATION_ID']),
-      inventoryItemId: _toInt(json['INVENTORY_ITEM_ID']),
-      itemCode: (json['ITEM_CODE'] ?? '').toString(),
-      itemName: (json['ITEM_NAME'] ?? '').toString(),
-      lotNo: (json['LOTNO'] ?? '').toString(),
-      rackQty: _toDouble(json['RACK_QTY']),
-      subinventory: (json['SUBINVENTORY'] ?? '').toString(),
-      rackLocatorId: _toInt(json['RACK_LOCATOR_ID']),
-      rackLocator: (json['RACKLOCATOR'] ?? '').toString(),
-    );
-  }
-}
 
 class OmC10AScreen extends StatelessWidget {
   const OmC10AScreen({super.key, required this.fromName});
@@ -607,6 +565,144 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
 
 
+  // =========================
+// ✅ Add button API chaining state
+// =========================
+  bool _isAdding = false;
+
+  static const String _egoBase = "https://ego.rflgroupbd.com:8077";
+
+// qty string nicely (2.0 -> "2", 2.5 -> "2.5")
+  String _fmtQty(double v) {
+    if (v % 1 == 0) return v.toInt().toString();
+    return v.toString();
+  }
+
+// normalize map keys: "Shipment No" == "shipment_no" etc.
+  String _normKey(String s) =>
+      s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+
+  String? _readAnyKey(Map m, List<String> candidates) {
+    final candNorm = candidates.map(_normKey).toList();
+    for (final k in m.keys) {
+      final kn = _normKey(k.toString());
+      final idx = candNorm.indexOf(kn);
+      if (idx != -1) return (m[k] ?? '').toString().trim();
+    }
+    return null;
+  }
+
+  /// ===============================
+  /// ✅ 1) Get Shipment No (Depot_Prod_Transfer)
+  /// ===============================
+  Future<String> _fetchShipmentNumber() async {
+    final url = Uri.parse("$_egoBase/ords/rpro/invtran/Depot_Prod_Transfer");
+
+    final req = http.Request('GET', url);
+    req.body = '';
+    req.headers.addAll(const {'Accept': 'application/json'});
+    req.followRedirects = true;
+    req.maxRedirects = 3;
+
+    final resp = await req.send();
+    final body = await resp.stream.bytesToString();
+
+    debugPrint("✅ SHIPMENT GET => $url");
+    debugPrint("SHIPMENT HTTP ${resp.statusCode} => "
+        "${body.length > 500 ? body.substring(0, 500) : body}");
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception("Depot_Prod_Transfer failed: HTTP ${resp.statusCode} => $body");
+    }
+
+    final decoded = _safeJsonDecode(body);
+
+    // response can be: [ { "Shipment No": "419579" } ]  OR  { ... } containing an array
+    List list = [];
+    if (decoded is List) {
+      list = decoded;
+    } else if (decoded is Map) {
+      // try find first List value inside map
+      for (final v in decoded.values) {
+        if (v is List) {
+          list = v;
+          break;
+        }
+      }
+    }
+
+    if (list.isEmpty || list.first is! Map) {
+      throw Exception("Shipment response invalid (no list found).");
+    }
+
+    final first = Map<String, dynamic>.from(list.first as Map);
+
+    final shipmentNo = _readAnyKey(first, const [
+      "Shipment No",
+      "SHIPMENT_NO",
+      "shipment_no",
+      "shipment_number",
+      "SHIPMENT_NUMBER",
+    ]);
+
+    if (shipmentNo == null || shipmentNo.isEmpty) {
+      throw Exception("Shipment No not found in response.");
+    }
+
+    return shipmentNo;
+  }
+
+  /// ===============================
+  /// ✅ 2) PUT Intransit_shipment (with Shipment No)
+  /// ===============================
+  Future<void> _putIntransitShipment({
+    required int organizationId,
+    required int inventoryItemId,
+    required String subinventoryCode,
+    required int locatorId,
+    required String lotNumber,
+    required double quantity,
+    required String userName,
+    required String shipmentNumber,
+  }) async {
+    final uri = Uri.parse("$_egoBase/ords/rpro/invtran/Intransit_shipment").replace(
+      queryParameters: {
+        'p_organization_id': organizationId.toString(),
+        'p_inventory_item_id': inventoryItemId.toString(),
+        'p_subinventory_code': subinventoryCode,
+        'p_locator_id': locatorId.toString(),
+        'p_lot_number': lotNumber,
+        'p_quantity': _fmtQty(quantity),
+        'p_user_name': userName,
+        'p_shipment_number': shipmentNumber,
+      },
+    );
+
+    final req = http.Request('PUT', uri);
+    req.body = '';
+    req.headers.addAll(const {'Accept': 'application/json'});
+    req.followRedirects = true;
+    req.maxRedirects = 3;
+
+    final resp = await req.send();
+    final body = await resp.stream.bytesToString();
+
+    debugPrint("✅ INTRANSIT PUT => $uri");
+    debugPrint("INTRANSIT PUT HTTP ${resp.statusCode} => "
+        "${body.length > 500 ? body.substring(0, 500) : body}");
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception("Intransit PUT failed: HTTP ${resp.statusCode} => $body");
+    }
+  }
+
+
+
+
+
+
+
+
 
   Future<bool> _handleWillPop() async {
     if (!_isBoxReady) return true;
@@ -1081,7 +1177,70 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                   return Align(
                     alignment: Alignment.centerRight,
                     child: ElevatedButton(
+
+
+
+
+
+
+
+
+                      // onPressed: () async {
+                      //   if (_intransitRows.isEmpty) {
+                      //     ScaffoldMessenger.of(context).showSnackBar(
+                      //       const SnackBar(
+                      //         content: Text("lot_trn_data list empty. Scan again."),
+                      //         backgroundColor: Colors.red,
+                      //       ),
+                      //     );
+                      //     return;
+                      //   }
+                      //
+                      //   final picked = _intransitRows[_selectedIntransitIndex];
+                      //   final lot = (itemQrData?.lotno ?? "").toString().trim();
+                      //   if (lot.isEmpty) {
+                      //     ScaffoldMessenger.of(context).showSnackBar(
+                      //       const SnackBar(content: Text("Lot No not found.")),
+                      //     );
+                      //     return;
+                      //   }
+                      //
+                      //   final k = _rowKey(picked);
+                      //   final double editedQty =
+                      //   (_rackEdited[k] ?? picked.rackQty);
+                      //
+                      //   if (editedQty <= 0.0) {
+                      //     ScaffoldMessenger.of(context).showSnackBar(
+                      //       const SnackBar(
+                      //         content: Text("Rack QTY must be > 0"),
+                      //         backgroundColor: Colors.red,
+                      //       ),
+                      //     );
+                      //     return;
+                      //   }
+                      //
+                      //   final mapToStore = {
+                      //     'itemname': itemQrData?.itemname,
+                      //     'custname': itemQrData?.custname,
+                      //     'lotno': lot,
+                      //     'goodQty': editedQty,
+                      //     'inventoryItemId': picked.inventoryItemId,
+                      //     'locatorId': picked.rackLocatorId,
+                      //     'locatorName': picked.rackLocator,
+                      //     'subinventory': picked.subinventory,
+                      //   };
+                      //
+                      //   await _chalanBox.add(mapToStore);
+                      //   if (mounted) setState(() {});
+                      // },
+
+
+
+
+
                       onPressed: () async {
+                        if (_isAdding) return;
+
                         if (_intransitRows.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -1094,6 +1253,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
                         final picked = _intransitRows[_selectedIntransitIndex];
                         final lot = (itemQrData?.lotno ?? "").toString().trim();
+
                         if (lot.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text("Lot No not found.")),
@@ -1102,8 +1262,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                         }
 
                         final k = _rowKey(picked);
-                        final double editedQty =
-                        (_rackEdited[k] ?? picked.rackQty);
+                        final double editedQty = (_rackEdited[k] ?? picked.rackQty);
 
                         if (editedQty <= 0.0) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1115,22 +1274,105 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                           return;
                         }
 
-                        final mapToStore = {
-                          'itemname': itemQrData?.itemname,
-                          'custname': itemQrData?.custname,
-                          'lotno': lot,
-                          'goodQty': editedQty,
-                          'inventoryItemId': picked.inventoryItemId,
-                          'locatorId': picked.rackLocatorId,
-                          'locatorName': picked.rackLocator,
-                          'subinventory': picked.subinventory,
-                        };
+                        final subinv = picked.subinventory.toString().trim();
+                        if (subinv.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Subinventory missing from picked rack."),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
 
-                        await _chalanBox.add(mapToStore);
-                        if (mounted) setState(() {});
+                        final orgIdToSend = (picked.organizationId != 0)
+                            ? picked.organizationId
+                            : (_selectedFromDepot?.organizationId ?? 0);
+
+                        if (orgIdToSend == 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Organization ID not found."),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
+                        setState(() => _isAdding = true);
+
+                        try {
+                          // ✅ 1) first hit Depot_Prod_Transfer
+                          final shipmentNo = await _fetchShipmentNumber();
+
+                          // ✅ 2) then hit PUT Intransit_shipment with that shipmentNo
+                          await _putIntransitShipment(
+                            organizationId: orgIdToSend,
+                            inventoryItemId: picked.inventoryItemId,
+                            subinventoryCode: subinv,
+                            locatorId: picked.rackLocatorId,
+                            lotNumber: lot,
+                            quantity: editedQty,
+                            userName: loggedUser.userId.toString(), // ✅ 506618
+                            shipmentNumber: shipmentNo,
+                          );
+
+                          // ✅ success হলে তারপর Hive add
+                          final mapToStore = {
+                            'itemname': itemQrData?.itemname,
+                            'custname': itemQrData?.custname,
+                            'lotno': lot,
+                            'goodQty': editedQty,
+                            'inventoryItemId': picked.inventoryItemId,
+                            'locatorId': picked.rackLocatorId,
+                            'locatorName': picked.rackLocator,
+                            'subinventory': picked.subinventory,
+                            'shipmentNo': shipmentNo, // ✅ keep it
+                            'orgId': orgIdToSend,
+                          };
+
+                          await _chalanBox.add(mapToStore);
+                          if (mounted) setState(() {});
+
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text("Added successfully. Shipment No: $shipmentNo"),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text("Add failed: $e"),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isAdding = false);
+                        }
                       },
+
+
+
+
+
+
+
+
+
+
+
                       child: Text("Add",
                           style: textTheme.bodyMedium!.copyWith(color: appTheme.white)),
+
+
+
+
+
                     ),
                   );
                 },
