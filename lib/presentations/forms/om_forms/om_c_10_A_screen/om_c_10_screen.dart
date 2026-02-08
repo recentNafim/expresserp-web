@@ -708,22 +708,26 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              r.itemName.isNotEmpty ? r.itemName : "Item",
+              r.itemName.isNotEmpty ? r.itemCode+"-"+r.itemName : "Item",
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 10),
 
-            _kv("On Hand:", r.rackQty.toString()),
-            const SizedBox(height: 8),
-            _kv("Locator:", locatorText),
-            const SizedBox(height: 8),
+
             _kv("Org:", "${r.organizationCode}"),
             const SizedBox(height: 8),
             _kv("Subinventory:", r.subinventory.isEmpty ? "-" : r.subinventory),
-
             const SizedBox(height: 12),
+
+            _kv("Locator:", locatorText),
+            const SizedBox(height: 8),
+            _kv("On Hand:", r.rackQty.toString()),
+
+            const SizedBox(height: 8),
+
+
 
             TextField(
               controller: ctrl,
