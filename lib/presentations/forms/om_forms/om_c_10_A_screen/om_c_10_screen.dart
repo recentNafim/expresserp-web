@@ -1051,7 +1051,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                           Padding(
                             padding: const EdgeInsets.only(top: 10, bottom: 8),
                             child: Text(
-                              "lot_trn_data (${_intransitRows.length})",
+                              "found in ${_intransitRows.length} racks",
                               style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),

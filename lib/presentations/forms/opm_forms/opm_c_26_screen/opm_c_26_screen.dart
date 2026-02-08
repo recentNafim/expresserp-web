@@ -502,12 +502,12 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   controller: _itemCodeController,
                                   focusNode: _itemCodeFocusNode,
                                   labelText: "Item Code",
-                                  validator: (value) {
-                                    if (value == null || value.isEmpty) {
-                                      return "Enter Item Code";
-                                    }
-                                    return null;
-                                  },
+                                  // validator: (value) {
+                                  //   if (value == null || value.isEmpty) {
+                                  //     return "Enter Item Code";
+                                  //   }
+                                  //   return null;
+                                  // },
                                 ),
                               ),
                               const SizedBox(
