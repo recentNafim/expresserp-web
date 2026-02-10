@@ -88,7 +88,7 @@ class _InvC7ScreenBodyState extends State<InvC7ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv7"+widget.fromName),
       body: BlocListener<MOReqSaveBloc, MOReqSaveState>(
         listener: (context, state) {
           if (state is MOReqSaveSuccess) {

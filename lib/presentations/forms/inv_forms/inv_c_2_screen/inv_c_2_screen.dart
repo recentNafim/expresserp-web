@@ -69,7 +69,7 @@ class _InvC2ScreenBodyState extends State<InvC2ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv2"+widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         child: Column(

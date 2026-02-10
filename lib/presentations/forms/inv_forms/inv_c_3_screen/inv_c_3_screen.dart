@@ -98,7 +98,7 @@ class _InvC3ScreenBodyState extends State<InvC3ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName), //Locator Create
+      appBar: CommonAppBar(appBartitle: "inv3"+widget.fromName), //Locator Create
       body: BlocListener<LocatorBloc, LocatorState>(
         listener: (context, state) {
           if (state is LocatorSuccess) {

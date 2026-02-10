@@ -162,7 +162,7 @@ class _InterOrgTransferBodyState extends State<InterOrgTransferBody> {
         )
       ],
       child: Scaffold(
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle: "inv1"+widget.fromName),
         body: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: 20,
