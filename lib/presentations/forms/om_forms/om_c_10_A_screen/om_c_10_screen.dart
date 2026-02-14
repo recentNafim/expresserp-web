@@ -122,6 +122,30 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
 
 
+  Future<void> _deleteIntransitShipmentByShipmentNo(String shipmentNo) async {
+    final uri = Uri.parse("$_egoBase/ords/rpro/invtran/Intransit_shipment")
+        .replace(queryParameters: {
+      'p_shipment_number': shipmentNo.trim(),
+    });
+
+    final req = http.Request('DELETE', uri);
+    req.body = '';
+    req.headers.addAll(const {'Accept': 'application/json'});
+    req.followRedirects = true;
+    req.maxRedirects = 3;
+
+    final resp = await req.send();
+    final body = await resp.stream.bytesToString();
+
+    debugPrint("✅ INTRANSIT DELETE => $uri");
+    debugPrint("DELETE HTTP ${resp.statusCode} => "
+        "${body.length > 500 ? body.substring(0, 500) : body}");
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw Exception("Delete failed: HTTP ${resp.statusCode} => $body");
+    }
+  }
+
 
 
 
@@ -725,6 +749,45 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     }
   }
 
+
+
+
+
+
+
+  // Future<bool> _handleWillPop() async {
+  //   if (!_isBoxReady) return true;
+  //   if (_chalanBox.isEmpty) return true;
+  //
+  //   final shouldLeave = await showDialog<bool>(
+  //     context: context,
+  //     builder: (ctx) => AlertDialog(
+  //       title: const Text("Confirmation"),
+  //       content: const Text("Do you want to go back without submitting???"),
+  //       actions: [
+  //         TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text("No")),
+  //         TextButton(
+  //           onPressed: () async {
+  //             await _chalanBox.clear();
+  //             _resetShipmentNo(); // ✅ IMPORTANT
+  //             if (mounted) setState(() {});
+  //             Navigator.of(ctx).pop(true);
+  //           },
+  //           child: const Text("Yes"),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  //
+  //   return shouldLeave ?? false;
+  // }
+
+
+  bool _isExitDeleting = false;
+
+
+
+
   Future<bool> _handleWillPop() async {
     if (!_isBoxReady) return true;
     if (_chalanBox.isEmpty) return true;
@@ -735,15 +798,61 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
         title: const Text("Confirmation"),
         content: const Text("Do you want to go back without submitting???"),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text("No")),
           TextButton(
-            onPressed: () async {
-              await _chalanBox.clear();
-              _resetShipmentNo(); // ✅ IMPORTANT
-              if (mounted) setState(() {});
-              Navigator.of(ctx).pop(true);
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text("No"),
+          ),
+          TextButton(
+            onPressed: _isExitDeleting
+                ? null
+                : () async {
+              final sn = _resolveShipmentNoForSubmit();
+
+              // shipment no না পেলে delete করা যাবে না => hive clear হবে না
+              if (sn == null || sn.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text("Shipment No not found. Can't delete."),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+                return; // ✅ dialog open থাকবে, page এ থাকবে
+              }
+
+              setState(() => _isExitDeleting = true);
+
+              try {
+                // ✅ 1) আগে DELETE call
+                await _deleteIntransitShipmentByShipmentNo(sn);
+
+                // ✅ 2) DELETE success হলে তবেই Hive clear
+                await _chalanBox.clear();
+                _resetShipmentNo();
+
+                if (mounted) setState(() {});
+                Navigator.of(ctx).pop(true); // ✅ allow back
+              } catch (e) {
+                // ❌ DELETE fail => hive clear হবে না, back হবে না
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text("Delete failed. Not cleared. $e"),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+                // ✅ dialog open থাকবে, user আবার try করতে পারবে
+              } finally {
+                if (mounted) setState(() => _isExitDeleting = false);
+              }
             },
-            child: const Text("Yes"),
+            child: _isExitDeleting
+                ? const SizedBox(
+              height: 16,
+              width: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+                : const Text("Yes"),
           ),
         ],
       ),
@@ -751,6 +860,11 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
     return shouldLeave ?? false;
   }
+
+
+
+
+
 
   double _parseQty(dynamic value) {
     if (value == null) return 0.0;
@@ -1036,7 +1150,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                 children: [
                   Expanded(
                     child: CustomDropdownSearch<DepotModel>(
-                      hintText: "Select Customer PO",
+                      hintText: "Select From Organization",
                       value: _selectedFromDepot,
                       enabled: !_isLoadingDepot && _depotList.isNotEmpty && !_hasChalanItems,
                       items: _depotList
@@ -1052,7 +1166,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                         });
                       },
                       validator: (value) {
-                        if (value == null) return "Please Select Customer PO";
+                        if (value == null) return "Please Select From Organization";
                         return null;
                       },
                     ),
@@ -1064,7 +1178,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                 children: [
                   Expanded(
                     child: CustomDropdownSearch<DepotModel>(
-                      hintText: "Select Organization",
+                      hintText: "Select to Organization",
                       value: _selectedToDepot,
                       enabled: !_isLoadingDepot && _depotList.isNotEmpty && !_hasChalanItems,
                       items: _depotList

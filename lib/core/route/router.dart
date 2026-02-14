@@ -70,6 +70,7 @@ import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user
 import 'package:pran_rfl_erp/presentations/user_profile/user_profile_update_screen/user_profile_update_screen.dart';
 
 import '../../presentations/company_switch/company_select_login_screen.dart';
+import '../../presentations/forms/inv_forms/inv_c_15_screen/inv_c_15_screen.dart';
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
 import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
 import '../../presentations/forms/om_forms/om_c_12_screen/om_c_12_screen.dart';
@@ -552,6 +553,17 @@ class AppNavigation {
           return InvC14Screen(fromName: state.extra as String);
         },
       ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: InvC15Screen.routePath,
+        name: InvC15Screen.routeName,
+        builder: (context, state) {
+          return InvC15Screen(fromName: state.extra as String);
+        },
+      ),
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: SysAdminC1Screen.routePath,
