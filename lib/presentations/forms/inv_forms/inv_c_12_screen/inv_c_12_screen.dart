@@ -119,7 +119,7 @@ class _InvC12ScreenBodyState extends State<InvC12ScreenBody> {
         ),
       ],
       child: Scaffold(
-        appBar: CommonAppBar(appBartitle: widget.fromName),
+        appBar: CommonAppBar(appBartitle:  "inv12"+widget.fromName),
         body: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(

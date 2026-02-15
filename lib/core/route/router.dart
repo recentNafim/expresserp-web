@@ -529,6 +529,10 @@ class AppNavigation {
           return InvC11Screen(fromName: state.extra as String);
         },
       ),
+
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: InvC12Screen.routePath,
@@ -537,6 +541,14 @@ class AppNavigation {
           return InvC12Screen(fromName: state.extra as String);
         },
       ),
+
+
+
+
+
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: InvC13Screen.routePath,
@@ -551,6 +563,17 @@ class AppNavigation {
         name: InvC14Screen.routeName,
         builder: (context, state) {
           return InvC14Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: "/INV-C-17-SCREEN",
+        name: "INV-C-17-SCREEN",
+        builder: (context, state) {
+          return OmC10AScreen(fromName: state.extra as String);
         },
       ),
 
