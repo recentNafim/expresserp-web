@@ -254,9 +254,9 @@ Future<Uint8List> buildIsoShipmentPdf(
             child: pw.Text("ISO Shipment Print Rpt", style: t(12, bold: true)),
           ),
           pw.SizedBox(height: 10),
-          pw.Text("ORG : ${report.org}", style: t(10)),
+          pw.Text("From ORG : ${report.org}", style: t(10)),
           pw.SizedBox(height: 4),
-          pw.Text("Customer : ${report.customer}", style: t(10)),
+          pw.Text("To ORG : ${report.customer}", style: t(10)),
           pw.SizedBox(height: 10),
           pw.Table(
             columnWidths: const {
@@ -266,14 +266,14 @@ Future<Uint8List> buildIsoShipmentPdf(
             },
             children: [
               pw.TableRow(children: [
-                pw.Text("Del No", style: t(10)),
+                pw.Text("Shipment No", style: t(10)),
                 pw.Text(":", style: t(10)),
                 pw.Text(report.delNo, style: t(10)),
               ]),
               pw.TableRow(children: [
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 2),
-                  child: pw.Text("Date", style: t(10)),
+                  child: pw.Text("Shipment Date", style: t(10)),
                 ),
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 2),
@@ -352,7 +352,7 @@ Future<Uint8List> buildIsoShipmentPdf(
           ),
           pw.SizedBox(height: 6),
           pw.Text(
-            "T.Lines: ${report.items.length}   T.Qty: $totalQty",
+            "T.Qty: $totalQty",
             style: t(10),
           ),
           pw.SizedBox(height: 18),
@@ -398,15 +398,15 @@ Future<Uint8List> buildIsoShipmentPdf(
         pw.Divider(thickness: 0.7),
 
         pw.Text("Printed: $printedFmt", style: t(8)),
-        pw.Text("ORG: ${report.org}", style: t(8)),
+        pw.Text("From ORG: ${report.org}", style: t(8)),
         pw.SizedBox(height: 2),
 
-        pw.Text("Customer:", style: t(8, bold: true)),
+        pw.Text("To ORG:", style: t(8, bold: true)),
         pw.Text(report.customer, style: t(8)),
 
         pw.SizedBox(height: 4),
-        pw.Text("Del No: ${report.delNo}", style: t(8)),
-        pw.Text("Date  : $delDateFmt", style: t(8)),
+        pw.Text("Shipment No: ${report.delNo}", style: t(8)),
+        pw.Text("Shipment Date  : $delDateFmt", style: t(8)),
         pw.Text("Copy  : ${report.copyText}", style: t(8)),
         pw.Divider(thickness: 0.7),
 
@@ -453,7 +453,7 @@ Future<Uint8List> buildIsoShipmentPdf(
         }),
 
         pw.Divider(thickness: 0.7),
-        pw.Text("Lines: ${report.items.length}", style: t(9, bold: true)),
+        // pw.Text("Lines: ${report.items.length}", style: t(9, bold: true)),
         pw.Text("Total Qty: $totalQty", style: t(9, bold: true)),
         pw.SizedBox(height: 6),
 
