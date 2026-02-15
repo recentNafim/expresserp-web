@@ -23,6 +23,7 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import '../../../../app_data/models/depot_model.dart';
 import '../../../../common_widgets/custom_dropdown_search.dart';
 import 'bloc/shipment_item_bloc.dart';
+import 'bloc/widgets/iso_shipment_print.dart';
 import 'models/in_transit_row.dart';
 
 class OmC10AScreen extends StatelessWidget {
@@ -877,9 +878,152 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
 
 
+  // Future<void> _submitTransfer() async {
+  //   if (_isSubmitting) return;
+  //
+  //   if (!_isBoxReady || _chalanBox.isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text("No items found. Please add items first.")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   if (_selectedToDepot == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text("Please select To Organization.")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final snStr = _resolveShipmentNoForSubmit();
+  //   if (snStr == null || snStr.isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text("Shipment No not found. Add at least 1 item first.")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final snInt = int.tryParse(snStr);
+  //   if (snInt == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(content: Text("Invalid Shipment No: $snStr")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final toOrgId = _selectedToDepot!.organizationId; // ✅ P_T_ORGANIZATION_ID
+  //   final userId = loggedUser.userId.toString();      // ✅ p_userid
+  //
+  //   setState(() => _isSubmitting = true);
+  //
+  //   try {
+  //     final res = await _postTransectShipment(
+  //       shipmentNumber: snInt,
+  //       toOrganizationId: toOrgId,
+  //       userId: userId,
+  //     );
+  //
+  //     // ✅ OPTIONAL: যদি API status/message দেয়
+  //     final status = (res['status'] ?? res['STATUS'] ?? '').toString();
+  //     final message = (res['message'] ?? res['MESSAGE'] ?? '').toString();
+  //
+  //     // ✅ success হলে সব clear + shipment reset
+  //     await _chalanBox.clear();
+  //     _resetShipmentNo();
+  //
+  //     // UI reset (optional but clean)
+  //     setState(() {
+  //       _intransitRows = [];
+  //       _selectedIntransitIndex = 0;
+  //       _intransitError = null;
+  //       itemQrData = null;
+  //       _goodQtyController.clear();
+  //     });
+  //
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text(
+  //           (status.isNotEmpty || message.isNotEmpty)
+  //               ? "Transect success. $status $message"
+  //               : "Transect success. Shipment No: $snInt",
+  //         ),
+  //         backgroundColor: Colors.green,
+  //       ),
+  //     );
+  //   } catch (e) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(content: Text("Transect failed: $e"), backgroundColor: Colors.red),
+  //     );
+  //   } finally {
+  //     if (mounted) setState(() => _isSubmitting = false);
+  //   }
+  // }
+
+
+
+
+
+
+
+
+
+
+  // ✅ Hive data থেকে ShipmentReport বানানোর helper
+  ShipmentReport _buildReportFromHive({
+    required int shipmentNo,
+    required List<Map> hiveItems,
+  }) {
+    // org/customer default fallback
+    final orgName =
+        _selectedFromDepot?.organizationName ??
+            _selectedFromDepot?.organizationCode ??
+            "ORG";
+
+    final customer =
+    (hiveItems.isNotEmpty ? (hiveItems.first['custname'] ?? '') : '')
+        .toString()
+        .trim();
+
+    num _toNum(dynamic v) {
+      if (v == null) return 0;
+      if (v is num) return v;
+      return num.tryParse(v.toString()) ?? 0;
+    }
+
+    final items = <ShipmentItem>[];
+    for (int i = 0; i < hiveItems.length; i++) {
+      final m = hiveItems[i];
+
+      final name = (m['itemname'] ?? '-').toString();
+      final qty = _toNum(m['goodQty']);
+      final uom = (m['uom'] ?? m['UOM'] ?? '-').toString(); // আপনার map এ uom না থাকলে "-" থাকবে
+
+      items.add(
+        ShipmentItem(
+          sl: i + 1,
+          name: name,
+          qty: qty,
+          uom: uom,
+        ),
+      );
+    }
+
+    return ShipmentReport(
+      printedId: "Shipment No: $shipmentNo",
+      printedOn: DateTime.now(),
+      org: orgName,
+      customer: customer.isNotEmpty ? customer : "Customer",
+      delNo: shipmentNo.toString(),          // চাইলে অন্য field বসান
+      delDate: DateTime.now(),              // চাইলে server date বসান
+      copyText: "ORIGINAL",                 // চাইলে "OFFICE COPY" etc.
+      items: items,
+    );
+  }
+
   Future<void> _submitTransfer() async {
     if (_isSubmitting) return;
 
+    // 1) Basic validations
     if (!_isBoxReady || _chalanBox.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("No items found. Please add items first.")),
@@ -895,14 +1039,14 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     }
 
     final snStr = _resolveShipmentNoForSubmit();
-    if (snStr == null || snStr.isEmpty) {
+    if (snStr == null || snStr.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Shipment No not found. Add at least 1 item first.")),
       );
       return;
     }
 
-    final snInt = int.tryParse(snStr);
+    final snInt = int.tryParse(snStr.trim());
     if (snInt == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Invalid Shipment No: $snStr")),
@@ -916,47 +1060,68 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     setState(() => _isSubmitting = true);
 
     try {
+      // 2) Transect API call
       final res = await _postTransectShipment(
         shipmentNumber: snInt,
         toOrganizationId: toOrgId,
         userId: userId,
       );
 
-      // ✅ OPTIONAL: যদি API status/message দেয়
-      final status = (res['status'] ?? res['STATUS'] ?? '').toString();
-      final message = (res['message'] ?? res['MESSAGE'] ?? '').toString();
+      // ✅ Transect success হওয়ার সাথে সাথেই Hive snapshot নিন (clear করার আগে)
+      final hiveItemsSnapshot =
+      _chalanBox.values.whereType<Map>().cast<Map>().toList();
 
-      // ✅ success হলে সব clear + shipment reset
+      // ✅ এখানেই report বানানো হবে
+      final report = _buildReportFromHive(
+        shipmentNo: snInt,
+        hiveItems: hiveItemsSnapshot,
+      );
+
+      // 3) Clear + reset
       await _chalanBox.clear();
       _resetShipmentNo();
 
-      // UI reset (optional but clean)
+      if (!mounted) return;
+
       setState(() {
         _intransitRows = [];
         _selectedIntransitIndex = 0;
         _intransitError = null;
         itemQrData = null;
         _goodQtyController.clear();
+        _isSubmitting = false; // ✅ আগে spinner off
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            (status.isNotEmpty || message.isNotEmpty)
-                ? "Transect success. $status $message"
-                : "Transect success. Shipment No: $snInt",
+      // 4) ✅ আপনার widget call (PDF preview/print page)
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => IsoShipmentPdfPage(
+            report: report,
+            initialTarget: PrintTarget.a4, // চাইলে PrintTarget.pos80 দিন
           ),
-          backgroundColor: Colors.green,
         ),
       );
+
     } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Transect failed: $e"), backgroundColor: Colors.red),
       );
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      // safety: যদি কোনোভাবে true থেকে যায়
+      if (mounted && _isSubmitting) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
+
+
+
+
+
 
 
 
