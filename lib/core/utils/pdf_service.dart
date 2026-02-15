@@ -11,6 +11,9 @@ class PdfService {
   static Future<Uint8List> createBatchQrPdf(
     UserBatchQrData userBatchQrData,
   ) async {
+
+    debugPrint("++++++++++++pdf creating : ${userBatchQrData}+++++++++++++++++++++++++++");
+
     final pdf = pw.Document();
 
     pdf.addPage(
@@ -229,6 +232,7 @@ class PdfService {
 
   static Future<Uint8List> createGrnQrPdf(GrnQr grnQrData) async {
     final pdf = pw.Document();
+
 
 
     debugPrint("++++++++++data in pdf ++++++${grnQrData.toJson().toString()}+++++++++++++++++++");

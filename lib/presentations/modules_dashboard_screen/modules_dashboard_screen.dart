@@ -342,25 +342,25 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                     children: [
 
 
-                      IconButton(
-                        tooltip: "About",
-                        icon: const Icon(Icons.info_outline),
-                        onPressed: () {
+                      // IconButton(
+                      //   tooltip: "About",
+                      //   icon: const Icon(Icons.info_outline),
+                      //   onPressed: () {
+                      //
+                      //
+                      //     Navigator.push(
+                      //       context,
+                      //       MaterialPageRoute<void>(
+                      //         builder: (context) =>  const ExpressErpAboutScreen(),
+                      //       ),
+                      //     );
+                      //
+                      //
+                      //
+                      //   },
+                      // ),
 
-
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(
-                              builder: (context) =>  const ExpressErpAboutScreen(),
-                            ),
-                          );
-
-
-
-                        },
-                      ),
-
-
+                      SizedBox(width: 10,),
 
 
 

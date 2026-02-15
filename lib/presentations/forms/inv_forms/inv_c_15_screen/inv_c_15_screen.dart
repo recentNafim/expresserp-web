@@ -19,6 +19,7 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/rack_qr_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_11_screen/bloc/grn_on_hand_qty_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_11_screen/bloc/grn_rcv_bloc.dart';
+import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_15_screen/widgets/inv_c15_pdf_service.dart';
 
 import '../../../../core/utils/healper_functions.dart';
 
@@ -123,7 +124,11 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     locatorFocus.unfocus();
   }
 
-  void _submit() {
+
+
+
+
+  Future<void> _submit() async {
     if (_isSubmitting) return;
 
     final isValid = _formKey.currentState?.validate() ?? false;
@@ -131,26 +136,50 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
     setState(() => _isSubmitting = true);
 
-    final payload = {
-      "ITEM_NAME": itemNameController.text.trim(),
-      "ITEM_CODE": itemCodeController.text.trim(),
-      "UNITS_PER_BOX": unitPerBoxController.text.trim(),
-      "PER_UNIT_WEIGHT": perUnitWeightController.text.trim(),
-      "DIMENSION": dimensionController.text.trim(),
-      "LOCATOR": locatorController.text.trim(),
-    };
+    try {
+      // ✅ Build data from form fields
+      final data = InvC15LabelData(
+        itemName: itemNameController.text.trim(),
+        itemCode: itemCodeController.text.trim(),
+        unitsPerBox: unitPerBoxController.text.trim(),
+        perUnitPrice: perUnitWeightController.text.trim(),
+        dimension: dimensionController.text.trim(),
+        locator: locatorController.text.trim(),
+      );
 
-    log("INV-C-15 FORM DATA => $payload");
+      log("INV-C-15 FORM DATA => ${data.toJson()}");
 
-    // TODO: তোমার GrnRcvBloc event এখানে বসবে
-    // context.read<GrnRcvBloc>().add(YourSubmitEvent(payload: payload));
+      // ✅ Option B: Preview + Print (No file save, No open_filex)
+      await InvC15PdfService.previewAndPrint(data);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Form Validated ✅ (submit event TODO)")),
-    );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Print Preview Opened ✅")),
+      );
 
-    setState(() => _isSubmitting = false);
+      // চাইলে preview/print এর পরে form reset করতে পারো
+      // _resetForm();
+    } catch (e, st) {
+      log("INV-C-15 PDF/PRINT ERROR => $e", stackTrace: st);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("PDF/Print Failed: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
+
+
+
+
+
+
+
 
   @override
   Widget build(BuildContext context) {
@@ -297,29 +326,29 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                   const SizedBox(height: 18),
 
                   // ===== Submit button =====
-                  // SizedBox(
-                  //   width: double.infinity,
-                  //   height: 48,
-                  //   child: ElevatedButton(
-                  //     style: ElevatedButton.styleFrom(
-                  //       backgroundColor: appTheme.primary,
-                  //       shape: RoundedRectangleBorder(
-                  //         borderRadius: BorderRadius.circular(12),
-                  //       ),
-                  //     ),
-                  //     onPressed: _isSubmitting ? null : _submit,
-                  //     child: _isSubmitting
-                  //         ? const SizedBox(
-                  //       height: 18,
-                  //       width: 18,
-                  //       child: CircularProgressIndicator(strokeWidth: 2),
-                  //     )
-                  //         : const Text(
-                  //       "Submit",
-                  //       style: TextStyle(color: Colors.white),
-                  //     ),
-                  //   ),
-                  // ),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: appTheme.primary,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _isSubmitting ? null : _submit,
+                      child: _isSubmitting
+                          ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                          : const Text(
+                        "Submit",
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
 
 
 
