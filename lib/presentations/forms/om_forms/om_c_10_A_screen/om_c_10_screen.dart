@@ -7,7 +7,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
-
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
@@ -18,12 +17,12 @@ import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-
 import '../../../../app_data/models/depot_model.dart';
 import '../../../../common_widgets/custom_dropdown_search.dart';
 import 'bloc/shipment_item_bloc.dart';
 import 'bloc/widgets/iso_shipment_print.dart';
 import 'models/in_transit_row.dart';
+import 'models/lot_trn_datum.dart';
 
 class OmC10AScreen extends StatelessWidget {
   const OmC10AScreen({super.key, required this.fromName});
@@ -104,6 +103,119 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       );
     }
   }
+
+
+
+
+  // =========================
+// ✅ Trip dropdown state
+// =========================
+  List<LotTrnDatum> _tripList = [];
+  LotTrnDatum? _selectedTrip;
+  bool _isLoadingTrip = false;
+  String? _tripError;
+
+
+
+  String _tripLabel(LotTrnDatum t) {
+    final tripNo = (t.tripNo ?? "").toString().trim();
+    final trip = (t.trip ?? "").toString().trim();
+    final driverId = (t.driverId ?? "").toString().trim();
+
+    // UI label: "TRIP_NO - Trip (Driver: ...)"
+    final left = tripNo.isNotEmpty ? tripNo : (trip.isNotEmpty ? trip : "-");
+    final mid = trip.isNotEmpty ? " - $trip" : "";
+    final right = driverId.isNotEmpty ? " (Driver: $driverId)" : "";
+    return "$left$mid$right";
+  }
+
+  Future<void> _fetchTripList() async {
+    if (!mounted) return;
+
+    // To org select না থাকলে empty
+    if (_selectedToDepot == null) {
+      setState(() {
+        _tripList = [];
+        _selectedTrip = null;
+        _tripError = null;
+        _isLoadingTrip = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoadingTrip = true;
+      _tripError = null;
+      _tripList = [];
+      _selectedTrip = null;
+    });
+
+    try {
+      final url = Uri.parse("$_egoBase/ords/rpro/invtran/Depot_Prod_Transfer");
+
+      final req = http.Request('POST', url);
+      req.headers.addAll(const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      });
+
+      // curl এ body দেয়া নেই—তাই safe ভাবে {} পাঠাচ্ছি
+      req.body = jsonEncode({});
+
+      req.followRedirects = true;
+      req.maxRedirects = 3;
+
+      final resp = await req.send();
+      final body = await resp.stream.bytesToString();
+
+      debugPrint("✅ TRIP LIST POST => $url");
+      debugPrint("TRIP LIST HTTP ${resp.statusCode} => "
+          "${body.length > 500 ? body.substring(0, 500) : body}");
+
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw Exception("Trip API failed: HTTP ${resp.statusCode} => $body");
+      }
+
+      final decoded = _safeJsonDecode(body);
+
+      Map<String, dynamic> map;
+      if (decoded is Map) {
+        map = Map<String, dynamic>.from(decoded);
+      } else if (decoded is List) {
+        // যদি সরাসরি list দেয়
+        map = {"lot_trn_data": decoded};
+      } else {
+        throw Exception("Invalid trip response format");
+      }
+
+      final parsed = TripNo.fromJson(map);
+      final list = (parsed.lotTrnData ?? [])
+          .where((e) => (e.tripNo ?? e.trip ?? "").toString().trim().isNotEmpty)
+          .toList();
+
+      list.sort((a, b) =>
+          (a.tripNo ?? a.trip ?? "").toString().compareTo((b.tripNo ?? b.trip ?? "").toString()));
+
+      if (!mounted) return;
+      setState(() {
+        _tripList = list;
+        _selectedTrip = list.isNotEmpty ? list.first : null; // চাইলে auto-select
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _tripError = e.toString());
+    } finally {
+      if (!mounted) return;
+      setState(() => _isLoadingTrip = false);
+    }
+  }
+
+
+
+
+
+
+
 
   late UserInfoModel loggedUser;
   UserBatchQrData? itemQrData;
@@ -1237,16 +1349,53 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                       d.organizationId !=
                           _selectedFromDepot?.organizationId)
                           .toList(),
-                      onChanged: (value) {
+
+
+                      // onChanged: (value) {
+                      //   if (value == null) return;
+                      //   setState(() {
+                      //     _selectedToDepot = value;
+                      //     if (_selectedFromDepot?.organizationId ==
+                      //         value.organizationId) {
+                      //       _selectedFromDepot = null;
+                      //     }
+                      //   });
+                      // },
+
+                      onChanged: (value) async {
                         if (value == null) return;
+
+                        // ✅ যদি already hive এ item থাকে, তাহলে change না (তোমার enabled:false আছে, তবু safety)
+                        if (_hasChalanItems) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Already items added. Can't change To Organization."),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
                         setState(() {
                           _selectedToDepot = value;
-                          if (_selectedFromDepot?.organizationId ==
-                              value.organizationId) {
+
+                          // ✅ same org selected হলে From reset
+                          if (_selectedFromDepot?.organizationId == value.organizationId) {
                             _selectedFromDepot = null;
                           }
+
+                          // ✅ Trip dropdown reset (To org change হলে)
+                          _tripList = [];
+                          _selectedTrip = null;
+                          _tripError = null;
                         });
+
+                        // ✅ Trip list fetch
+                        await _fetchTripList();
                       },
+
+
+
                       validator: (value) {
                         if (value == null) return "Please Select Organization";
                         return null;
@@ -1255,6 +1404,66 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                   ),
                 ],
               ),
+
+
+              const SizedBox(height: 12),
+
+// ✅ Trip Dropdown (under To Org)
+
+
+
+
+              // const SizedBox(height: 12),
+
+              Expanded(
+                child: CustomDropdownSearch<LotTrnDatum>(
+                  hintText: "Select Trip",
+                  value: _selectedTrip,
+                  enabled: !_isLoadingTrip &&
+                      _tripList.isNotEmpty &&
+                      !_hasChalanItems, // চাইলে আরও কন্ডিশন যোগ করতে পারো
+                  items: _tripList,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _selectedTrip = value);
+                  },
+                  validator: (value) {
+                    if (value == null) return "Please Select Trip";
+                    return null;
+                  },
+                ),
+              ),
+
+              if (_isLoadingTrip)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6.0),
+                  child: Text(
+                    "Loading trip list...",
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+
+              if (_tripError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6.0),
+                  child: Text(
+                    "Trip error: $_tripError",
+                    style: const TextStyle(fontSize: 12, color: Colors.red),
+                  ),
+                ),
+
+
+
+
+
+
+
+
+
+
+
+
+
               if (_isLoadingDepot)
                 const Padding(
                   padding: EdgeInsets.only(top: 6.0),
