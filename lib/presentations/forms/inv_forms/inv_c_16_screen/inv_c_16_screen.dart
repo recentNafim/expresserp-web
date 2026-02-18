@@ -1097,9 +1097,48 @@ class _InvC16Screen extends State<InvC16Screen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.black12),
                         ),
+
+
                         child: Row(
                           children: [
-                            const Icon(Icons.qr_code_2, size: 26),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: (p.imageUrl.isEmpty)
+                                    ? Container(
+                                  color: Colors.black12,
+                                  child: const Icon(Icons.image_not_supported, size: 22),
+                                )
+                                    : Image.network(
+                                  p.imageUrl,
+                                  fit: BoxFit.cover,
+                                  // চাইলে headers দিতে পারো
+                                  // headers: const {"Accept": "image/*"},
+                                  loadingBuilder: (context, child, loadingProgress) {
+                                    if (loadingProgress == null) return child;
+                                    return Container(
+                                      color: Colors.black12,
+                                      alignment: Alignment.center,
+                                      child: const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      ),
+                                    );
+                                  },
+                                  errorBuilder: (context, error, stackTrace) {
+                                    return Container(
+                                      color: Colors.black12,
+                                      alignment: Alignment.center,
+                                      child: const Icon(Icons.broken_image, size: 22),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -1276,6 +1315,19 @@ class InvC16Product {
     required this.fileUrl,
     required this.sl,
   });
+
+
+  static const String _imageBaseUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/image_service/get/";
+
+  String get imageUrl {
+    final f = fileUrl.trim();
+    if (f.isEmpty) return "";
+    return _imageBaseUrl + Uri.encodeComponent(f);
+  }
+
+
+
 
   Map<String, dynamic> toJson() => {
     "ITEM_CODE": itemCode,
