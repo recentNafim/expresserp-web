@@ -954,6 +954,72 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   }
 
   // ✅ Hive data থেকে ShipmentReport বানানোর helper (ORG code আগে, customer = To Org)
+
+
+
+
+
+
+
+
+  // ShipmentReport _buildReportFromHive({
+  //   required int shipmentNo,
+  //   required List<Map> hiveItems,
+  // }) {
+  //   String _fmtOrgLine(DepotModel? d) {
+  //     final code = (d?.organizationCode ?? "").toString().trim();
+  //     final name = (d?.organizationName ?? "").toString().trim();
+  //     if (code.isNotEmpty && name.isNotEmpty) return "$code - $name";
+  //     if (code.isNotEmpty) return code;
+  //     if (name.isNotEmpty) return name;
+  //     return "-";
+  //   }
+  //
+  //   num _toNum(dynamic v) {
+  //     if (v == null) return 0;
+  //     if (v is num) return v;
+  //     return num.tryParse(v.toString()) ?? 0;
+  //   }
+  //
+  //   String _asStr(dynamic v) => (v ?? "").toString().trim();
+  //
+  //   final orgLine = _fmtOrgLine(_selectedFromDepot);
+  //   final customerLine = _fmtOrgLine(_selectedToDepot);
+  //   final copyText = "ORIGINAL";
+  //
+  //   final items = <ShipmentItem>[];
+  //   for (int i = 0; i < hiveItems.length; i++) {
+  //     final m = hiveItems[i];
+  //
+  //     final name = _asStr(m['itemname']).isNotEmpty ? _asStr(m['itemname']) : "-";
+  //     final qty = _toNum(m['goodQty']);
+  //     final uom = _asStr(m['uom']).isNotEmpty
+  //         ? _asStr(m['uom'])
+  //         : (_asStr(m['UOM']).isNotEmpty ? _asStr(m['UOM']) : "-");
+  //
+  //     items.add(ShipmentItem(sl: i + 1, name: name, qty: qty, uom: uom));
+  //   }
+  //
+  //   return ShipmentReport(
+  //     printedId: "Shipment No: $shipmentNo",
+  //     printedOn: DateTime.now(),
+  //     org: orgLine,
+  //     customer: customerLine,
+  //     delNo: shipmentNo.toString(),
+  //     delDate: DateTime.now(),
+  //     copyText: copyText,
+  //     items: items,
+  //   );
+  // }
+
+
+
+
+
+
+
+
+
   ShipmentReport _buildReportFromHive({
     required int shipmentNo,
     required List<Map> hiveItems,
@@ -979,6 +1045,12 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     final customerLine = _fmtOrgLine(_selectedToDepot);
     final copyText = "ORIGINAL";
 
+    // ✅ Trip info (Hive এর first item থেকে নিলেও safe)
+    final first = hiveItems.isNotEmpty ? hiveItems.first : <dynamic, dynamic>{};
+    final tripNo = _asStr(first['tripNo']);
+    final tripName = _asStr(first['tripName']);
+    final driverId = _asStr(first['driverId']);
+
     final items = <ShipmentItem>[];
     for (int i = 0; i < hiveItems.length; i++) {
       final m = hiveItems[i];
@@ -1001,8 +1073,20 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       delDate: DateTime.now(),
       copyText: copyText,
       items: items,
+
+      // ✅ add trip fields
+      tripNo: tripNo,
+      tripName: tripName,
+      driverId: driverId,
     );
   }
+
+
+
+
+
+
+
 
   Future<void> _submitTransfer() async {
     if (_isSubmitting) return;
@@ -1020,6 +1104,13 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       );
       return;
     }
+    if (_selectedTrip == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please select Trip.")),
+      );
+      return;
+    }
+
 
     final snStr = _resolveShipmentNoForSubmit();
     if (snStr == null || snStr.trim().isEmpty) {
@@ -1681,6 +1772,17 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                           return;
                         }
 
+                        if (_selectedTrip == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Please select Trip first."),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
+
                         // ✅ clamp qty before add
                         _applyClampToGoodQty();
 
@@ -1748,6 +1850,10 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                             shipmentNumber: shipmentNo,
                           );
 
+                          final tripNo = (_selectedTrip?.tripNo ?? _selectedTrip?.trip ?? "").toString().trim();
+                          final tripName = (_selectedTrip?.trip ?? "").toString().trim();
+                          final driverId = (_selectedTrip?.driverId ?? "").toString().trim();
+
                           final mapToStore = {
                             'itemname': itemQrData?.itemname,
                             'custname': itemQrData?.custname,
@@ -1762,6 +1868,10 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
                             // ✅ SAVE UOM IN HIVE
                             'uom': picked.uom,
+
+                            'tripNo': tripNo,
+                            'tripName': tripName,
+                            'driverId': driverId,
                           };
 
                           await _chalanBox.add(mapToStore);

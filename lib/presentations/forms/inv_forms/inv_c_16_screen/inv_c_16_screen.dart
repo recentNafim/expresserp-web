@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 // import 'package:flutter/material.dart';
 // import 'package:mobile_scanner/mobile_scanner.dart';
@@ -38,9 +37,13 @@
 //   bool _isSubmitting = false;
 //   bool _isFetchingProduct = false;
 //
-//   // ✅ API endpoint
+//   // ✅ GET API (Product fetch)
 //   static const String _displayRoomApi =
 //       "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room/Display_Room";
+//
+//   // ✅ POST API (Bucket submit)
+//   static const String _displayBucketApi =
+//       "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room/Display_Bucket";
 //
 //   @override
 //   void dispose() {
@@ -57,8 +60,6 @@
 //     if (!ok) return "Invalid email";
 //     return null;
 //   }
-//
-//
 //
 //   String _extractItemCodeFromQr(String raw) {
 //     final s = raw.trim();
@@ -81,16 +82,14 @@
 //       } catch (_) {}
 //     }
 //
-//     // 2) "ITEM_CODE: 123..." টাইপ হলে (✅ Dart-friendly)
+//     // 2) "ITEM_CODE: 123..." টাইপ হলে
 //     try {
 //       final m1 = RegExp(
 //         r'item[_\s]*code\s*[:=]\s*([A-Za-z0-9_-]+)',
 //         caseSensitive: false,
 //       ).firstMatch(s);
 //       if (m1 != null) return (m1.group(1) ?? '').trim();
-//     } catch (_) {
-//       // ignore
-//     }
+//     } catch (_) {}
 //
 //     // 3) সাধারণত প্রথম token-ই item_code
 //     final parts = _smartSplit(s);
@@ -103,20 +102,6 @@
 //
 //     return s;
 //   }
-//
-//
-//
-//
-//
-//
-//
-//
-//
-//
-//
-//
-//
-//
 //
 //   Future<void> _scanAndAddProduct() async {
 //     if (_isFetchingProduct) return;
@@ -138,7 +123,7 @@
 //       return;
 //     }
 //
-//     // duplicate check (আগেই থাকলে API call না করেও আটকাতে পারো)
+//     // duplicate check
 //     final exists = _products.any((e) => e.itemCode == itemCode);
 //     if (exists) {
 //       ScaffoldMessenger.of(context).showSnackBar(
@@ -157,7 +142,7 @@
 //
 //       if (!mounted) return;
 //
-//       // আবারও duplicate safety
+//       // duplicate safety
 //       final exists2 = _products.any((e) => e.itemCode == product.itemCode);
 //       if (exists2) {
 //         ScaffoldMessenger.of(context).showSnackBar(
@@ -229,6 +214,16 @@
 //     setState(() => _products.removeAt(index));
 //   }
 //
+//   // ✅ products থেকে csv বানাবে
+//   String _buildItemCodesCsv() {
+//     final codes = <String>{}; // LinkedHashSet => order preserve
+//     for (final p in _products) {
+//       final c = p.itemCode.trim();
+//       if (c.isNotEmpty) codes.add(c);
+//     }
+//     return codes.join(',');
+//   }
+//
 //   Future<void> _submit() async {
 //     final ok = _formKey.currentState?.validate() ?? false;
 //     if (!ok) {
@@ -251,19 +246,33 @@
 //       return;
 //     }
 //
-//     final payload = {
-//       "FROM_NAME": widget.fromName,
-//       "BUYER_NAME": _buyerNameController.text.trim(),
-//       "BUYER_EMAIL": _buyerEmailController.text.trim(),
-//       "PRODUCTS": _products.map((e) => e.toJson()).toList(),
-//     };
+//     final itemCodesCsv = _buildItemCodesCsv();
+//     if (itemCodesCsv.isEmpty) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(
+//           content: Text("Invalid item codes"),
+//           backgroundColor: Colors.red,
+//         ),
+//       );
+//       return;
+//     }
 //
 //     setState(() => _isSubmitting = true);
 //
 //     try {
-//       await _sendToServer(payload);
+//       await _sendToServer(
+//         itemCodesCsv: itemCodesCsv,
+//         customerName: _buyerNameController.text.trim(),
+//         customerEmail: _buyerEmailController.text.trim(),
+//       );
 //
 //       if (!mounted) return;
+//
+//       // ✅ success হলে clear (তুমি চাইলে বাদ দিতে পারো)
+//       setState(() => _products.clear());
+//       _buyerNameController.clear();
+//       _buyerEmailController.clear();
+//
 //       ScaffoldMessenger.of(context).showSnackBar(
 //         SnackBar(
 //           content: const Text("Data sent successfully"),
@@ -283,10 +292,57 @@
 //     }
 //   }
 //
-//   Future<void> _sendToServer(Map<String, dynamic> payload) async {
-//     debugPrint("INV-C16 SUBMIT PAYLOAD => ${jsonEncode(payload)}");
-//     await Future.delayed(const Duration(milliseconds: 300));
+//   // ✅ এখানে POST যাবে ঠিক তোমার curl-এর মতো
+//
+//
+//
+//
+//
+//   Future<void> _sendToServer({
+//     required String itemCodesCsv,
+//     required String customerName,
+//     required String customerEmail,
+//   }) async {
+//     final uri = Uri.parse(_displayBucketApi).replace(queryParameters: {
+//       "P_ITEM_CODE": itemCodesCsv,
+//       "p_customer_name": customerName,
+//       "p_customer_email": customerEmail,
+//     });
+//
+//     // ✅ ORDS JSON body expects { or [
+//     const bodyJson = "{}"; // চাইলে "[]" দিতে পারো
+//
+//     final resp = await http
+//         .post(
+//       uri,
+//       headers: const {
+//         "Accept": "application/json",
+//         "Content-Type": "application/json",
+//       },
+//       body: bodyJson,
+//     )
+//         .timeout(const Duration(seconds: 25));
+//
+//     debugPrint("✅ INV-C16 POST => $uri");
+//     debugPrint("POST HTTP ${resp.statusCode} => ${resp.body}");
+//
+//     if (resp.statusCode < 200 || resp.statusCode >= 300) {
+//       throw Exception("HTTP ${resp.statusCode}: ${resp.body}");
+//     }
 //   }
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
 //
 //   @override
 //   Widget build(BuildContext context) {
@@ -606,6 +662,12 @@
 
 
 
+
+
+
+
+
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -789,9 +851,7 @@ class _InvC16Screen extends State<InvC16Screen> {
 
     final resp = await http.get(
       uri,
-      headers: const {
-        "Accept": "application/json",
-      },
+      headers: const {"Accept": "application/json"},
     );
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -875,7 +935,7 @@ class _InvC16Screen extends State<InvC16Screen> {
 
       if (!mounted) return;
 
-      // ✅ success হলে clear (তুমি চাইলে বাদ দিতে পারো)
+      // ✅ success হলে clear
       setState(() => _products.clear());
       _buyerNameController.clear();
       _buyerEmailController.clear();
@@ -898,12 +958,6 @@ class _InvC16Screen extends State<InvC16Screen> {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
-
-  // ✅ এখানে POST যাবে ঠিক তোমার curl-এর মতো
-
-
-
-
 
   Future<void> _sendToServer({
     required String itemCodesCsv,
@@ -937,19 +991,6 @@ class _InvC16Screen extends State<InvC16Screen> {
       throw Exception("HTTP ${resp.statusCode}: ${resp.body}");
     }
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -1083,7 +1124,17 @@ class _InvC16Screen extends State<InvC16Screen> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    "CVM: ${p.cvm}  |  Weight: ${p.weight}  |  FOB: ${p.fob}",
+                                    "CVM: ${p.cvm}  |  Weight: ${p.weight}  |  FOB: ${p.fob}  |  SL: ${p.sl}",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    "File: ${p.fileUrl}",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -1156,7 +1207,7 @@ class _InvC16Screen extends State<InvC16Screen> {
         .where((e) => e.isNotEmpty)
         .toList();
 
-    if (parts.length >= 1) return parts;
+    if (parts.isNotEmpty) return parts;
 
     if (s.contains('|')) {
       parts = s
@@ -1209,8 +1260,9 @@ class InvC16Product {
   final double weight;
   final double fob;
 
-  final int pictureLen;
-  final String pictureUrl;
+  // ✅ NEW (API changed)
+  final String fileUrl;
+  final int sl;
 
   InvC16Product({
     required this.id,
@@ -1221,8 +1273,8 @@ class InvC16Product {
     required this.cvm,
     required this.weight,
     required this.fob,
-    required this.pictureLen,
-    required this.pictureUrl,
+    required this.fileUrl,
+    required this.sl,
   });
 
   Map<String, dynamic> toJson() => {
@@ -1233,8 +1285,8 @@ class InvC16Product {
     "CVM": cvm,
     "WEIGHT": weight,
     "FOB": fob,
-    "PICTURE_LEN": pictureLen,
-    "PICTURE_URL": pictureUrl,
+    "FILE_URL": fileUrl,
+    "SL": sl,
   };
 
   factory InvC16Product.fromApi(Map data) {
@@ -1252,6 +1304,7 @@ class InvC16Product {
     }
 
     final itemCode = (data["item_code"] ?? data["ITEM_CODE"] ?? "").toString();
+
     return InvC16Product(
       id: "${itemCode}_${DateTime.now().microsecondsSinceEpoch}",
       itemCode: itemCode,
@@ -1261,8 +1314,8 @@ class InvC16Product {
       cvm: (data["cvm"] ?? data["CVM"] ?? "").toString(),
       weight: _toD(data["weight"] ?? data["WEIGHT"]),
       fob: _toD(data["fob"] ?? data["FOB"]),
-      pictureLen: _toI(data["picture_len"] ?? data["PICTURE_LEN"]),
-      pictureUrl: (data["picture_url"] ?? data["PICTURE_URL"] ?? "").toString(),
+      fileUrl: (data["file_url"] ?? data["FILE_URL"] ?? "").toString(),
+      sl: _toI(data["sl"] ?? data["SL"]),
     );
   }
 }
