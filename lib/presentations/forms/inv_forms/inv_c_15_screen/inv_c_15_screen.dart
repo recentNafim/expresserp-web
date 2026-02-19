@@ -602,6 +602,74 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     }
   }
 
+  // Future<void> _submit() async {
+  //   if (_isSubmitting) return;
+  //
+  //   final isValid = _formKey.currentState?.validate() ?? false;
+  //   if (!isValid) return;
+  //
+  //   if (_pictureBytes == null) {
+  //     setState(() => _pictureError = true);
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(
+  //         content: Text("Please select a picture"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //     return;
+  //   }
+  //
+  //   setState(() => _isSubmitting = true);
+  //
+  //   try {
+  //     final data = InvC15LabelData(
+  //       itemCode: itemCodeController.text.trim(),
+  //       itemName: itemNameController.text.trim(),
+  //       perUnitPrice: perUnitPriceController.text.trim(),
+  //       uom: uomController.text.trim(),
+  //       weight: weightController.text.trim(),
+  //       cvm: cvmController.text.trim(),
+  //       fob: fobController.text.trim(),
+  //       pictureBytes: _pictureBytes,
+  //     );
+  //
+  //     log("INV-C-15 FORM DATA => ${data.toJson()}");
+  //
+  //     await _postToDisplayRoom(data);
+  //
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: const Text("Data saved successfully ✅"),
+  //         backgroundColor: appTheme.primary,
+  //       ),
+  //     );
+  //
+  //     await InvC15PdfService.previewAndPrint(data);
+  //
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text("Print Preview Opened ✅")),
+  //     );
+  //   } catch (e, st) {
+  //     log("INV-C-15 SUBMIT ERROR => $e", stackTrace: st);
+  //
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(content: Text("Submit Failed: $e"), backgroundColor: Colors.red),
+  //     );
+  //   } finally {
+  //     if (mounted) setState(() => _isSubmitting = false);
+  //   }
+  // }
+
+
+
+
+
+
+
+
   Future<void> _submit() async {
     if (_isSubmitting) return;
 
@@ -635,9 +703,11 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
       log("INV-C-15 FORM DATA => ${data.toJson()}");
 
+      // ✅ 1) POST to API
       await _postToDisplayRoom(data);
 
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text("Data saved successfully ✅"),
@@ -645,12 +715,12 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         ),
       );
 
+      // ✅ 2) reset all fields right after successful submit
+      _resetForm();
+
+      // ✅ 3) then open PDF preview/print using 'data' (controllers reset হলেও problem নাই)
       await InvC15PdfService.previewAndPrint(data);
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Print Preview Opened ✅")),
-      );
     } catch (e, st) {
       log("INV-C-15 SUBMIT ERROR => $e", stackTrace: st);
 
@@ -662,6 +732,16 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
+
+
+
+
+
+
+
+
+
+
 
   Widget _rowGap() => const SizedBox(width: 12);
 
