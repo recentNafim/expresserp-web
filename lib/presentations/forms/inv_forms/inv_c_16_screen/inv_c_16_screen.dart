@@ -502,16 +502,16 @@ class _InvC16Screen extends State<InvC16Screen> {
                                       color: Colors.grey.shade600,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "File: ${p.fileUrl}",
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
+                                  // const SizedBox(height: 4),
+                                  // Text(
+                                  //   "File: ${p.fileUrl}",
+                                  //   maxLines: 1,
+                                  //   overflow: TextOverflow.ellipsis,
+                                  //   style: TextStyle(
+                                  //     fontSize: 11,
+                                  //     color: Colors.grey.shade600,
+                                  //   ),
+                                  // ),
                                 ],
                               ),
                             ),
