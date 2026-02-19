@@ -326,7 +326,7 @@ class _InvC16Screen extends State<InvC16Screen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "INV-C16 ${widget.fromName}"),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         child: Form(
