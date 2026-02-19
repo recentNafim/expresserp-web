@@ -668,7 +668,7 @@ String _tripText(ShipmentReport r) {
   if (no.isNotEmpty && name.isNotEmpty) {
     // avoid duplicate like same value
     if (no == name) return no;
-    return "$no - $name";
+    return name;
   }
   return no.isNotEmpty ? no : name;
 }
@@ -902,7 +902,7 @@ Future<Uint8List> buildIsoShipmentPdf(
           ),
           pw.SizedBox(height: 6),
           pw.Center(
-            child: pw.Text("ISO Shipment Print Rpt", style: t(12, bold: true)),
+            child: pw.Text("Intransit Shipment Print", style: t(12, bold: true)),
           ),
           pw.SizedBox(height: 10),
 
@@ -913,8 +913,8 @@ Future<Uint8List> buildIsoShipmentPdf(
           // ✅ Trip info (A4)
           pw.SizedBox(height: 6),
           pw.Text("Trip : ${tripTxt.isEmpty ? '-' : tripTxt}", style: t(10)),
-          pw.SizedBox(height: 4),
-          pw.Text("Driver : ${driverTxt.isEmpty ? '-' : driverTxt}", style: t(10)),
+          // pw.SizedBox(height: 4),
+          // pw.Text("Driver : ${driverTxt.isEmpty ? '-' : driverTxt}", style: t(10)),
 
           pw.SizedBox(height: 10),
           pw.Table(
@@ -1051,7 +1051,7 @@ Future<Uint8List> buildIsoShipmentPdf(
       margin: const pw.EdgeInsets.all(8),
       build: (ctx) => [
         pw.Center(
-          child: pw.Text("ISO Shipment Print Rpt", style: t(10, bold: true)),
+          child: pw.Text("Intransit Shipment Print", style: t(10, bold: true)),
         ),
         pw.SizedBox(height: 4),
         pw.Divider(thickness: 0.7),
@@ -1066,7 +1066,7 @@ Future<Uint8List> buildIsoShipmentPdf(
         // ✅ Trip info (POS)
         pw.SizedBox(height: 2),
         pw.Text("Trip: ${tripTxt.isEmpty ? '-' : tripTxt}", style: t(8)),
-        pw.Text("Driver: ${driverTxt.isEmpty ? '-' : driverTxt}", style: t(8)),
+        // pw.Text("Driver: ${driverTxt.isEmpty ? '-' : driverTxt}", style: t(8)),
 
         pw.SizedBox(height: 4),
         pw.Text("Shipment No: ${report.delNo}", style: t(8)),
