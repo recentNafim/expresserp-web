@@ -63,8 +63,6 @@ class InvC15LabelData {
     "weight": weight,
     "dimension": dimension,
     "fob": fob,
-    // "unitsPerBox": unitsPerBox,
-    // "locator": locator,
     "pictureBytes": pictureBytes == null ? null : "(${pictureBytes!.length} bytes)",
   };
 }

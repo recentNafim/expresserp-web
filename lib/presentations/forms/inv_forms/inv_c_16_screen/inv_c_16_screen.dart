@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -27,6 +26,9 @@ class InvC16Screen extends StatefulWidget {
 class _InvC16Screen extends State<InvC16Screen> {
   final _formKey = GlobalKey<FormState>();
 
+  // ✅ Display Room (ROOM_NO) - TextField
+  final _roomNoController = TextEditingController();
+
   final _buyerNameController = TextEditingController();
   final _buyerEmailController = TextEditingController();
 
@@ -47,6 +49,7 @@ class _InvC16Screen extends State<InvC16Screen> {
 
   @override
   void dispose() {
+    _roomNoController.dispose();
     _buyerNameController.dispose();
     _buyerEmailController.dispose();
     _scannerController.dispose();
@@ -227,7 +230,7 @@ class _InvC16Screen extends State<InvC16Screen> {
     if (!ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Please fill Buyer info"),
+          content: Text("Please fill required fields"),
           backgroundColor: Colors.red,
         ),
       );
@@ -238,6 +241,17 @@ class _InvC16Screen extends State<InvC16Screen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("Please scan at least 1 product"),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final roomNo = _roomNoController.text.trim();
+    if (roomNo.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please enter Display Room (ROOM_NO)"),
           backgroundColor: Colors.red,
         ),
       );
@@ -262,12 +276,14 @@ class _InvC16Screen extends State<InvC16Screen> {
         itemCodesCsv: itemCodesCsv,
         customerName: _buyerNameController.text.trim(),
         customerEmail: _buyerEmailController.text.trim(),
+        roomNo: roomNo,
       );
 
       if (!mounted) return;
 
       // ✅ success হলে clear
       setState(() => _products.clear());
+      _roomNoController.clear();
       _buyerNameController.clear();
       _buyerEmailController.clear();
 
@@ -290,19 +306,21 @@ class _InvC16Screen extends State<InvC16Screen> {
     }
   }
 
+  // ✅ EXACT: তোমার curl এর মতো JSON body দিয়ে POST করবে
   Future<void> _sendToServer({
     required String itemCodesCsv,
     required String customerName,
     required String customerEmail,
+    required String roomNo,
   }) async {
-    final uri = Uri.parse(_displayBucketApi).replace(queryParameters: {
-      "P_ITEM_CODE": itemCodesCsv,
+    final uri = Uri.parse(_displayBucketApi);
+
+    final payload = {
+      "p_item_code": itemCodesCsv,
       "p_customer_name": customerName,
       "p_customer_email": customerEmail,
-    });
-
-    // ✅ ORDS JSON body expects { or [
-    const bodyJson = "{}"; // চাইলে "[]" দিতে পারো
+      "p_room_no": roomNo,
+    };
 
     final resp = await http
         .post(
@@ -311,15 +329,29 @@ class _InvC16Screen extends State<InvC16Screen> {
         "Accept": "application/json",
         "Content-Type": "application/json",
       },
-      body: bodyJson,
+      body: jsonEncode(payload),
     )
         .timeout(const Duration(seconds: 25));
 
     debugPrint("✅ INV-C16 POST => $uri");
+    debugPrint("POST BODY => ${jsonEncode(payload)}");
     debugPrint("POST HTTP ${resp.statusCode} => ${resp.body}");
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception("HTTP ${resp.statusCode}: ${resp.body}");
+    }
+
+    // optional: যদি response JSON হয় এবং status=ERROR থাকে
+    try {
+      final decoded = jsonDecode(resp.body);
+      if (decoded is Map) {
+        final status = (decoded["status"] ?? "").toString().toUpperCase();
+        if (status == "ERROR") {
+          throw Exception(decoded["message"]?.toString() ?? "Server error");
+        }
+      }
+    } catch (_) {
+      // response JSON না হলেও OK (2xx হলে pass)
     }
   }
 
@@ -335,7 +367,7 @@ class _InvC16Screen extends State<InvC16Screen> {
             children: [
               const SizedBox(height: 10),
 
-              // Buyer fields
+              // ✅ Buyer fields (Room first)
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -345,6 +377,17 @@ class _InvC16Screen extends State<InvC16Screen> {
                 ),
                 child: Column(
                   children: [
+                    // ✅ Room field (TextField)
+                    CommonTextFieldWidget(
+                      controller: _roomNoController,
+                      hintText: "Display Room (ROOM_NO) যেমন: DP_ROOM_123",
+                      validator: (v) {
+                        if ((v ?? '').trim().isEmpty) return "Display Room required";
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+
                     CommonTextFieldWidget(
                       controller: _buyerNameController,
                       hintText: "Buyer Name",
@@ -354,6 +397,7 @@ class _InvC16Screen extends State<InvC16Screen> {
                       },
                     ),
                     const SizedBox(height: 10),
+
                     CommonTextFieldWidget(
                       controller: _buyerEmailController,
                       hintText: "Buyer Email",
@@ -403,8 +447,7 @@ class _InvC16Screen extends State<InvC16Screen> {
                       direction: DismissDirection.startToEnd,
                       background: Container(
                         alignment: Alignment.centerLeft,
-                        padding:
-                        const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         decoration: BoxDecoration(
                           color: Colors.red,
                           borderRadius: BorderRadius.circular(12),
@@ -413,10 +456,7 @@ class _InvC16Screen extends State<InvC16Screen> {
                           children: [
                             Icon(Icons.delete, color: Colors.white),
                             SizedBox(width: 8),
-                            Text(
-                              "Delete",
-                              style: TextStyle(color: Colors.white),
-                            ),
+                            Text("Delete", style: TextStyle(color: Colors.white)),
                           ],
                         ),
                       ),
@@ -428,8 +468,6 @@ class _InvC16Screen extends State<InvC16Screen> {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.black12),
                         ),
-
-
                         child: Row(
                           children: [
                             ClipRRect(
@@ -445,8 +483,6 @@ class _InvC16Screen extends State<InvC16Screen> {
                                     : Image.network(
                                   p.imageUrl,
                                   fit: BoxFit.cover,
-                                  // চাইলে headers দিতে পারো
-                                  // headers: const {"Accept": "image/*"},
                                   loadingBuilder: (context, child, loadingProgress) {
                                     if (loadingProgress == null) return child;
                                     return Container(
@@ -469,20 +505,16 @@ class _InvC16Screen extends State<InvC16Screen> {
                                 ),
                               ),
                             ),
-
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
-                                crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     "${p.itemName} (${p.itemCode})",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
@@ -502,16 +534,6 @@ class _InvC16Screen extends State<InvC16Screen> {
                                       color: Colors.grey.shade600,
                                     ),
                                   ),
-                                  // const SizedBox(height: 4),
-                                  // Text(
-                                  //   "File: ${p.fileUrl}",
-                                  //   maxLines: 1,
-                                  //   overflow: TextOverflow.ellipsis,
-                                  //   style: TextStyle(
-                                  //     fontSize: 11,
-                                  //     color: Colors.grey.shade600,
-                                  //   ),
-                                  // ),
                                 ],
                               ),
                             ),
@@ -630,7 +652,6 @@ class InvC16Product {
   final double weight;
   final double fob;
 
-  // ✅ NEW (API changed)
   final String fileUrl;
   final int sl;
 
@@ -647,7 +668,6 @@ class InvC16Product {
     required this.sl,
   });
 
-
   static const String _imageBaseUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/image_service/get/";
 
@@ -656,9 +676,6 @@ class InvC16Product {
     if (f.isEmpty) return "";
     return _imageBaseUrl + Uri.encodeComponent(f);
   }
-
-
-
 
   Map<String, dynamic> toJson() => {
     "ITEM_CODE": itemCode,
