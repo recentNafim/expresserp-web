@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/read_qr_widget.dart';
@@ -26,9 +30,7 @@ class InvC16Screen extends StatefulWidget {
 class _InvC16Screen extends State<InvC16Screen> {
   final _formKey = GlobalKey<FormState>();
 
-  // ✅ Display Room (ROOM_NO) - TextField
   final _roomNoController = TextEditingController();
-
   final _buyerNameController = TextEditingController();
   final _buyerEmailController = TextEditingController();
 
@@ -39,13 +41,23 @@ class _InvC16Screen extends State<InvC16Screen> {
   bool _isSubmitting = false;
   bool _isFetchingProduct = false;
 
+  late UserInfoModel loggedUser;
+
   // ✅ GET API (Product fetch)
   static const String _displayRoomApi =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room/Display_Room";
+      "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/Display_Room2";
 
-  // ✅ POST API (Bucket submit)
-  static const String _displayBucketApi =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room/Display_Bucket";
+  // ✅ POST API (Buyer Bucket master+details)
+  static const String _bucketOrderApi =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/Buyer_Bucket_Order";
+
+  static const int _defaultPsn = 101;
+
+  @override
+  void initState() {
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    super.initState();
+  }
 
   @override
   void dispose() {
@@ -68,7 +80,6 @@ class _InvC16Screen extends State<InvC16Screen> {
     final s = raw.trim();
     if (s.isEmpty) return "";
 
-    // 1) JSON payload হলে
     if (s.startsWith('{') && s.endsWith('}')) {
       try {
         final decoded = jsonDecode(s);
@@ -85,7 +96,6 @@ class _InvC16Screen extends State<InvC16Screen> {
       } catch (_) {}
     }
 
-    // 2) "ITEM_CODE: 123..." টাইপ হলে
     try {
       final m1 = RegExp(
         r'item[_\s]*code\s*[:=]\s*([A-Za-z0-9_-]+)',
@@ -94,7 +104,6 @@ class _InvC16Screen extends State<InvC16Screen> {
       if (m1 != null) return (m1.group(1) ?? '').trim();
     } catch (_) {}
 
-    // 3) সাধারণত প্রথম token-ই item_code
     final parts = _smartSplit(s);
     if (parts.isNotEmpty) {
       final first = parts.first.trim();
@@ -126,7 +135,6 @@ class _InvC16Screen extends State<InvC16Screen> {
       return;
     }
 
-    // duplicate check
     final exists = _products.any((e) => e.itemCode == itemCode);
     if (exists) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -142,10 +150,8 @@ class _InvC16Screen extends State<InvC16Screen> {
 
     try {
       final product = await _fetchProductByItemCode(itemCode);
-
       if (!mounted) return;
 
-      // duplicate safety
       final exists2 = _products.any((e) => e.itemCode == product.itemCode);
       if (exists2) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -180,7 +186,7 @@ class _InvC16Screen extends State<InvC16Screen> {
 
   Future<InvC16Product> _fetchProductByItemCode(String itemCode) async {
     final uri = Uri.parse(_displayRoomApi).replace(queryParameters: {
-      "p_item_code": itemCode.trim(),
+      "l_item_code": itemCode.trim(),
     });
 
     final resp = await http.get(
@@ -193,19 +199,15 @@ class _InvC16Screen extends State<InvC16Screen> {
     }
 
     final decoded = jsonDecode(resp.body);
-    if (decoded is! Map) {
-      throw Exception("Invalid JSON (not a map)");
-    }
+    if (decoded is! Map) throw Exception("Invalid JSON (not a map)");
 
     final data = decoded["data"];
     if (data is! List || data.isEmpty) {
-      throw Exception("No data found for item_code=$itemCode");
+      throw Exception("No data found for l_item_code=$itemCode");
     }
 
     final first = data.first;
-    if (first is! Map) {
-      throw Exception("Invalid data[0] (not a map)");
-    }
+    if (first is! Map) throw Exception("Invalid data[0] (not a map)");
 
     return InvC16Product.fromApi(first);
   }
@@ -213,16 +215,6 @@ class _InvC16Screen extends State<InvC16Screen> {
   void _deleteAt(int index) {
     if (index < 0 || index >= _products.length) return;
     setState(() => _products.removeAt(index));
-  }
-
-  // ✅ products থেকে csv বানাবে
-  String _buildItemCodesCsv() {
-    final codes = <String>{}; // LinkedHashSet => order preserve
-    for (final p in _products) {
-      final c = p.itemCode.trim();
-      if (c.isNotEmpty) codes.add(c);
-    }
-    return codes.join(',');
   }
 
   Future<void> _submit() async {
@@ -258,30 +250,27 @@ class _InvC16Screen extends State<InvC16Screen> {
       return;
     }
 
-    final itemCodesCsv = _buildItemCodesCsv();
-    if (itemCodesCsv.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Invalid item codes"),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
     setState(() => _isSubmitting = true);
 
     try {
-      await _sendToServer(
-        itemCodesCsv: itemCodesCsv,
-        customerName: _buyerNameController.text.trim(),
-        customerEmail: _buyerEmailController.text.trim(),
+      // ✅ INV-C-7 pattern অনুযায়ী
+      final int? deskOfficerStaffId =
+      int.tryParse(loggedUser.userId.toString());
+      final String createdBy = loggedUser.userId.toString();
+
+      await _sendBuyerBucketOrderUsingRequest(
+        products: _products,
+        buyerName: _buyerNameController.text.trim(),
+        buyerEmail: _buyerEmailController.text.trim(),
         roomNo: roomNo,
+        buyerContact: "", // চাইলে UI add করবে
+        deskOfficerStaffId: deskOfficerStaffId ?? 0,
+        createdBy: createdBy,
+        psn: _defaultPsn,
       );
 
       if (!mounted) return;
 
-      // ✅ success হলে clear
       setState(() => _products.clear());
       _roomNoController.clear();
       _buyerNameController.clear();
@@ -306,53 +295,69 @@ class _InvC16Screen extends State<InvC16Screen> {
     }
   }
 
-  // ✅ EXACT: তোমার curl এর মতো JSON body দিয়ে POST করবে
-  Future<void> _sendToServer({
-    required String itemCodesCsv,
-    required String customerName,
-    required String customerEmail,
+  /// ✅ তোমার দেয়া style অনুযায়ী http.Request + request.send()
+  Future<void> _sendBuyerBucketOrderUsingRequest({
+    required List<InvC16Product> products,
+    required String buyerName,
+    required String buyerEmail,
+    required String buyerContact,
+    required int deskOfficerStaffId,
+    required String createdBy,
     required String roomNo,
+    required int psn,
   }) async {
-    final uri = Uri.parse(_displayBucketApi);
-
-    final payload = {
-      "p_item_code": itemCodesCsv,
-      "p_customer_name": customerName,
-      "p_customer_email": customerEmail,
-      "p_room_no": roomNo,
+    final headers = {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
     };
 
-    final resp = await http
-        .post(
-      uri,
-      headers: const {
-        "Accept": "application/json",
-        "Content-Type": "application/json",
-      },
-      body: jsonEncode(payload),
-    )
-        .timeout(const Duration(seconds: 25));
+    final details = products
+        .where((p) => p.itemCode.trim().isNotEmpty)
+        .map((p) => p.toDetailsJson(psn: psn))
+        .toList();
 
-    debugPrint("✅ INV-C16 POST => $uri");
-    debugPrint("POST BODY => ${jsonEncode(payload)}");
-    debugPrint("POST HTTP ${resp.statusCode} => ${resp.body}");
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw Exception("HTTP ${resp.statusCode}: ${resp.body}");
+    if (details.isEmpty) {
+      throw Exception("No valid product details to send");
     }
 
-    // optional: যদি response JSON হয় এবং status=ERROR থাকে
+    final payload = {
+      "buyer_name": buyerName,
+      "buyer_email": buyerEmail,
+      "buyer_contact": buyerContact,
+      "desk_officer_staff_id": deskOfficerStaffId,
+      "created_by": createdBy,
+      "room_no": roomNo,
+      "psn": psn,
+      "details": details,
+    };
+
+    final request = http.Request('POST', Uri.parse(_bucketOrderApi));
+    request.headers.addAll(headers);
+    request.body = jsonEncode(payload);
+
+    debugPrint("✅ INV-C16 POST => $_bucketOrderApi");
+    debugPrint("POST BODY => ${jsonEncode(payload)}");
+
+    final http.StreamedResponse response =
+    await request.send().timeout(const Duration(seconds: 25));
+
+    final bodyText = await response.stream.bytesToString();
+    debugPrint("POST HTTP ${response.statusCode} => $bodyText");
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception("HTTP ${response.statusCode}: $bodyText");
+    }
+
+    // ✅ ORDS JSON response এ status=ERROR থাকলে ধরবে
     try {
-      final decoded = jsonDecode(resp.body);
+      final decoded = jsonDecode(bodyText);
       if (decoded is Map) {
         final status = (decoded["status"] ?? "").toString().toUpperCase();
         if (status == "ERROR") {
           throw Exception(decoded["message"]?.toString() ?? "Server error");
         }
       }
-    } catch (_) {
-      // response JSON না হলেও OK (2xx হলে pass)
-    }
+    } catch (_) {}
   }
 
   @override
@@ -367,7 +372,6 @@ class _InvC16Screen extends State<InvC16Screen> {
             children: [
               const SizedBox(height: 10),
 
-              // ✅ Buyer fields (Room first)
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
@@ -377,17 +381,17 @@ class _InvC16Screen extends State<InvC16Screen> {
                 ),
                 child: Column(
                   children: [
-                    // ✅ Room field (TextField)
                     CommonTextFieldWidget(
                       controller: _roomNoController,
-                      hintText: "Display Room Example: DP_ROOM_123",
+                      hintText: "Display Room Example: DP_ROOM_237",
                       validator: (v) {
-                        if ((v ?? '').trim().isEmpty) return "Display Room required";
+                        if ((v ?? '').trim().isEmpty) {
+                          return "Display Room required";
+                        }
                         return null;
                       },
                     ),
                     const SizedBox(height: 10),
-
                     CommonTextFieldWidget(
                       controller: _buyerNameController,
                       hintText: "Buyer Name",
@@ -397,7 +401,6 @@ class _InvC16Screen extends State<InvC16Screen> {
                       },
                     ),
                     const SizedBox(height: 10),
-
                     CommonTextFieldWidget(
                       controller: _buyerEmailController,
                       hintText: "Buyer Email",
@@ -409,7 +412,6 @@ class _InvC16Screen extends State<InvC16Screen> {
 
               const SizedBox(height: 12),
 
-              // Scan button
               Row(
                 children: [
                   Expanded(
@@ -456,7 +458,8 @@ class _InvC16Screen extends State<InvC16Screen> {
                           children: [
                             Icon(Icons.delete, color: Colors.white),
                             SizedBox(width: 8),
-                            Text("Delete", style: TextStyle(color: Colors.white)),
+                            Text("Delete",
+                                style: TextStyle(color: Colors.white)),
                           ],
                         ),
                       ),
@@ -478,28 +481,38 @@ class _InvC16Screen extends State<InvC16Screen> {
                                 child: (p.imageUrl.isEmpty)
                                     ? Container(
                                   color: Colors.black12,
-                                  child: const Icon(Icons.image_not_supported, size: 22),
+                                  child: const Icon(
+                                      Icons.image_not_supported,
+                                      size: 22),
                                 )
                                     : Image.network(
                                   p.imageUrl,
                                   fit: BoxFit.cover,
-                                  loadingBuilder: (context, child, loadingProgress) {
-                                    if (loadingProgress == null) return child;
+                                  loadingBuilder: (context, child,
+                                      loadingProgress) {
+                                    if (loadingProgress == null) {
+                                      return child;
+                                    }
                                     return Container(
                                       color: Colors.black12,
                                       alignment: Alignment.center,
                                       child: const SizedBox(
                                         width: 18,
                                         height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                        child:
+                                        CircularProgressIndicator(
+                                            strokeWidth: 2),
                                       ),
                                     );
                                   },
-                                  errorBuilder: (context, error, stackTrace) {
+                                  errorBuilder: (context, error,
+                                      stackTrace) {
                                     return Container(
                                       color: Colors.black12,
                                       alignment: Alignment.center,
-                                      child: const Icon(Icons.broken_image, size: 22),
+                                      child: const Icon(
+                                          Icons.broken_image,
+                                          size: 22),
                                     );
                                   },
                                 ),
@@ -508,25 +521,19 @@ class _InvC16Screen extends State<InvC16Screen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                                crossAxisAlignment:
+                                CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     "${p.itemName} (${p.itemCode})",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    "Price: ${p.perUnitPrice}  |  UOM: ${p.uom}",
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey.shade700,
-                                    ),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700),
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    "CVM: ${p.cvm}  |  Weight: ${p.weight}  |  FOB: ${p.fob}  |  SL: ${p.sl}",
+                                    "M_SL: ${p.mSl}  |  SL: ${p.sl}  |  FILE: ${p.fileUrl}",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -547,7 +554,6 @@ class _InvC16Screen extends State<InvC16Screen> {
 
               const SizedBox(height: 10),
 
-              // SEND button
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -646,26 +652,18 @@ class InvC16Product {
 
   final String itemCode;
   final String itemName;
-  final double perUnitPrice;
-  final String uom;
-  final String cvm;
-  final double weight;
-  final double fob;
 
   final String fileUrl;
   final int sl;
+  final int mSl;
 
   InvC16Product({
     required this.id,
     required this.itemCode,
     required this.itemName,
-    required this.perUnitPrice,
-    required this.uom,
-    required this.cvm,
-    required this.weight,
-    required this.fob,
     required this.fileUrl,
     required this.sl,
+    required this.mSl,
   });
 
   static const String _imageBaseUrl =
@@ -677,25 +675,13 @@ class InvC16Product {
     return _imageBaseUrl + Uri.encodeComponent(f);
   }
 
-  Map<String, dynamic> toJson() => {
-    "ITEM_CODE": itemCode,
-    "ITEM_NAME": itemName,
-    "PERUNIT_PRICE": perUnitPrice,
-    "UOM": uom,
-    "CVM": cvm,
-    "WEIGHT": weight,
-    "FOB": fob,
-    "FILE_URL": fileUrl,
-    "SL": sl,
+  Map<String, dynamic> toDetailsJson({required int psn}) => {
+    "item_code": itemCode.trim(),
+    "item_name": itemName.trim(),
+    "psn": psn,
   };
 
   factory InvC16Product.fromApi(Map data) {
-    double _toD(dynamic v) {
-      if (v == null) return 0;
-      if (v is num) return v.toDouble();
-      return double.tryParse(v.toString()) ?? 0;
-    }
-
     int _toI(dynamic v) {
       if (v == null) return 0;
       if (v is int) return v;
@@ -703,19 +689,16 @@ class InvC16Product {
       return int.tryParse(v.toString()) ?? 0;
     }
 
-    final itemCode = (data["item_code"] ?? data["ITEM_CODE"] ?? "").toString();
+    final itemCode =
+    (data["item_code"] ?? data["ITEM_CODE"] ?? "").toString().trim();
 
     return InvC16Product(
       id: "${itemCode}_${DateTime.now().microsecondsSinceEpoch}",
       itemCode: itemCode,
       itemName: (data["item_name"] ?? data["ITEM_NAME"] ?? "").toString(),
-      perUnitPrice: _toD(data["perunit_price"] ?? data["PERUNIT_PRICE"]),
-      uom: (data["uom"] ?? data["UOM"] ?? "").toString(),
-      cvm: (data["cvm"] ?? data["CVM"] ?? "").toString(),
-      weight: _toD(data["weight"] ?? data["WEIGHT"]),
-      fob: _toD(data["fob"] ?? data["FOB"]),
       fileUrl: (data["file_url"] ?? data["FILE_URL"] ?? "").toString(),
       sl: _toI(data["sl"] ?? data["SL"]),
+      mSl: _toI(data["m_sl"] ?? data["M_SL"]),
     );
   }
 }
