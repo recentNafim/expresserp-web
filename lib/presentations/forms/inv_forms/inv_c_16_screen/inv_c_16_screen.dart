@@ -380,7 +380,7 @@ class _InvC16Screen extends State<InvC16Screen> {
                     // ✅ Room field (TextField)
                     CommonTextFieldWidget(
                       controller: _roomNoController,
-                      hintText: "Display Room (ROOM_NO) যেমন: DP_ROOM_123",
+                      hintText: "Display Room Example: DP_ROOM_123",
                       validator: (v) {
                         if ((v ?? '').trim().isEmpty) return "Display Room required";
                         return null;
