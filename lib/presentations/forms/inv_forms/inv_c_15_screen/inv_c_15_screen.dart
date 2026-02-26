@@ -1,3 +1,1334 @@
+// import 'dart:convert';
+// import 'dart:developer';
+// import 'dart:typed_data';
+//
+// import 'package:flutter/foundation.dart'; // ✅ compute
+// import 'package:flutter/material.dart';
+// import 'package:flutter/services.dart';
+// import 'package:flutter_bloc/flutter_bloc.dart';
+// import 'package:http/http.dart' as http;
+// import 'package:image/image.dart' as img; // ✅ compress
+// import 'package:image_picker/image_picker.dart';
+//
+// // ✅ project imports
+// import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+// import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
+// import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
+//
+// // ⚠️ CustomDropdownSearch এর সঠিক path তোমার project অনুযায়ী ঠিক করো
+// import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
+//
+// import 'package:pran_rfl_erp/core/theme/app_theme.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/rack_qr_cubit.dart';
+// import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_11_screen/bloc/grn_rcv_bloc.dart';
+// import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_15_screen/widgets/inv_c15_pdf_service.dart';
+//
+// import 'models/inv_c15_label_data.dart';
+//
+// // ✅ InvC10 style item dropdown
+// import 'package:pran_rfl_erp/app_data/models/item_stock_list_response.dart';
+// import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
+//
+// /// =======================================================
+// ///  DEPOT (ORG) MODEL + SERVICE + BLOC
+// /// =======================================================
+//
+// class Depot {
+//   final int organizationId;
+//   final String organizationCode;
+//   final String organizationName;
+//
+//   const Depot({
+//     required this.organizationId,
+//     required this.organizationCode,
+//     required this.organizationName,
+//   });
+//
+//   factory Depot.fromJson(Map<String, dynamic> j) {
+//     return Depot(
+//       organizationId: (j['ORGANIZATION_ID'] is num)
+//           ? (j['ORGANIZATION_ID'] as num).toInt()
+//           : int.tryParse('${j['ORGANIZATION_ID']}') ?? 0,
+//       organizationCode: '${j['ORGANIZATION_CODE'] ?? ''}'.trim(),
+//       organizationName: '${j['ORGANIZATION_NAME'] ?? ''}'.trim(),
+//     );
+//   }
+//
+//   @override
+//   String toString() => '$organizationCode - $organizationName';
+//
+//   @override
+//   bool operator ==(Object other) =>
+//       identical(this, other) ||
+//           other is Depot && organizationId == other.organizationId;
+//
+//   @override
+//   int get hashCode => organizationId.hashCode;
+// }
+//
+// class DepotService {
+//   static const String depotUrl =
+//       'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List';
+//
+//   Future<List<Depot>> fetchDepots() async {
+//     final uri = Uri.parse(depotUrl);
+//     final resp = await http.get(uri, headers: const {
+//       "Accept": "application/json",
+//     }).timeout(const Duration(seconds: 60));
+//
+//     if (resp.statusCode < 200 || resp.statusCode >= 300) {
+//       throw Exception("Depot_List failed: HTTP ${resp.statusCode}");
+//     }
+//
+//     final body = resp.body.trim();
+//
+//     if (body.startsWith('<')) {
+//       throw Exception("Depot_List returned HTML (ORDS error page).");
+//     }
+//
+//     dynamic decoded;
+//     try {
+//       decoded = jsonDecode(body);
+//     } catch (_) {
+//       // ✅ salvage: extract [ ... ]
+//       final start = body.indexOf('[');
+//       final end = body.lastIndexOf(']');
+//       if (start != -1 && end != -1 && end > start) {
+//         decoded = jsonDecode(body.substring(start, end + 1));
+//       } else {
+//         throw Exception("Depot_List response does not contain JSON array.");
+//       }
+//     }
+//
+//     List<dynamic> rows = [];
+//     if (decoded is List) {
+//       rows = decoded;
+//     } else if (decoded is Map) {
+//       if (decoded['items'] is List) {
+//         rows = decoded['items'];
+//       } else if (decoded['data'] is List) {
+//         rows = decoded['data'];
+//       } else {
+//         final firstList = decoded.values.whereType<List>().toList();
+//         if (firstList.isNotEmpty) rows = firstList.first;
+//       }
+//     }
+//
+//     return rows
+//         .whereType<Map>()
+//         .map((e) => Depot.fromJson(e.cast<String, dynamic>()))
+//         .where((d) => d.organizationId > 0)
+//         .toList();
+//   }
+// }
+//
+// abstract class DepotListEvent {}
+//
+// class DepotListFetch extends DepotListEvent {}
+//
+// class DepotListSelect extends DepotListEvent {
+//   final Depot value;
+//   DepotListSelect({required this.value});
+// }
+//
+// class DepotListState {
+//   final bool isLoading;
+//   final bool isSuccess;
+//   final String? error;
+//   final List<Depot> depotList;
+//   final Depot? selectedValue;
+//
+//   const DepotListState({
+//     this.isLoading = false,
+//     this.isSuccess = false,
+//     this.error,
+//     this.depotList = const [],
+//     this.selectedValue,
+//   });
+//
+//   DepotListState copyWith({
+//     bool? isLoading,
+//     bool? isSuccess,
+//     String? error,
+//     List<Depot>? depotList,
+//     Depot? selectedValue,
+//     bool clearError = false,
+//   }) {
+//     return DepotListState(
+//       isLoading: isLoading ?? this.isLoading,
+//       isSuccess: isSuccess ?? this.isSuccess,
+//       error: clearError ? null : (error ?? this.error),
+//       depotList: depotList ?? this.depotList,
+//       selectedValue: selectedValue ?? this.selectedValue,
+//     );
+//   }
+// }
+//
+// class DepotListBloc extends Bloc<DepotListEvent, DepotListState> {
+//   final DepotService service;
+//
+//   DepotListBloc(this.service) : super(const DepotListState()) {
+//     on<DepotListFetch>(_onFetch);
+//     on<DepotListSelect>(_onSelect);
+//   }
+//
+//   Future<void> _onFetch(
+//       DepotListFetch event, Emitter<DepotListState> emit) async {
+//     emit(state.copyWith(isLoading: true, isSuccess: false, clearError: true));
+//     try {
+//       final depots = await service.fetchDepots();
+//       emit(state.copyWith(
+//           isLoading: false, isSuccess: true, depotList: depots));
+//     } catch (e) {
+//       emit(state.copyWith(
+//           isLoading: false, isSuccess: false, error: e.toString()));
+//     }
+//   }
+//
+//   void _onSelect(DepotListSelect event, Emitter<DepotListState> emit) {
+//     emit(state.copyWith(selectedValue: event.value));
+//   }
+// }
+//
+// /// =======================================================
+// ///  DISPLAY ROOM MODEL + SERVICE + BLOC
+// /// =======================================================
+//
+// class DisplayRoom {
+//   final String roomNo;
+//   final String roomName;
+//   final String? assignee;
+//
+//   const DisplayRoom({
+//     required this.roomNo,
+//     required this.roomName,
+//     this.assignee,
+//   });
+//
+//   factory DisplayRoom.fromJson(Map<String, dynamic> j) {
+//     return DisplayRoom(
+//       roomNo: '${j['ROOM_NO'] ?? ''}'.trim(),
+//       roomName: '${j['ROOM_NAME'] ?? ''}'.trim(),
+//       assignee: j['ASSIGNEE']?.toString(),
+//     );
+//   }
+//
+//   @override
+//   String toString() => '$roomNo - $roomName';
+//
+//   @override
+//   bool operator ==(Object other) =>
+//       identical(this, other) || other is DisplayRoom && roomNo == other.roomNo;
+//
+//   @override
+//   int get hashCode => roomNo.hashCode;
+// }
+//
+// class DisplayRoomService {
+//   static const String roomUrl =
+//       'https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/order';
+//
+//   Future<List<DisplayRoom>> fetchRooms() async {
+//     final uri = Uri.parse(roomUrl);
+//
+//     // API example shows GET with content-type, empty body. We'll do normal GET.
+//     final resp = await http.get(uri, headers: const {
+//       "Accept": "application/json",
+//       "Content-Type": "application/json",
+//     }).timeout(const Duration(seconds: 60));
+//
+//     if (resp.statusCode < 200 || resp.statusCode >= 300) {
+//       throw Exception("Display_Room2/order failed: HTTP ${resp.statusCode}");
+//     }
+//
+//     final body = resp.body.trim();
+//     if (body.startsWith('<')) {
+//       throw Exception("Display_Room2/order returned HTML (ORDS error page).");
+//     }
+//
+//     final decoded = jsonDecode(body);
+//     List<dynamic> rows = [];
+//
+//     if (decoded is Map && decoded['data'] is List) {
+//       rows = decoded['data'];
+//     } else if (decoded is List) {
+//       rows = decoded;
+//     }
+//
+//     return rows
+//         .whereType<Map>()
+//         .map((e) => DisplayRoom.fromJson(e.cast<String, dynamic>()))
+//         .where((r) => r.roomNo.isNotEmpty)
+//         .toList();
+//   }
+// }
+//
+// abstract class DisplayRoomEvent {}
+//
+// class DisplayRoomFetch extends DisplayRoomEvent {}
+//
+// class DisplayRoomSelect extends DisplayRoomEvent {
+//   final DisplayRoom value;
+//   DisplayRoomSelect({required this.value});
+// }
+//
+// class DisplayRoomState {
+//   final bool isLoading;
+//   final bool isSuccess;
+//   final String? error;
+//   final List<DisplayRoom> rooms;
+//   final DisplayRoom? selected;
+//
+//   const DisplayRoomState({
+//     this.isLoading = false,
+//     this.isSuccess = false,
+//     this.error,
+//     this.rooms = const [],
+//     this.selected,
+//   });
+//
+//   DisplayRoomState copyWith({
+//     bool? isLoading,
+//     bool? isSuccess,
+//     String? error,
+//     List<DisplayRoom>? rooms,
+//     DisplayRoom? selected,
+//     bool clearError = false,
+//   }) {
+//     return DisplayRoomState(
+//       isLoading: isLoading ?? this.isLoading,
+//       isSuccess: isSuccess ?? this.isSuccess,
+//       error: clearError ? null : (error ?? this.error),
+//       rooms: rooms ?? this.rooms,
+//       selected: selected ?? this.selected,
+//     );
+//   }
+// }
+//
+// class DisplayRoomBloc extends Bloc<DisplayRoomEvent, DisplayRoomState> {
+//   final DisplayRoomService service;
+//
+//   DisplayRoomBloc(this.service) : super(const DisplayRoomState()) {
+//     on<DisplayRoomFetch>(_onFetch);
+//     on<DisplayRoomSelect>(_onSelect);
+//   }
+//
+//   Future<void> _onFetch(
+//       DisplayRoomFetch event, Emitter<DisplayRoomState> emit) async {
+//     emit(state.copyWith(isLoading: true, isSuccess: false, clearError: true));
+//     try {
+//       final list = await service.fetchRooms();
+//       emit(state.copyWith(isLoading: false, isSuccess: true, rooms: list));
+//     } catch (e) {
+//       emit(state.copyWith(
+//           isLoading: false, isSuccess: false, error: e.toString()));
+//     }
+//   }
+//
+//   void _onSelect(DisplayRoomSelect event, Emitter<DisplayRoomState> emit) {
+//     emit(state.copyWith(selected: event.value));
+//   }
+// }
+//
+// /// =======================================================
+// ///  IMAGE COMPRESS WORKER
+// /// =======================================================
+//
+// Uint8List _compressImageToMaxBytesWorker(Map<String, dynamic> args) {
+//   final Uint8List bytes = args['bytes'] as Uint8List;
+//   final int maxBytes = args['maxBytes'] as int;
+//
+//   if (bytes.lengthInBytes <= maxBytes) return bytes;
+//
+//   final decoded = img.decodeImage(bytes);
+//   if (decoded == null) return bytes;
+//
+//   img.Image working = img.bakeOrientation(decoded);
+//
+//   int quality = 90;
+//   Uint8List best = bytes;
+//   int guard = 0;
+//
+//   Uint8List encodeNow() =>
+//       Uint8List.fromList(img.encodeJpg(working, quality: quality));
+//
+//   while (guard < 50) {
+//     guard++;
+//     final out = encodeNow();
+//
+//     if (out.lengthInBytes < best.lengthInBytes) best = out;
+//     if (out.lengthInBytes <= maxBytes) return out;
+//
+//     if (quality > 20) {
+//       quality -= 10;
+//       continue;
+//     }
+//
+//     final newW = (working.width * 0.85).round();
+//     final newH = (working.height * 0.85).round();
+//     if (newW < 200 || newH < 200) break;
+//
+//     working = img.copyResize(
+//       working,
+//       width: newW,
+//       height: newH,
+//       interpolation: img.Interpolation.linear,
+//     );
+//     quality = 90;
+//   }
+//
+//   return best;
+// }
+//
+// /// =======================================================
+// ///  SCREEN
+// /// =======================================================
+//
+// class InvC15Screen extends StatelessWidget {
+//   const InvC15Screen({super.key, required this.fromName});
+//   static const String routeName = "INV-C-15-SCREEN";
+//   static const String routePath = "/INV-C-15-SCREEN";
+//   final String fromName;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return MultiBlocProvider(
+//       providers: [
+//         BlocProvider(create: (context) => GrnRcvBloc(getService())),
+//         BlocProvider(create: (context) => RackQrCubit()),
+//         BlocProvider(create: (context) => ItemQrCubit()),
+//         BlocProvider(
+//             create: (context) => DepotListBloc(DepotService())..add(DepotListFetch())),
+//         BlocProvider(
+//             create: (context) =>
+//             DisplayRoomBloc(DisplayRoomService())..add(DisplayRoomFetch())),
+//         BlocProvider(create: (context) => ItemStockListBloc(getService())),
+//       ],
+//       child: InvC15ScreenBody(fromName: fromName),
+//     );
+//   }
+// }
+//
+// class InvC15ScreenBody extends StatefulWidget {
+//   const InvC15ScreenBody({super.key, required this.fromName});
+//   final String fromName;
+//
+//   @override
+//   State<InvC15ScreenBody> createState() => _InvC15ScreenBodyState();
+// }
+//
+// class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
+//   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+//
+//   // ✅ Item Name MUST (Required)
+//   final TextEditingController itemNameController = TextEditingController();
+//
+//   // optional label fields
+//   final TextEditingController perUnitPriceController = TextEditingController();
+//   final TextEditingController uomController = TextEditingController();
+//   final TextEditingController cvmController = TextEditingController(); // cbm
+//   final TextEditingController weightController = TextEditingController();
+//   final TextEditingController fobController = TextEditingController();
+//
+//   final TextEditingController _uomSearchController = TextEditingController();
+//
+//   bool _isSubmitting = false;
+//
+//   Uint8List? _pictureBytes;
+//   String? _pictureName;
+//   bool _pictureError = false;
+//
+//   late UserInfoModel loggedUser;
+//
+//   static const String _postUrl =
+//       "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/Display_Room2";
+//
+//   static const int _maxImageBytes = 250 * 1024;
+//
+//   static const List<String> _uomItems = [
+//     "Bag",
+//     "Barrel",
+//     "Bi-Weekly",
+//     "Book",
+//     "Bottle",
+//     "Box",
+//     "Bundle",
+//     "Can",
+//     "Carton",
+//     "Coil",
+//     "Column Inch",
+//     "Combo",
+//     "Cone",
+//     "Crate",
+//     "Cubic Feet",
+//     "Cubic Meter",
+//     "Cylinder",
+//     "Daily",
+//     "Day",
+//     "Dista",
+//     "Dose",
+//     "Dozen",
+//     "Drum",
+//     "Each",
+//     "Feet",
+//     "Gallon",
+//     "Gram",
+//     "Gross",
+//     "Half Yearly",
+//     "Hours",
+//     "Inches",
+//     "Jar",
+//     "Kilogram",
+//     "Kilometer",
+//     "Litre",
+//     "Lot",
+//     "Meter",
+//     "Metric Ton",
+//     "Mililitre",
+//     "Minute",
+//     "Mnd",
+//     "Monthly",
+//     "Numbers",
+//     "Ounze",
+//     "Packet",
+//     "Pair",
+//     "Pieces",
+//     "Pot",
+//     "Pouch",
+//     "Pound",
+//     "Quarterly",
+//     "Reel",
+//     "Rim",
+//     "Roll",
+//     "Running Feet",
+//     "Set",
+//     "Sheet",
+//     "Shift",
+//     "Square Feet",
+//     "Square Inch",
+//     "Square Meter",
+//     "Tin",
+//     "Tray",
+//     "Trolley",
+//     "Units",
+//     "Weekly",
+//     "Wrapper",
+//     "Yard",
+//     "Yearly",
+//   ];
+//   String? _selectedUom;
+//
+//   @override
+//   void initState() {
+//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+//     super.initState();
+//   }
+//
+//   @override
+//   void dispose() {
+//     itemNameController.dispose(); // ✅ add
+//     perUnitPriceController.dispose();
+//     uomController.dispose();
+//     cvmController.dispose();
+//     weightController.dispose();
+//     fobController.dispose();
+//     _uomSearchController.dispose();
+//     super.dispose();
+//   }
+//
+//   void _resetAfterSubmit() {
+//     setState(() {
+//       _pictureBytes = null;
+//       _pictureName = null;
+//       _pictureError = false;
+//       _selectedUom = null;
+//       _uomSearchController.clear();
+//     });
+//
+//     itemNameController.clear(); // ✅ add
+//     perUnitPriceController.clear();
+//     uomController.clear();
+//     cvmController.clear();
+//     weightController.clear();
+//     fobController.clear();
+//
+//     FocusScope.of(context).unfocus();
+//
+//     // item deselect
+//     context.read<ItemStockListBloc>().add(ItemStockListDeselect());
+//   }
+//
+//   // helpers
+//   num _numOrZero(String v) {
+//     final s = v.trim().replaceAll(',', '.');
+//     return num.tryParse(s) ?? 0;
+//   }
+//
+//   num _cbmForApi(String raw) {
+//     final s = raw.trim();
+//     if (s.isEmpty) return 0;
+//
+//     final direct = num.tryParse(s.replaceAll(',', '.'));
+//     if (direct != null) return direct;
+//
+//     final cleaned = s.toLowerCase().replaceAll(' ', '');
+//     final parts = cleaned.split(RegExp(r'[x×*]'));
+//     if (parts.length == 3) {
+//       final a = num.tryParse(parts[0].replaceAll(',', '.'));
+//       final b = num.tryParse(parts[1].replaceAll(',', '.'));
+//       final c = num.tryParse(parts[2].replaceAll(',', '.'));
+//       if (a != null && b != null && c != null) {
+//         return (a * b * c) / 1000000; // cm => m³
+//       }
+//     }
+//     return 0;
+//   }
+//
+//   Future<ImageSource?> _askImageSource() async {
+//     if (!mounted) return null;
+//     return showModalBottomSheet<ImageSource>(
+//       context: context,
+//       backgroundColor: Colors.white,
+//       shape: const RoundedRectangleBorder(
+//         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+//       ),
+//       builder: (ctx) {
+//         return SafeArea(
+//           child: Padding(
+//             padding: const EdgeInsets.symmetric(vertical: 8),
+//             child: Column(
+//               mainAxisSize: MainAxisSize.min,
+//               children: [
+//                 ListTile(
+//                   leading: const Icon(Icons.photo_camera_outlined),
+//                   title: const Text("Camera"),
+//                   onTap: () => Navigator.pop(ctx, ImageSource.camera),
+//                 ),
+//                 ListTile(
+//                   leading: const Icon(Icons.photo_library_outlined),
+//                   title: const Text("Gallery"),
+//                   onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+//                 ),
+//               ],
+//             ),
+//           ),
+//         );
+//       },
+//     );
+//   }
+//
+//   Future<Uint8List> _compressToLimit(Uint8List bytes) async {
+//     if (bytes.lengthInBytes <= _maxImageBytes) return bytes;
+//     return compute(_compressImageToMaxBytesWorker, <String, dynamic>{
+//       'bytes': bytes,
+//       'maxBytes': _maxImageBytes,
+//     });
+//   }
+//
+//   Future<void> _pickPicture() async {
+//     try {
+//       final source = await _askImageSource();
+//       if (source == null) return;
+//
+//       final picker = ImagePicker();
+//       final XFile? file = await picker.pickImage(
+//         source: source,
+//         imageQuality: 95,
+//         maxWidth: 1600,
+//       );
+//       if (file == null) return;
+//
+//       final rawBytes = await file.readAsBytes();
+//       final compressedBytes = await _compressToLimit(rawBytes);
+//
+//       setState(() {
+//         _pictureBytes = compressedBytes;
+//         _pictureName = (file.name.isNotEmpty) ? file.name : "captured.jpg";
+//         _pictureError = false;
+//       });
+//     } catch (e) {
+//       if (!mounted) return;
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(content: Text("Picture pick failed: $e"), backgroundColor: Colors.red),
+//       );
+//     }
+//   }
+//
+//   Future<void> _openUomPicker() async {
+//     if (_isSubmitting) return;
+//
+//     FocusScope.of(context).unfocus();
+//     _uomSearchController.clear();
+//
+//     await showModalBottomSheet(
+//       context: context,
+//       isScrollControlled: true,
+//       backgroundColor: Colors.white,
+//       shape: const RoundedRectangleBorder(
+//         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+//       ),
+//       builder: (ctx) {
+//         return SafeArea(
+//           top: false,
+//           child: StatefulBuilder(
+//             builder: (ctx, setSheetState) {
+//               final q = _uomSearchController.text.trim().toLowerCase();
+//               final filtered = q.isEmpty
+//                   ? _uomItems
+//                   : _uomItems.where((e) => e.toLowerCase().contains(q)).toList();
+//
+//               return Padding(
+//                 padding: EdgeInsets.only(
+//                   left: 16,
+//                   right: 16,
+//                   top: 14,
+//                   bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+//                 ),
+//                 child: Column(
+//                   mainAxisSize: MainAxisSize.min,
+//                   children: [
+//                     Container(
+//                       height: 4,
+//                       width: 44,
+//                       decoration: BoxDecoration(
+//                         color: Colors.grey.shade300,
+//                         borderRadius: BorderRadius.circular(99),
+//                       ),
+//                     ),
+//                     const SizedBox(height: 12),
+//                     TextField(
+//                       controller: _uomSearchController,
+//                       autofocus: true,
+//                       decoration: InputDecoration(
+//                         hintText: "Search UOM...",
+//                         prefixIcon: const Icon(Icons.search),
+//                         suffixIcon: q.isEmpty
+//                             ? null
+//                             : IconButton(
+//                           icon: const Icon(Icons.clear),
+//                           onPressed: () {
+//                             _uomSearchController.clear();
+//                             setSheetState(() {});
+//                           },
+//                         ),
+//                         border: OutlineInputBorder(
+//                           borderRadius: BorderRadius.circular(12),
+//                         ),
+//                         enabledBorder: OutlineInputBorder(
+//                           borderRadius: BorderRadius.circular(12),
+//                           borderSide: BorderSide(color: Colors.grey.shade300),
+//                         ),
+//                       ),
+//                       onChanged: (_) => setSheetState(() {}),
+//                     ),
+//                     const SizedBox(height: 12),
+//                     Flexible(
+//                       child: filtered.isEmpty
+//                           ? Padding(
+//                         padding: const EdgeInsets.symmetric(vertical: 24),
+//                         child: Text("No result found",
+//                             style: TextStyle(color: Colors.grey.shade700)),
+//                       )
+//                           : ListView.separated(
+//                         shrinkWrap: true,
+//                         itemCount: filtered.length,
+//                         separatorBuilder: (_, __) =>
+//                             Divider(height: 1, color: Colors.grey.shade200),
+//                         itemBuilder: (ctx, i) {
+//                           final u = filtered[i];
+//                           final isSelected = u == _selectedUom;
+//
+//                           return ListTile(
+//                             dense: true,
+//                             title: Text(u),
+//                             trailing: isSelected
+//                                 ? Icon(Icons.check, color: appTheme.primary)
+//                                 : null,
+//                             onTap: () {
+//                               setState(() {
+//                                 _selectedUom = u;
+//                                 uomController.text = u;
+//                               });
+//                               Navigator.pop(ctx);
+//                             },
+//                           );
+//                         },
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//               );
+//             },
+//           ),
+//         );
+//       },
+//     );
+//   }
+//
+//   Widget _uomSearchField() {
+//     return TextFormField(
+//       controller: uomController,
+//       readOnly: true,
+//       onTap: _openUomPicker,
+//       decoration: InputDecoration(
+//         labelText: "UOM",
+//         hintText: "Select UOM",
+//         filled: true,
+//         fillColor: Colors.white,
+//         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+//         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+//         enabledBorder: OutlineInputBorder(
+//           borderRadius: BorderRadius.circular(12),
+//           borderSide: BorderSide(color: Colors.grey.shade400),
+//         ),
+//         focusedBorder: OutlineInputBorder(
+//           borderRadius: BorderRadius.circular(12),
+//           borderSide: BorderSide(color: appTheme.primary, width: 1.2),
+//         ),
+//         suffixIcon: const Icon(Icons.arrow_drop_down),
+//       ),
+//       validator: (v) => (v == null || v.trim().isEmpty) ? "UOM required" : null,
+//     );
+//   }
+//
+//   Future<void> _postToDisplayRoom2({
+//     required int organizationId,
+//     required String displayRoomNo,
+//     required String displayRoomName,
+//     required String createdBy,
+//     required Map<String, dynamic> detail,
+//   }) async {
+//     final uri = Uri.parse(_postUrl);
+//
+//     final payload = <String, dynamic>{
+//       "organization_id": organizationId,
+//       "display_room_no": displayRoomNo,
+//       "display_room_name": displayRoomName,
+//       "created_by": createdBy,
+//       "details": [detail],
+//     };
+//
+//     final resp = await http
+//         .post(
+//       uri,
+//       headers: const {
+//         "Content-Type": "application/json",
+//         "Accept": "application/json",
+//       },
+//       body: jsonEncode(payload),
+//     )
+//         .timeout(const Duration(seconds: 90));
+//
+//     if (resp.statusCode < 200 || resp.statusCode >= 300) {
+//       throw Exception("POST failed: HTTP ${resp.statusCode} => ${resp.body}");
+//     }
+//   }
+//
+//   Widget _sectionTitle(String t) {
+//     return Container(
+//       width: double.infinity,
+//       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+//       decoration: BoxDecoration(
+//         color: Colors.grey.shade100,
+//         borderRadius: BorderRadius.circular(12),
+//         border: Border.all(color: Colors.grey.shade200),
+//       ),
+//       child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
+//     );
+//   }
+//
+//   Future<void> _submit() async {
+//     if (_isSubmitting) return;
+//
+//     final orgState = context.read<DepotListBloc>().state;
+//     final selectedOrg = orgState.selectedValue;
+//     if (selectedOrg == null) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(content: Text("Please select Organization"), backgroundColor: Colors.red),
+//       );
+//       return;
+//     }
+//
+//     final roomState = context.read<DisplayRoomBloc>().state;
+//     final selectedRoom = roomState.selected;
+//     if (selectedRoom == null) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(content: Text("Please select Display Room"), backgroundColor: Colors.red),
+//       );
+//       return;
+//     }
+//
+//     final itemState = context.read<ItemStockListBloc>().state;
+//     final selectedItem = itemState.selectedValue;
+//     if (selectedItem == null) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(content: Text("Please select Item"), backgroundColor: Colors.red),
+//       );
+//       return;
+//     }
+//
+//     final isValid = _formKey.currentState?.validate() ?? false;
+//     if (!isValid) return;
+//
+//     // ✅ Item Name MUST (extra guard)
+//     final itemName = itemNameController.text.trim();
+//     if (itemName.isEmpty) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(content: Text("Item Name is required"), backgroundColor: Colors.red),
+//       );
+//       return;
+//     }
+//
+//     if (_pictureBytes == null) {
+//       setState(() => _pictureError = true);
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(content: Text("Please select a picture"), backgroundColor: Colors.red),
+//       );
+//       return;
+//     }
+//
+//     setState(() => _isSubmitting = true);
+//
+//     try {
+//       final createdBy = '${loggedUser.userId}'; // ✅ hidden, auto
+//
+//       final organizationId = selectedOrg.organizationId;
+//       final roomNo = selectedRoom.roomNo;
+//       final roomName = selectedRoom.roomName;
+//
+//       // ✅ hidden fields from selected item
+//       final invItemId = selectedItem.inventoryItemId ?? 0;
+//       final locatorId = selectedItem.locatorId ?? 0;
+//       final subInv = (selectedItem.subinventoryCode ?? "MAIN").toString();
+//       final qty = (selectedItem.qty ?? 1);
+//
+//       final itemCode = (selectedItem.itemCode ?? "").toString().trim();
+//
+//       final unitPrice = _numOrZero(perUnitPriceController.text);
+//       final uom = uomController.text.trim();
+//       final cbm = _cbmForApi(cvmController.text);
+//       final fob = _numOrZero(fobController.text);
+//       final weight = _numOrZero(weightController.text);
+//
+//       final pictureDataUri =
+//           "data:image/jpeg;base64,${base64Encode(_pictureBytes!)}";
+//
+//       final detail = <String, dynamic>{
+//         "inventory_item_id": invItemId,
+//         "sub_inventory_code": subInv,
+//         "locator_id": locatorId,
+//         "uom": uom,
+//         "quantity": qty,
+//         "item_code": itemCode,
+//         "description": itemName, // ✅ MUST from controller
+//         "unit_price": unitPrice,
+//         "cbm": cbm,
+//         "fob": fob,
+//         "weight": weight,
+//         "picture_base64": pictureDataUri,
+//       };
+//
+//       // label/print: itemCode + other visible info
+//       final labelData = InvC15LabelData(
+//         itemCode: itemCode,
+//         itemName: itemName, // ✅ MUST
+//         perUnitPrice: perUnitPriceController.text.trim(),
+//         uom: uom,
+//         weight: weightController.text.trim(),
+//         cvm: cvmController.text.trim(),
+//         fob: fobController.text.trim(),
+//         pictureBytes: _pictureBytes,
+//       );
+//
+//       log("INV-C-15 => ORG=$organizationId, ROOM=$roomNo, ITEM=$itemCode, CREATED_BY=$createdBy");
+//
+//       await _postToDisplayRoom2(
+//         organizationId: organizationId,
+//         displayRoomNo: roomNo,
+//         displayRoomName: roomName,
+//         createdBy: createdBy,
+//         detail: detail,
+//       );
+//
+//       if (!mounted) return;
+//
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(content: const Text("Data saved successfully ✅"), backgroundColor: appTheme.primary),
+//       );
+//
+//       _resetAfterSubmit();
+//       await InvC15PdfService.previewAndPrint(labelData);
+//     } catch (e, st) {
+//       log("INV-C-15 SUBMIT ERROR => $e", stackTrace: st);
+//       if (!mounted) return;
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(content: Text("Submit Failed: $e"), backgroundColor: Colors.red),
+//       );
+//     } finally {
+//       if (mounted) setState(() => _isSubmitting = false);
+//     }
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       appBar: CommonAppBar(appBartitle: widget.fromName),
+//       body: SafeArea(
+//         child: SingleChildScrollView(
+//           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+//           child: Form(
+//             key: _formKey,
+//             child: Column(
+//               children: [
+//                 _sectionTitle("Header Information"),
+//                 const SizedBox(height: 12),
+//
+//                 // ✅ Organization dropdown
+//                 BlocBuilder<DepotListBloc, DepotListState>(
+//                   builder: (context, state) {
+//                     return Column(
+//                       crossAxisAlignment: CrossAxisAlignment.start,
+//                       children: [
+//                         Row(
+//                           children: [
+//                             Expanded(
+//                               child: CustomDropdownSearch<Depot>(
+//                                 hintText: "Select Organization",
+//                                 value: state.selectedValue,
+//                                 enabled: state.isSuccess &&
+//                                     state.depotList.isNotEmpty &&
+//                                     !state.isLoading &&
+//                                     !_isSubmitting,
+//                                 items: state.depotList,
+//                                 validator: (value) =>
+//                                 value == null ? "Please Select Organization" : null,
+//                                 onChanged: (value) {
+//                                   if (value != null) {
+//                                     context.read<DepotListBloc>().add(DepotListSelect(value: value));
+//
+//                                     // org change -> load items
+//                                     itemNameController.clear(); // ✅ clear item name
+//                                     context.read<ItemStockListBloc>().add(ItemStockListDeselect());
+//                                     context.read<ItemStockListBloc>().add(
+//                                       ItemStockListGet(orgId: value.organizationId),
+//                                     );
+//                                   }
+//                                 },
+//                               ),
+//                             ),
+//                             const SizedBox(width: 8),
+//                             IconButton(
+//                               onPressed: _isSubmitting
+//                                   ? null
+//                                   : () => context.read<DepotListBloc>().add(DepotListFetch()),
+//                               icon: const Icon(Icons.refresh),
+//                               tooltip: "Reload",
+//                             ),
+//                           ],
+//                         ),
+//                         if (state.isLoading)
+//                           Padding(
+//                             padding: const EdgeInsets.only(top: 6),
+//                             child: Text("Loading organizations...",
+//                                 style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+//                           ),
+//                         if (state.error != null)
+//                           Padding(
+//                             padding: const EdgeInsets.only(top: 6),
+//                             child: Text(state.error!,
+//                                 style: const TextStyle(fontSize: 12, color: Colors.red)),
+//                           ),
+//                       ],
+//                     );
+//                   },
+//                 ),
+//
+//                 const SizedBox(height: 12),
+//
+//                 // ✅ Display Room dropdown
+//                 BlocBuilder<DisplayRoomBloc, DisplayRoomState>(
+//                   builder: (context, state) {
+//                     return Column(
+//                       crossAxisAlignment: CrossAxisAlignment.start,
+//                       children: [
+//                         Row(
+//                           children: [
+//                             Expanded(
+//                               child: CustomDropdownSearch<DisplayRoom>(
+//                                 hintText: "Select Display Room",
+//                                 value: state.selected,
+//                                 enabled: state.isSuccess &&
+//                                     state.rooms.isNotEmpty &&
+//                                     !state.isLoading &&
+//                                     !_isSubmitting,
+//                                 items: state.rooms,
+//                                 validator: (value) =>
+//                                 value == null ? "Please Select Display Room" : null,
+//                                 onChanged: (value) {
+//                                   if (value != null) {
+//                                     context.read<DisplayRoomBloc>().add(DisplayRoomSelect(value: value));
+//                                   }
+//                                 },
+//                               ),
+//                             ),
+//                             const SizedBox(width: 8),
+//                             IconButton(
+//                               onPressed: _isSubmitting
+//                                   ? null
+//                                   : () => context.read<DisplayRoomBloc>().add(DisplayRoomFetch()),
+//                               icon: const Icon(Icons.refresh),
+//                               tooltip: "Reload Rooms",
+//                             ),
+//                           ],
+//                         ),
+//                         if (state.isLoading)
+//                           Padding(
+//                             padding: const EdgeInsets.only(top: 6),
+//                             child: Text("Loading rooms...",
+//                                 style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+//                           ),
+//                         if (state.error != null)
+//                           Padding(
+//                             padding: const EdgeInsets.only(top: 6),
+//                             child: Text(state.error!,
+//                                 style: const TextStyle(fontSize: 12, color: Colors.red)),
+//                           ),
+//                       ],
+//                     );
+//                   },
+//                 ),
+//
+//                 const SizedBox(height: 16),
+//                 _sectionTitle("Item Detail"),
+//                 const SizedBox(height: 12),
+//
+//                 // ✅ Item Code dropdown (InvC10 style)
+//                 BlocBuilder<ItemStockListBloc, ItemStockListState>(
+//                   builder: (context, state) {
+//                     return CustomDropdownSearch<ItemStock>(
+//                       hintText: "Select Item",
+//                       value: state.selectedValue,
+//                       enabled: state.isSuccess && (state.itemStockList?.isNotEmpty ?? false),
+//                       items: state.itemStockList ?? [],
+//                       validator: (value) => value == null ? "Please Select Item" : null,
+//                       onChanged: (value) {
+//                         if (value != null) {
+//                           context.read<ItemStockListBloc>().add(ItemStockListSelect(value: value));
+//
+//                           // ✅ auto fill item name (but user can edit)
+//                           itemNameController.text = (value.itemName ?? "").toString().trim();
+//                         } else {
+//                           itemNameController.clear();
+//                         }
+//                       },
+//                     );
+//                   },
+//                 ),
+//
+//                 // ✅ Item Name MUST field (Required)
+//                 const SizedBox(height: 12),
+//                 CommonTextFieldWidget(
+//                   controller: itemNameController,
+//                   labelText: "Item Name",
+//                   hintText: "Enter Item Name",
+//                   inputFormatters: [LengthLimitingTextInputFormatter(120)],
+//                   validator: (v) {
+//                     if (v == null || v.trim().isEmpty) return "Item name required";
+//                     return null;
+//                   },
+//                 ),
+//
+//                 const SizedBox(height: 12),
+//
+//                 Row(
+//                   children: [
+//                     Expanded(
+//                       child: CommonTextFieldWidget(
+//                         controller: perUnitPriceController,
+//                         labelText: "Unit Price",
+//                         hintText: "e.g. 12.50",
+//                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+//                         inputFormatters: [
+//                           FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+//                           LengthLimitingTextInputFormatter(12),
+//                         ],
+//                         validator: (v) {
+//                           if (v == null || v.trim().isEmpty) return "Unit price required";
+//                           final d = double.tryParse(v.trim().replaceAll(',', '.'));
+//                           if (d == null || d <= 0) return "Enter valid unit price";
+//                           return null;
+//                         },
+//                       ),
+//                     ),
+//                     const SizedBox(width: 12),
+//                     Expanded(child: _uomSearchField()),
+//                   ],
+//                 ),
+//
+//                 const SizedBox(height: 12),
+//
+//                 Row(
+//                   children: [
+//                     Expanded(
+//                       child: CommonTextFieldWidget(
+//                         controller: cvmController,
+//                         labelText: "CBM / Dimension",
+//                         hintText: "e.g. 12x34x15 (cm) or 0.34",
+//                         inputFormatters: [LengthLimitingTextInputFormatter(30)],
+//                         validator: (v) {
+//                           if (v == null || v.trim().isEmpty) return "CBM/Dimension required";
+//                           final cbm = _cbmForApi(v);
+//                           if (cbm == 0 && v.trim() != "0") {
+//                             final cleaned = v.trim().toLowerCase().replaceAll(' ', '');
+//                             final parts = cleaned.split(RegExp(r'[x×*]'));
+//                             final direct = num.tryParse(cleaned.replaceAll(',', '.'));
+//                             if (direct == null && parts.length != 3) {
+//                               return "Enter number or format 12x34x15";
+//                             }
+//                           }
+//                           return null;
+//                         },
+//                       ),
+//                     ),
+//                     const SizedBox(width: 12),
+//                     Expanded(
+//                       child: CommonTextFieldWidget(
+//                         controller: weightController,
+//                         labelText: "Weight",
+//                         hintText: "e.g. 1.23",
+//                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+//                         inputFormatters: [
+//                           FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+//                           LengthLimitingTextInputFormatter(12),
+//                         ],
+//                         validator: (v) {
+//                           if (v == null || v.trim().isEmpty) return "Weight required";
+//                           final d = double.tryParse(v.trim().replaceAll(',', '.'));
+//                           if (d == null || d <= 0) return "Enter valid weight";
+//                           return null;
+//                         },
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//
+//                 const SizedBox(height: 12),
+//
+//                 Row(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   children: [
+//                     Expanded(
+//                       child: CommonTextFieldWidget(
+//                         controller: fobController,
+//                         labelText: "FOB",
+//                         hintText: "e.g. 10",
+//                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+//                         inputFormatters: [
+//                           FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+//                           LengthLimitingTextInputFormatter(12),
+//                         ],
+//                         validator: (v) {
+//                           if (v == null || v.trim().isEmpty) return "FOB required";
+//                           final d = double.tryParse(v.trim().replaceAll(',', '.'));
+//                           if (d == null || d <= 0) return "Enter valid FOB";
+//                           return null;
+//                         },
+//                       ),
+//                     ),
+//                     const SizedBox(width: 12),
+//                     Expanded(
+//                       child: Column(
+//                         crossAxisAlignment: CrossAxisAlignment.start,
+//                         children: [
+//                           InkWell(
+//                             onTap: _isSubmitting ? null : _pickPicture,
+//                             borderRadius: BorderRadius.circular(12),
+//                             child: Container(
+//                               height: 56,
+//                               padding: const EdgeInsets.symmetric(horizontal: 12),
+//                               decoration: BoxDecoration(
+//                                 borderRadius: BorderRadius.circular(12),
+//                                 border: Border.all(
+//                                   color: _pictureError ? Colors.red : Colors.grey.shade400,
+//                                 ),
+//                                 color: Colors.white,
+//                               ),
+//                               child: Row(
+//                                 children: [
+//                                   const Icon(Icons.image_outlined),
+//                                   const SizedBox(width: 10),
+//                                   Expanded(
+//                                     child: Text(
+//                                       _pictureName ?? "Select picture (Camera/Gallery)",
+//                                       maxLines: 1,
+//                                       overflow: TextOverflow.ellipsis,
+//                                       style: TextStyle(color: Colors.grey.shade700),
+//                                     ),
+//                                   ),
+//                                   const Icon(Icons.upload_file),
+//                                 ],
+//                               ),
+//                             ),
+//                           ),
+//                           if (_pictureBytes != null) ...[
+//                             const SizedBox(height: 8),
+//                             ClipRRect(
+//                               borderRadius: BorderRadius.circular(12),
+//                               child: Container(
+//                                 height: 90,
+//                                 width: double.infinity,
+//                                 color: Colors.grey.shade100,
+//                                 child: Image.memory(_pictureBytes!, fit: BoxFit.cover),
+//                               ),
+//                             ),
+//                           ],
+//                         ],
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//
+//                 const SizedBox(height: 18),
+//
+//                 SizedBox(
+//                   width: double.infinity,
+//                   height: 48,
+//                   child: ElevatedButton(
+//                     style: ElevatedButton.styleFrom(
+//                       backgroundColor: appTheme.primary,
+//                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+//                     ),
+//                     onPressed: _isSubmitting ? null : _submit,
+//                     child: _isSubmitting
+//                         ? const SizedBox(
+//                       height: 18,
+//                       width: 18,
+//                       child: CircularProgressIndicator(strokeWidth: 2),
+//                     )
+//                         : const Text("Submit", style: TextStyle(color: Colors.white)),
+//                   ),
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//       bottomNavigationBar: const UserDetailsWidget(),
+//     );
+//   }
+// }
+
+
+
+
+
+
+
+
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:typed_data';
@@ -12,15 +1343,16 @@ import 'package:image_picker/image_picker.dart';
 
 // ✅ project imports
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
-
-// ⚠️ CustomDropdownSearch এর সঠিক path তোমার project অনুযায়ী ঠিক করো
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
+import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/rack_qr_cubit.dart';
@@ -32,167 +1364,6 @@ import 'models/inv_c15_label_data.dart';
 // ✅ InvC10 style item dropdown
 import 'package:pran_rfl_erp/app_data/models/item_stock_list_response.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
-
-/// =======================================================
-///  DEPOT (ORG) MODEL + SERVICE + BLOC
-/// =======================================================
-
-class Depot {
-  final int organizationId;
-  final String organizationCode;
-  final String organizationName;
-
-  const Depot({
-    required this.organizationId,
-    required this.organizationCode,
-    required this.organizationName,
-  });
-
-  factory Depot.fromJson(Map<String, dynamic> j) {
-    return Depot(
-      organizationId: (j['ORGANIZATION_ID'] is num)
-          ? (j['ORGANIZATION_ID'] as num).toInt()
-          : int.tryParse('${j['ORGANIZATION_ID']}') ?? 0,
-      organizationCode: '${j['ORGANIZATION_CODE'] ?? ''}'.trim(),
-      organizationName: '${j['ORGANIZATION_NAME'] ?? ''}'.trim(),
-    );
-  }
-
-  @override
-  String toString() => '$organizationCode - $organizationName';
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-          other is Depot && organizationId == other.organizationId;
-
-  @override
-  int get hashCode => organizationId.hashCode;
-}
-
-class DepotService {
-  static const String depotUrl =
-      'https://ego.rflgroupbd.com:8077/ords/rpro/invtran/Depot_List';
-
-  Future<List<Depot>> fetchDepots() async {
-    final uri = Uri.parse(depotUrl);
-    final resp = await http.get(uri, headers: const {
-      "Accept": "application/json",
-    }).timeout(const Duration(seconds: 60));
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw Exception("Depot_List failed: HTTP ${resp.statusCode}");
-    }
-
-    final body = resp.body.trim();
-
-    if (body.startsWith('<')) {
-      throw Exception("Depot_List returned HTML (ORDS error page).");
-    }
-
-    dynamic decoded;
-    try {
-      decoded = jsonDecode(body);
-    } catch (_) {
-      // ✅ salvage: extract [ ... ]
-      final start = body.indexOf('[');
-      final end = body.lastIndexOf(']');
-      if (start != -1 && end != -1 && end > start) {
-        decoded = jsonDecode(body.substring(start, end + 1));
-      } else {
-        throw Exception("Depot_List response does not contain JSON array.");
-      }
-    }
-
-    List<dynamic> rows = [];
-    if (decoded is List) {
-      rows = decoded;
-    } else if (decoded is Map) {
-      if (decoded['items'] is List) {
-        rows = decoded['items'];
-      } else if (decoded['data'] is List) {
-        rows = decoded['data'];
-      } else {
-        final firstList = decoded.values.whereType<List>().toList();
-        if (firstList.isNotEmpty) rows = firstList.first;
-      }
-    }
-
-    return rows
-        .whereType<Map>()
-        .map((e) => Depot.fromJson(e.cast<String, dynamic>()))
-        .where((d) => d.organizationId > 0)
-        .toList();
-  }
-}
-
-abstract class DepotListEvent {}
-
-class DepotListFetch extends DepotListEvent {}
-
-class DepotListSelect extends DepotListEvent {
-  final Depot value;
-  DepotListSelect({required this.value});
-}
-
-class DepotListState {
-  final bool isLoading;
-  final bool isSuccess;
-  final String? error;
-  final List<Depot> depotList;
-  final Depot? selectedValue;
-
-  const DepotListState({
-    this.isLoading = false,
-    this.isSuccess = false,
-    this.error,
-    this.depotList = const [],
-    this.selectedValue,
-  });
-
-  DepotListState copyWith({
-    bool? isLoading,
-    bool? isSuccess,
-    String? error,
-    List<Depot>? depotList,
-    Depot? selectedValue,
-    bool clearError = false,
-  }) {
-    return DepotListState(
-      isLoading: isLoading ?? this.isLoading,
-      isSuccess: isSuccess ?? this.isSuccess,
-      error: clearError ? null : (error ?? this.error),
-      depotList: depotList ?? this.depotList,
-      selectedValue: selectedValue ?? this.selectedValue,
-    );
-  }
-}
-
-class DepotListBloc extends Bloc<DepotListEvent, DepotListState> {
-  final DepotService service;
-
-  DepotListBloc(this.service) : super(const DepotListState()) {
-    on<DepotListFetch>(_onFetch);
-    on<DepotListSelect>(_onSelect);
-  }
-
-  Future<void> _onFetch(
-      DepotListFetch event, Emitter<DepotListState> emit) async {
-    emit(state.copyWith(isLoading: true, isSuccess: false, clearError: true));
-    try {
-      final depots = await service.fetchDepots();
-      emit(state.copyWith(
-          isLoading: false, isSuccess: true, depotList: depots));
-    } catch (e) {
-      emit(state.copyWith(
-          isLoading: false, isSuccess: false, error: e.toString()));
-    }
-  }
-
-  void _onSelect(DepotListSelect event, Emitter<DepotListState> emit) {
-    emit(state.copyWith(selectedValue: event.value));
-  }
-}
 
 /// =======================================================
 ///  DISPLAY ROOM MODEL + SERVICE + BLOC
@@ -235,7 +1406,6 @@ class DisplayRoomService {
   Future<List<DisplayRoom>> fetchRooms() async {
     final uri = Uri.parse(roomUrl);
 
-    // API example shows GET with content-type, empty body. We'll do normal GET.
     final resp = await http.get(uri, headers: const {
       "Accept": "application/json",
       "Content-Type": "application/json",
@@ -401,11 +1571,14 @@ class InvC15Screen extends StatelessWidget {
         BlocProvider(create: (context) => GrnRcvBloc(getService())),
         BlocProvider(create: (context) => RackQrCubit()),
         BlocProvider(create: (context) => ItemQrCubit()),
+
+        // ✅ INV-C10 style: selected org store
+        BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
+
         BlocProvider(
-            create: (context) => DepotListBloc(DepotService())..add(DepotListFetch())),
-        BlocProvider(
-            create: (context) =>
-            DisplayRoomBloc(DisplayRoomService())..add(DisplayRoomFetch())),
+          create: (context) =>
+          DisplayRoomBloc(DisplayRoomService())..add(DisplayRoomFetch()),
+        ),
         BlocProvider(create: (context) => ItemStockListBloc(getService())),
       ],
       child: InvC15ScreenBody(fromName: fromName),
@@ -530,7 +1703,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
   @override
   void dispose() {
-    itemNameController.dispose(); // ✅ add
+    itemNameController.dispose();
     perUnitPriceController.dispose();
     uomController.dispose();
     cvmController.dispose();
@@ -549,7 +1722,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       _uomSearchController.clear();
     });
 
-    itemNameController.clear(); // ✅ add
+    itemNameController.clear();
     perUnitPriceController.clear();
     uomController.clear();
     cvmController.clear();
@@ -653,7 +1826,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Picture pick failed: $e"), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text("Picture pick failed: $e"),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
@@ -730,14 +1906,18 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                       child: filtered.isEmpty
                           ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Text("No result found",
-                            style: TextStyle(color: Colors.grey.shade700)),
+                        child: Text(
+                          "No result found",
+                          style: TextStyle(color: Colors.grey.shade700),
+                        ),
                       )
                           : ListView.separated(
                         shrinkWrap: true,
                         itemCount: filtered.length,
-                        separatorBuilder: (_, __) =>
-                            Divider(height: 1, color: Colors.grey.shade200),
+                        separatorBuilder: (_, __) => Divider(
+                          height: 1,
+                          color: Colors.grey.shade200,
+                        ),
                         itemBuilder: (ctx, i) {
                           final u = filtered[i];
                           final isSelected = u == _selectedUom;
@@ -844,20 +2024,27 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   Future<void> _submit() async {
     if (_isSubmitting) return;
 
-    final orgState = context.read<DepotListBloc>().state;
-    final selectedOrg = orgState.selectedValue;
+    // ✅ INV-C10 style: selected org from cubit
+    final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
     if (selectedOrg == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please select Organization"), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text("Please select Organization"),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
+    final organizationId = selectedOrg.organizationId ?? 0;
 
     final roomState = context.read<DisplayRoomBloc>().state;
     final selectedRoom = roomState.selected;
     if (selectedRoom == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please select Display Room"), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text("Please select Display Room"),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -866,7 +2053,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     final selectedItem = itemState.selectedValue;
     if (selectedItem == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please select Item"), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text("Please select Item"),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -874,11 +2064,13 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
-    // ✅ Item Name MUST (extra guard)
     final itemName = itemNameController.text.trim();
     if (itemName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Item Name is required"), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text("Item Name is required"),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -886,7 +2078,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     if (_pictureBytes == null) {
       setState(() => _pictureError = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please select a picture"), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text("Please select a picture"),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -894,23 +2089,20 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     setState(() => _isSubmitting = true);
 
     try {
-      final createdBy = '${loggedUser.userId}'; // ✅ hidden, auto
+      final createdBy = '${loggedUser.userId}';
 
-      final organizationId = selectedOrg.organizationId;
       final roomNo = selectedRoom.roomNo;
       final roomName = selectedRoom.roomName;
 
-      // ✅ hidden fields from selected item
       final invItemId = selectedItem.inventoryItemId ?? 0;
       final locatorId = selectedItem.locatorId ?? 0;
       final subInv = (selectedItem.subinventoryCode ?? "MAIN").toString();
       final qty = (selectedItem.qty ?? 1);
-
       final itemCode = (selectedItem.itemCode ?? "").toString().trim();
 
       final unitPrice = _numOrZero(perUnitPriceController.text);
       final uom = uomController.text.trim();
-      final cbm = _cbmForApi(cvmController.text);
+      final cbm = cvmController.text;
       final fob = _numOrZero(fobController.text);
       final weight = _numOrZero(weightController.text);
 
@@ -924,18 +2116,17 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "uom": uom,
         "quantity": qty,
         "item_code": itemCode,
-        "description": itemName, // ✅ MUST from controller
+        "description": itemName,
         "unit_price": unitPrice,
-        "cbm": cbm,
+        "cbm": cvmController.text,
         "fob": fob,
         "weight": weight,
         "picture_base64": pictureDataUri,
       };
 
-      // label/print: itemCode + other visible info
       final labelData = InvC15LabelData(
         itemCode: itemCode,
-        itemName: itemName, // ✅ MUST
+        itemName: itemName,
         perUnitPrice: perUnitPriceController.text.trim(),
         uom: uom,
         weight: weightController.text.trim(),
@@ -957,7 +2148,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: const Text("Data saved successfully ✅"), backgroundColor: appTheme.primary),
+        SnackBar(
+          content: const Text("Data saved successfully ✅"),
+          backgroundColor: appTheme.primary,
+        ),
       );
 
       _resetAfterSubmit();
@@ -987,69 +2181,52 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                 _sectionTitle("Header Information"),
                 const SizedBox(height: 12),
 
-                // ✅ Organization dropdown
-                BlocBuilder<DepotListBloc, DepotListState>(
+                /// ✅ Organization dropdown (INV-C10 style: UserOrgBloc + VariableStateHandlerCubit)
+                BlocBuilder<UserOrgBloc, UserOrgState>(
                   builder: (context, state) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: CustomDropdownSearch<Depot>(
-                                hintText: "Select Organization",
-                                value: state.selectedValue,
-                                enabled: state.isSuccess &&
-                                    state.depotList.isNotEmpty &&
-                                    !state.isLoading &&
-                                    !_isSubmitting,
-                                items: state.depotList,
-                                validator: (value) =>
-                                value == null ? "Please Select Organization" : null,
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    context.read<DepotListBloc>().add(DepotListSelect(value: value));
+                    final orgList =
+                    (state is UserOrgSuccess) ? state.userOrg : <UserOrg>[];
 
-                                    // org change -> load items
-                                    itemNameController.clear(); // ✅ clear item name
-                                    context.read<ItemStockListBloc>().add(ItemStockListDeselect());
-                                    context.read<ItemStockListBloc>().add(
-                                      ItemStockListGet(orgId: value.organizationId),
-                                    );
-                                  }
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: _isSubmitting
-                                  ? null
-                                  : () => context.read<DepotListBloc>().add(DepotListFetch()),
-                              icon: const Icon(Icons.refresh),
-                              tooltip: "Reload",
-                            ),
-                          ],
-                        ),
-                        if (state.isLoading)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text("Loading organizations...",
-                                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                          ),
-                        if (state.error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(state.error!,
-                                style: const TextStyle(fontSize: 12, color: Colors.red)),
-                          ),
-                      ],
+                    final enabled = (state is UserOrgSuccess) &&
+                        orgList.isNotEmpty &&
+                        !_isSubmitting;
+
+                    return BlocBuilder<VariableStateHandlerCubit<UserOrg>, UserOrg?>(
+                      builder: (context, selectedOrg) {
+                        return CustomDropdownSearch<UserOrg>(
+                          hintText: "Select Organization",
+                          value: selectedOrg,
+                          enabled: enabled,
+                          items: orgList,
+                          validator: (value) =>
+                          value == null ? "Please Select Organization" : null,
+                          onChanged: (value) {
+                            if (value != null) {
+                              context
+                                  .read<VariableStateHandlerCubit<UserOrg>>()
+                                  .update(value);
+
+                              // ✅ org change -> load items
+                              itemNameController.clear();
+                              context
+                                  .read<ItemStockListBloc>()
+                                  .add(ItemStockListDeselect());
+                              context.read<ItemStockListBloc>().add(
+                                ItemStockListGet(
+                                  orgId: value.organizationId ?? 0,
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
                     );
                   },
                 ),
 
                 const SizedBox(height: 12),
 
-                // ✅ Display Room dropdown
+                /// ✅ Display Room dropdown
                 BlocBuilder<DisplayRoomBloc, DisplayRoomState>(
                   builder: (context, state) {
                     return Column(
@@ -1070,7 +2247,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                 value == null ? "Please Select Display Room" : null,
                                 onChanged: (value) {
                                   if (value != null) {
-                                    context.read<DisplayRoomBloc>().add(DisplayRoomSelect(value: value));
+                                    context
+                                        .read<DisplayRoomBloc>()
+                                        .add(DisplayRoomSelect(value: value));
                                   }
                                 },
                               ),
@@ -1079,7 +2258,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                             IconButton(
                               onPressed: _isSubmitting
                                   ? null
-                                  : () => context.read<DisplayRoomBloc>().add(DisplayRoomFetch()),
+                                  : () => context
+                                  .read<DisplayRoomBloc>()
+                                  .add(DisplayRoomFetch()),
                               icon: const Icon(Icons.refresh),
                               tooltip: "Reload Rooms",
                             ),
@@ -1088,14 +2269,24 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         if (state.isLoading)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: Text("Loading rooms...",
-                                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                            child: Text(
+                              "Loading rooms...",
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
                           ),
                         if (state.error != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: Text(state.error!,
-                                style: const TextStyle(fontSize: 12, color: Colors.red)),
+                            child: Text(
+                              state.error!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.red,
+                              ),
+                            ),
                           ),
                       ],
                     );
@@ -1106,21 +2297,25 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                 _sectionTitle("Item Detail"),
                 const SizedBox(height: 12),
 
-                // ✅ Item Code dropdown (InvC10 style)
+                /// ✅ Item dropdown (InvC10 style)
                 BlocBuilder<ItemStockListBloc, ItemStockListState>(
                   builder: (context, state) {
                     return CustomDropdownSearch<ItemStock>(
                       hintText: "Select Item",
                       value: state.selectedValue,
-                      enabled: state.isSuccess && (state.itemStockList?.isNotEmpty ?? false),
+                      enabled: state.isSuccess &&
+                          (state.itemStockList?.isNotEmpty ?? false),
                       items: state.itemStockList ?? [],
-                      validator: (value) => value == null ? "Please Select Item" : null,
+                      validator: (value) =>
+                      value == null ? "Please Select Item" : null,
                       onChanged: (value) {
                         if (value != null) {
-                          context.read<ItemStockListBloc>().add(ItemStockListSelect(value: value));
+                          context
+                              .read<ItemStockListBloc>()
+                              .add(ItemStockListSelect(value: value));
 
-                          // ✅ auto fill item name (but user can edit)
-                          itemNameController.text = (value.itemName ?? "").toString().trim();
+                          itemNameController.text =
+                              (value.itemName ?? "").toString().trim();
                         } else {
                           itemNameController.clear();
                         }
@@ -1129,8 +2324,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                   },
                 ),
 
-                // ✅ Item Name MUST field (Required)
                 const SizedBox(height: 12),
+
+                /// ✅ Item Name MUST
                 CommonTextFieldWidget(
                   controller: itemNameController,
                   labelText: "Item Name",
@@ -1151,13 +2347,17 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         controller: perUnitPriceController,
                         labelText: "Unit Price",
                         hintText: "e.g. 12.50",
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,4}')),
                           LengthLimitingTextInputFormatter(12),
                         ],
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) return "Unit price required";
+                          if (v == null || v.trim().isEmpty) {
+                            return "Unit price required";
+                          }
                           final d = double.tryParse(v.trim().replaceAll(',', '.'));
                           if (d == null || d <= 0) return "Enter valid unit price";
                           return null;
@@ -1180,12 +2380,16 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         hintText: "e.g. 12x34x15 (cm) or 0.34",
                         inputFormatters: [LengthLimitingTextInputFormatter(30)],
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) return "CBM/Dimension required";
+                          if (v == null || v.trim().isEmpty) {
+                            return "CBM/Dimension required";
+                          }
                           final cbm = _cbmForApi(v);
                           if (cbm == 0 && v.trim() != "0") {
-                            final cleaned = v.trim().toLowerCase().replaceAll(' ', '');
+                            final cleaned =
+                            v.trim().toLowerCase().replaceAll(' ', '');
                             final parts = cleaned.split(RegExp(r'[x×*]'));
-                            final direct = num.tryParse(cleaned.replaceAll(',', '.'));
+                            final direct =
+                            num.tryParse(cleaned.replaceAll(',', '.'));
                             if (direct == null && parts.length != 3) {
                               return "Enter number or format 12x34x15";
                             }
@@ -1200,9 +2404,11 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         controller: weightController,
                         labelText: "Weight",
                         hintText: "e.g. 1.23",
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,4}')),
                           LengthLimitingTextInputFormatter(12),
                         ],
                         validator: (v) {
@@ -1226,9 +2432,11 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         controller: fobController,
                         labelText: "FOB",
                         hintText: "e.g. 10",
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,4}')),
                           LengthLimitingTextInputFormatter(12),
                         ],
                         validator: (v) {
@@ -1253,7 +2461,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: _pictureError ? Colors.red : Colors.grey.shade400,
+                                  color: _pictureError
+                                      ? Colors.red
+                                      : Colors.grey.shade400,
                                 ),
                                 color: Colors.white,
                               ),
@@ -1263,10 +2473,12 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                   const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
-                                      _pictureName ?? "Select picture (Camera/Gallery)",
+                                      _pictureName ??
+                                          "Select picture (Camera/Gallery)",
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: Colors.grey.shade700),
+                                      style:
+                                      TextStyle(color: Colors.grey.shade700),
                                     ),
                                   ),
                                   const Icon(Icons.upload_file),
@@ -1282,7 +2494,8 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                 height: 90,
                                 width: double.infinity,
                                 color: Colors.grey.shade100,
-                                child: Image.memory(_pictureBytes!, fit: BoxFit.cover),
+                                child:
+                                Image.memory(_pictureBytes!, fit: BoxFit.cover),
                               ),
                             ),
                           ],
@@ -1300,7 +2513,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: appTheme.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: _isSubmitting ? null : _submit,
                     child: _isSubmitting
@@ -1309,7 +2524,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                       width: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                        : const Text("Submit", style: TextStyle(color: Colors.white)),
+                        : const Text(
+                      "Submit",
+                      style: TextStyle(color: Colors.white),
+                    ),
                   ),
                 ),
               ],
