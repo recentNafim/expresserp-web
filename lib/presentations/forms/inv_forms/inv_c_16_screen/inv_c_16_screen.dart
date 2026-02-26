@@ -905,6 +905,7 @@ class _InvC16Screen extends State<InvC16Screen> {
 
   final _buyerNameController = TextEditingController();
   final _buyerEmailController = TextEditingController();
+  final _buyerContactController = TextEditingController();
 
   final MobileScannerController _scannerController = MobileScannerController();
 
@@ -935,6 +936,7 @@ class _InvC16Screen extends State<InvC16Screen> {
   void dispose() {
     _buyerNameController.dispose();
     _buyerEmailController.dispose();
+    _buyerContactController.dispose();
     _scannerController.dispose();
     super.dispose();
   }
@@ -1135,7 +1137,7 @@ class _InvC16Screen extends State<InvC16Screen> {
         buyerName: _buyerNameController.text.trim(),
         buyerEmail: _buyerEmailController.text.trim(),
         roomNo: selectedRoom.roomNo,
-        buyerContact: "",
+        buyerContact: _buyerContactController.text.trim(),
         deskOfficerStaffId: deskOfficerStaffId ?? 0,
         createdBy: createdBy,
         psn: _defaultPsn,
@@ -1194,6 +1196,9 @@ class _InvC16Screen extends State<InvC16Screen> {
       throw Exception("No valid product details to send");
     }
 
+
+    debugPrint("++++++++++++++created By: $createdBy+++++++++++++++++");
+
     final payload = {
       "buyer_name": buyerName,
       "buyer_email": buyerEmail,
@@ -1246,280 +1251,323 @@ class _InvC16Screen extends State<InvC16Screen> {
             body: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 15),
               child: Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    const SizedBox(height: 10),
+              key: _formKey,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        const SizedBox(height: 10),
 
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.black12),
-                      ),
-                      child: Column(
-                        children: [
-                          // ✅ Display Room dropdown (InvC15 style)
-                          BlocBuilder<DisplayRoomBloc, DisplayRoomState>(
-                            builder: (context, state) {
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
+                        // ---- Header Container (dropdown + fields) ----
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.black12),
+                          ),
+                          child: Column(
+                            children: [
+                              BlocBuilder<DisplayRoomBloc, DisplayRoomState>(
+                                builder: (context, state) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Expanded(
-                                        child: CustomDropdownSearch<DisplayRoom>(
-                                          hintText: "Select Display Room",
-                                          value: state.selected,
-                                          enabled: state.isSuccess &&
-                                              state.rooms.isNotEmpty &&
-                                              !state.isLoading &&
-                                              !_isSubmitting,
-                                          items: state.rooms,
-                                          validator: (value) => value == null
-                                              ? "Please Select Display Room"
-                                              : null,
-                                          onChanged: (value) {
-                                            if (value != null) {
-                                              context.read<DisplayRoomBloc>().add(
-                                                DisplayRoomSelect(value: value),
-                                              );
-                                            }
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: CustomDropdownSearch<DisplayRoom>(
+                                              hintText: "Select Display Room",
+                                              value: state.selected,
+                                              enabled: state.isSuccess &&
+                                                  state.rooms.isNotEmpty &&
+                                                  !state.isLoading &&
+                                                  !_isSubmitting,
+                                              items: state.rooms,
+                                              validator: (value) =>
+                                              value == null ? "Please Select Display Room" : null,
+                                              onChanged: (value) {
+                                                if (value != null) {
+                                                  context.read<DisplayRoomBloc>().add(
+                                                    DisplayRoomSelect(value: value),
+                                                  );
+                                                }
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          IconButton(
+                                            onPressed: _isSubmitting
+                                                ? null
+                                                : () => context.read<DisplayRoomBloc>().add(DisplayRoomFetch()),
+                                            icon: const Icon(Icons.refresh),
+                                            tooltip: "Reload Rooms",
+                                          ),
+                                        ],
+                                      ),
+                                      if (state.isLoading)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 6),
+                                          child: Text(
+                                            "Loading rooms...",
+                                            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                                          ),
+                                        ),
+                                      if (state.error != null)
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 6),
+                                          child: Text(
+                                            state.error!,
+                                            style: const TextStyle(fontSize: 12, color: Colors.red),
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+
+                              const SizedBox(height: 10),
+
+                              CommonTextFieldWidget(
+                                controller: _buyerNameController,
+                                hintText: "Buyer Name",
+                                validator: (v) => (v ?? '').trim().isEmpty ? "Name required" : null,
+                              ),
+                              const SizedBox(height: 10),
+
+                              CommonTextFieldWidget(
+                                controller: _buyerEmailController,
+                                hintText: "Buyer Email",
+                                validator: _emailValidator,
+                              ),
+
+                              const SizedBox(height: 10),
+
+                              // ✅ Buyer Contact field (new)
+                              CommonTextFieldWidget(
+                                controller: _buyerContactController,
+                                hintText: "Buyer Contact",
+                                keyboardType: TextInputType.phone,
+                                validator: (v) {
+                                  final s = (v ?? '').trim();
+                                  if (s.isEmpty) return "Contact required";
+                                  if (s.length < 8) return "Invalid contact";
+                                  return null;
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ReadQrWidget(
+                                qrType: _isFetchingProduct ? "Fetching..." : "Product QR",
+                                onPressed: _isFetchingProduct ? null : _scanAndAddProduct,
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        Row(
+                          children: [
+                            Text(
+                              "Scanned Products (${_products.length})",
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+
+                        // ✅ products list inside main ListView
+                        _products.isEmpty
+                            ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(child: Text("No products scanned yet")),
+                        )
+                            : ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: _products.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+
+
+                          itemBuilder: (context, index) {
+                            final p = _products[index];
+
+                            return Dismissible(
+                              key: ValueKey(p.id),
+                              direction: DismissDirection.startToEnd,
+                              background: Container(
+                                alignment: Alignment.centerLeft,
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                decoration: BoxDecoration(
+                                  color: Colors.red,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Row(
+                                  children: [
+                                    Icon(Icons.delete, color: Colors.white),
+                                    SizedBox(width: 8),
+                                    Text("Delete", style: TextStyle(color: Colors.white)),
+                                  ],
+                                ),
+                              ),
+                              onDismissed: (_) => _deleteAt(index),
+
+                              // ✅ এখানেই ছিল Container() — এটা full tile করো
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.black12),
+                                ),
+                                child: Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: SizedBox(
+                                        width: 44,
+                                        height: 44,
+                                        child: (p.imageUrl.isEmpty)
+                                            ? Container(
+                                          color: Colors.black12,
+                                          child: const Icon(Icons.image_not_supported, size: 22),
+                                        )
+                                            : Image.network(
+                                          p.imageUrl,
+                                          fit: BoxFit.cover,
+                                          loadingBuilder: (context, child, loadingProgress) {
+                                            if (loadingProgress == null) return child;
+                                            return Container(
+                                              color: Colors.black12,
+                                              alignment: Alignment.center,
+                                              child: const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child: CircularProgressIndicator(strokeWidth: 2),
+                                              ),
+                                            );
+                                          },
+                                          errorBuilder: (context, error, stackTrace) {
+                                            return Container(
+                                              color: Colors.black12,
+                                              alignment: Alignment.center,
+                                              child: const Icon(Icons.broken_image, size: 22),
+                                            );
                                           },
                                         ),
                                       ),
-                                      const SizedBox(width: 8),
-                                      IconButton(
-                                        onPressed: _isSubmitting
-                                            ? null
-                                            : () => context
-                                            .read<DisplayRoomBloc>()
-                                            .add(DisplayRoomFetch()),
-                                        icon: const Icon(Icons.refresh),
-                                        tooltip: "Reload Rooms",
-                                      ),
-                                    ],
-                                  ),
-                                  if (state.isLoading)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        "Loading rooms...",
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey.shade700,
-                                        ),
-                                      ),
                                     ),
-                                  if (state.error != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        state.error!,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.red,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              );
-                            },
-                          ),
-
-                          const SizedBox(height: 10),
-
-                          CommonTextFieldWidget(
-                            controller: _buyerNameController,
-                            hintText: "Buyer Name",
-                            validator: (v) {
-                              if ((v ?? '').trim().isEmpty) return "Name required";
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 10),
-                          CommonTextFieldWidget(
-                            controller: _buyerEmailController,
-                            hintText: "Buyer Email",
-                            validator: _emailValidator,
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ReadQrWidget(
-                            qrType: _isFetchingProduct ? "Fetching..." : "Product QR",
-                            onPressed: _isFetchingProduct ? null : _scanAndAddProduct,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    Row(
-                      children: [
-                        Text(
-                          "Scanned Products (${_products.length})",
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-
-                    Expanded(
-                      child: _products.isEmpty
-                          ? const Center(child: Text("No products scanned yet"))
-                          : ListView.separated(
-                        itemCount: _products.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final p = _products[index];
-
-                          return Dismissible(
-                            key: ValueKey(p.id),
-                            direction: DismissDirection.startToEnd,
-                            background: Container(
-                              alignment: Alignment.centerLeft,
-                              padding: const EdgeInsets.symmetric(horizontal: 16),
-                              decoration: BoxDecoration(
-                                color: Colors.red,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Row(
-                                children: [
-                                  Icon(Icons.delete, color: Colors.white),
-                                  SizedBox(width: 8),
-                                  Text("Delete",
-                                      style: TextStyle(color: Colors.white)),
-                                ],
-                              ),
-                            ),
-                            onDismissed: (_) => _deleteAt(index),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.black12),
-                              ),
-                              child: Row(
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: SizedBox(
-                                      width: 44,
-                                      height: 44,
-                                      child: (p.imageUrl.isEmpty)
-                                          ? Container(
-                                        color: Colors.black12,
-                                        child: const Icon(
-                                            Icons.image_not_supported,
-                                            size: 22),
-                                      )
-                                          : Image.network(
-                                        p.imageUrl,
-                                        fit: BoxFit.cover,
-                                        loadingBuilder: (context, child,
-                                            loadingProgress) {
-                                          if (loadingProgress == null) {
-                                            return child;
-                                          }
-                                          return Container(
-                                            color: Colors.black12,
-                                            alignment: Alignment.center,
-                                            child: const SizedBox(
-                                              width: 18,
-                                              height: 18,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2),
-                                            ),
-                                          );
-                                        },
-                                        errorBuilder:
-                                            (context, error, stackTrace) {
-                                          return Container(
-                                            color: Colors.black12,
-                                            alignment: Alignment.center,
-                                            child: const Icon(Icons.broken_image,
-                                                size: 22),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          "${p.itemName} (${p.itemCode})",
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w700),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          "M_SL: ${p.mSl}  |  SL: ${p.sl}  |  FILE: ${p.fileUrl}",
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.grey.shade600,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            "${p.itemName} (${p.itemCode})",
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(fontWeight: FontWeight.w700),
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            "M_SL: ${p.mSl}  |  SL: ${p.sl}  |  FILE: ${p.fileUrl}",
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey.shade600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+
+
+
+                          // itemBuilder: (context, index) {
+                          //   final p = _products[index];
+                          //   return Dismissible(
+                          //     key: ValueKey(p.id),
+                          //     direction: DismissDirection.startToEnd,
+                          //     background: Container(
+                          //       alignment: Alignment.centerLeft,
+                          //       padding: const EdgeInsets.symmetric(horizontal: 16),
+                          //       decoration: BoxDecoration(
+                          //         color: Colors.red,
+                          //         borderRadius: BorderRadius.circular(12),
+                          //       ),
+                          //       child: const Row(
+                          //         children: [
+                          //           Icon(Icons.delete, color: Colors.white),
+                          //           SizedBox(width: 8),
+                          //           Text("Delete", style: TextStyle(color: Colors.white)),
+                          //         ],
+                          //       ),
+                          //     ),
+                          //     onDismissed: (_) => _deleteAt(index),
+                          //     child: /* তোমার existing product tile */ Container(),
+                          //   );
+                          // },
+                        ),
+
+                        const SizedBox(height: 12),
+                      ],
+                    ),
+                  ),
+
+                  // ✅ fixed bottom send button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: appTheme.primary,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _isSubmitting ? null : () => _submit(ctx),
+                      child: _isSubmitting
+                          ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                          : const Text(
+                        "Send",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
+                  ),
 
-                    const SizedBox(height: 10),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: appTheme.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: _isSubmitting ? null : () => _submit(ctx),
-                        child: _isSubmitting
-                            ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                            : const Text(
-                          "Send",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-                  ],
-                ),
+                  const SizedBox(height: 6),
+                ],
               ),
+            ),
+
+
+
+
+
             ),
             bottomNavigationBar: const UserDetailsWidget(),
           );
