@@ -1812,18 +1812,13 @@
 
 
 
-
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
@@ -1832,9 +1827,7 @@ import 'package:pran_rfl_erp/core/extentions/extentions.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/app_modal.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-
-// ✅ Keep your old imports if you want (not required now)
-// (I kept go_router import; you can remove if unused.)
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 class OpmC26Screen extends StatelessWidget {
   const OpmC26Screen({super.key, required this.fromName});
@@ -1845,8 +1838,6 @@ class OpmC26Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // ✅ No extra blocs needed for this UI-only version
-    // If you want to keep providers, you can wrap MultiBlocProvider here.
     return OpmC26ScreenBody(fromName: fromName);
   }
 }
@@ -1860,7 +1851,6 @@ class _SampleEntry {
   final String id;
   final DateTime createdAt;
 
-  final String entryBy;
   final String receivedDate;
 
   final String retailer;
@@ -1876,7 +1866,8 @@ class _SampleEntry {
   final num dimension;
   final String dimensionUnit;
 
-  final List<String> packaging;
+  // ✅ Packaging dropdown (single)
+  final String packagingType; // e.g. "Belly Band" or custom other
   final XFile? packagingImage;
 
   final bool hasTracking;
@@ -1891,7 +1882,6 @@ class _SampleEntry {
   _SampleEntry({
     required this.id,
     required this.createdAt,
-    required this.entryBy,
     required this.receivedDate,
     required this.retailer,
     required this.sampleLocation,
@@ -1902,7 +1892,7 @@ class _SampleEntry {
     required this.weightUnit,
     required this.dimension,
     required this.dimensionUnit,
-    required this.packaging,
+    required this.packagingType,
     required this.packagingImage,
     required this.hasTracking,
     required this.trackingImage,
@@ -1911,6 +1901,56 @@ class _SampleEntry {
     required this.status,
   });
 }
+
+
+class _TapImagePicker extends StatelessWidget {
+  const _TapImagePicker({
+    required this.file,
+    required this.onTap,
+    this.width = 90,
+    this.height = 56,
+  });
+
+  final XFile? file;
+  final VoidCallback onTap;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap, // ✅ tap to pick/change
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: Colors.black.withOpacity(0.04),
+          border: Border.all(color: Colors.black.withOpacity(0.06)),
+        ),
+        child: file == null
+            ? Center(
+          child: Icon(
+            Icons.add_a_photo_outlined,
+            size: 20,
+            color: Colors.black.withOpacity(0.45),
+          ),
+        )
+            : ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.file(
+            File(file!.path),
+            fit: BoxFit.cover,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+
+
 
 class OpmC26ScreenBody extends StatefulWidget {
   const OpmC26ScreenBody({super.key, required this.fromName});
@@ -1963,7 +2003,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   final List<String> _dimensionUnits = const ["inch", "cm"];
   String? _selectedDimensionUnit;
 
-  // Packaging
+  // ✅ Packaging dropdown (single)
   final List<String> _packagingOptions = const [
     "Belly Band",
     "Blister Card",
@@ -1975,11 +2015,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     "Shrink Wrap",
     "Other",
   ];
-  final Set<String> _packagingSelected = {};
+  String? _selectedPackaging; // dropdown value
   late TextEditingController _packagingOtherCtrl;
 
   // Tracking
-  bool? _hasTracking;
+  bool _hasTracking = false;
   XFile? _trackingImage;
 
   // Images
@@ -2021,7 +2061,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _retailerOtherCtrl = TextEditingController();
     _packagingOtherCtrl = TextEditingController();
 
-    // ✅ Auto today (readonly)
+    // ✅ Auto today (but selectable)
     _receivedDateCtrl.text = DateTime.now().toFormatedString("dd MMM yyyy");
   }
 
@@ -2072,6 +2112,21 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     }
   }
 
+  Future<void> _pickReceivedDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: DateTime.now(),
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        _receivedDateCtrl.text = picked.toFormatedString("dd MMM yyyy");
+      });
+    }
+  }
+
   bool _extraValidation({required bool strict}) {
     // Retailer required
     if ((_selectedRetailer ?? "").trim().isEmpty) {
@@ -2081,6 +2136,18 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     if (_selectedRetailer == "Other" && _retailerOtherCtrl.text.trim().isEmpty) {
       _showError("Type Retailer/Customer Name (Other)");
       return false;
+    }
+
+    // ✅ Packaging dropdown required (for submit)
+    if (strict) {
+      if ((_selectedPackaging ?? "").trim().isEmpty) {
+        _showError("Select Packaging & Label");
+        return false;
+      }
+      if (_selectedPackaging == "Other" && _packagingOtherCtrl.text.trim().isEmpty) {
+        _showError("Type Packaging (Other)");
+        return false;
+      }
     }
 
     // Minimal for Draft
@@ -2097,20 +2164,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _showError("Upload at least 1 Product Image");
       return false;
     }
-    if (_packagingSelected.isEmpty) {
-      _showError("Select Packaging & Label");
-      return false;
-    }
-    if (_packagingSelected.contains("Other") && _packagingOtherCtrl.text.trim().isEmpty) {
-      _showError("Type Packaging (Other)");
-      return false;
-    }
-    if (_hasTracking == null) {
-      _showError("Select Tracking mark: Yes/No");
-      return false;
-    }
-    if (_hasTracking == true && _trackingImage == null) {
-      _showError("Tracking mark YES হলে image upload বাধ্যতামূলক");
+    if (strict && _hasTracking && _trackingImage == null) {
+      _showError("Tracking mark selected হলে image upload বাধ্যতামূলক");
       return false;
     }
     if ((_selectedWeightUnit ?? "").isEmpty) {
@@ -2121,6 +2176,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _showError("Select dimension unit (inch/cm)");
       return false;
     }
+    if (_receivedDateCtrl.text.trim().isEmpty) {
+      _showError("Select Sample Received Date");
+      return false;
+    }
     return true;
   }
 
@@ -2129,17 +2188,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         ? _retailerOtherCtrl.text.trim()
         : (_selectedRetailer ?? "").trim();
 
-    final packaging = _packagingSelected.contains("Other")
-        ? {
-      ..._packagingSelected.where((e) => e != "Other"),
-      _packagingOtherCtrl.text.trim(),
-    }.toList()
-        : _packagingSelected.toList();
+    final packagingType = _selectedPackaging == "Other"
+        ? _packagingOtherCtrl.text.trim()
+        : (_selectedPackaging ?? "").trim();
 
     return _SampleEntry(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       createdAt: DateTime.now(),
-      entryBy: loggedUser.userName ?? loggedUser.userId,
       receivedDate: _receivedDateCtrl.text.trim(),
       retailer: retailer,
       sampleLocation: _sampleLocationCtrl.text.trim(),
@@ -2150,9 +2205,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       weightUnit: _selectedWeightUnit ?? "",
       dimension: num.tryParse(_dimensionCtrl.text.trim()) ?? 0,
       dimensionUnit: _selectedDimensionUnit ?? "",
-      packaging: packaging,
+      packagingType: packagingType,
       packagingImage: _packagingImage,
-      hasTracking: _hasTracking ?? false,
+      hasTracking: _hasTracking,
       trackingImage: _trackingImage,
       productImages: List<XFile>.from(_productImages),
       remarks: _remarksCtrl.text.trim(),
@@ -2176,10 +2231,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _dimensionCtrl.clear();
       _selectedDimensionUnit = null;
 
-      _packagingSelected.clear();
+      // ✅ packaging dropdown reset
+      _selectedPackaging = null;
       _packagingOtherCtrl.clear();
 
-      _hasTracking = null;
+      _hasTracking = false;
       _trackingImage = null;
 
       _productImages.clear();
@@ -2208,12 +2264,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     setState(() => _submitting = true);
 
-    // ✅ Create local history record immediately (Complete)
     final entry = _buildEntry(_SampleStatus.complete);
     setState(() => _history.insert(0, entry));
 
-    // TODO: এখানে তোমার production API call বসাও
-    // await getService<YourRepo>().submit(entry);
+    // TODO: production API call
 
     setState(() => _submitting = false);
     _resetForm();
@@ -2278,13 +2332,12 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: EdgeInsets.only(
               top: 8,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 90, // space for bottom bar
+              bottom: MediaQuery.of(context).viewInsets.bottom + 90,
             ),
             children: [
-              // ✅ Entry By + Auto Date
-              _InfoHeaderCard(
-                entryBy: loggedUser.userName ?? loggedUser.userId,
-                receivedDate: _receivedDateCtrl.text,
+              GestureDetector(
+                onTap: _pickReceivedDate,
+                child: _InfoHeaderCard(receivedDate: _receivedDateCtrl.text),
               ),
               const SizedBox(height: 10),
 
@@ -2336,50 +2389,56 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                       title: "Product Details",
                       child: Column(
                         children: [
-                          CommonTextFieldWidget(
-                            controller: _skuCtrl,
-                            labelText: "SKU / UPC / VSN *",
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'[a-zA-Z0-9\-\_\/\.\s]'),
+                          // ✅ SKU + QTY একই row
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: CommonTextFieldWidget(
+                                  controller: _skuCtrl,
+                                  labelText: "SKU / UPC / VSN *",
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'[a-zA-Z0-9\-\_\/\.\s]'),
+                                    ),
+                                  ],
+                                  validator: (v) {
+                                    if ((v ?? "").trim().isEmpty) return "Enter SKU/UPC/VSN";
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: CommonTextFieldWidget(
+                                  controller: _qtyCtrl,
+                                  labelText: "QTY *",
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,2})')),
+                                  ],
+                                  validator: (v) {
+                                    if ((v ?? "").trim().isEmpty) return "Enter qty";
+                                    final n = num.tryParse(v!.trim());
+                                    if (n == null || n <= 0) return "Invalid qty";
+                                    return null;
+                                  },
+                                ),
                               ),
                             ],
-                            validator: (v) {
-                              if ((v ?? "").trim().isEmpty) return "Enter SKU/UPC/VSN";
-                              return null;
-                            },
                           ),
+
                           const SizedBox(height: 8),
+
+                          // Department optional (full width)
                           CommonTextFieldWidget(
                             controller: _deptCtrl,
                             labelText: "Product Department (Optional)",
-                          ),
-                          const SizedBox(height: 8),
-                          CommonTextFieldWidget(
-                            controller: _qtyCtrl,
-                            labelText: "QTY Received *",
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,2})')),
-                            ],
-                            validator: (v) {
-                              if ((v ?? "").trim().isEmpty) return "Enter quantity";
-                              final n = num.tryParse(v!.trim());
-                              if (n == null || n <= 0) return "Invalid quantity";
-                              return null;
-                            },
                           ),
                         ],
                       ),
                     ),
 
-                    _SectionCard(
-                      title: "Product Images",
-                      child: _MultiImagePicker(
-                        files: _productImages,
-                        onAdd: _pickProductImages,
-                        onRemoveAt: (i) => setState(() => _productImages.removeAt(i)),
-                      ),
-                    ),
+
 
                     _SectionCard(
                       title: "Specs",
@@ -2392,9 +2451,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   controller: _weightCtrl,
                                   labelText: "Product Weight *",
                                   inputFormatters: [
-                                    FilteringTextInputFormatter.allow(
-                                      RegExp(r'(^\d*\.?\d{0,3})'),
-                                    ),
+                                    FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,3})')),
                                   ],
                                   validator: (v) {
                                     if ((v ?? "").trim().isEmpty) return "Enter weight";
@@ -2424,9 +2481,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   controller: _dimensionCtrl,
                                   labelText: "Product Dimension *",
                                   inputFormatters: [
-                                    FilteringTextInputFormatter.allow(
-                                      RegExp(r'(^\d*\.?\d{0,3})'),
-                                    ),
+                                    FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,3})')),
                                   ],
                                   validator: (v) {
                                     if ((v ?? "").trim().isEmpty) return "Enter dimension";
@@ -2448,101 +2503,108 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
+
+// ✅ Product Images moved into Specs (minimum height)
+                          _MultiImagePicker(
+                            files: _productImages,
+                            onAdd: _pickProductImages,
+                            onRemoveAt: (i) => setState(() => _productImages.removeAt(i)),
+                            // listHeight: 68,
+                            thumbWidth: 110,
+                            thumbHeight: 68,
+                          ),
                         ],
                       ),
                     ),
 
+                    // ✅ Packaging dropdown section
                     _SectionCard(
                       title: "Packaging & Label",
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: _packagingOptions.map((p) {
-                              final selected = _packagingSelected.contains(p);
-                              return FilterChip(
-                                selected: selected,
-                                label: Text(p),
-                                onSelected: (v) {
-                                  setState(() {
-                                    if (v) {
-                                      _packagingSelected.add(p);
-                                    } else {
-                                      _packagingSelected.remove(p);
-                                      if (p == "Other") _packagingOtherCtrl.clear();
-                                    }
-                                  });
-                                },
-                              );
-                            }).toList(),
+                          // ✅ Dropdown + Image same row
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CustomDropdownSearch<String>(
+                                  hintText: "Packaging Type *",
+                                  value: _selectedPackaging,
+                                  items: _packagingOptions,
+                                  onChanged: (v) => setState(() => _selectedPackaging = v),
+                                  validator: (v) {
+                                    if ((v ?? "").trim().isEmpty) return "Select packaging type";
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+
+                              // ✅ image selected -> show image, else show icon box
+                              _TapImagePicker(
+                                file: _packagingImage,
+                                onTap: _pickPackagingImage,
+                                width: 90,
+                                height: 56,
+                              ),
+                            ],
                           ),
-                          if (_packagingSelected.contains("Other")) ...[
+
+                          // ✅ Other হলে নিচে textbox
+                          if (_selectedPackaging == "Other") ...[
                             const SizedBox(height: 8),
                             CommonTextFieldWidget(
                               controller: _packagingOtherCtrl,
                               labelText: "Other (Please Specify) *",
+                              validator: (v) {
+                                if (_selectedPackaging == "Other" && (v ?? "").trim().isEmpty) {
+                                  return "Type packaging name";
+                                }
+                                return null;
+                              },
                             ),
                           ],
-                          const SizedBox(height: 10),
-                          _SingleImagePicker(
-                            title: "Packaging Image (Optional)",
-                            file: _packagingImage,
-                            onPick: _pickPackagingImage,
-                            onClear: () => setState(() => _packagingImage = null),
+
+
+                          // ✅ Tracking checkbox (Packaging এর নিচে)
+
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            value: _hasTracking,
+                            onChanged: (v) {
+                              setState(() {
+                                _hasTracking = v ?? false;
+                                if (!_hasTracking) _trackingImage = null; // unchecked হলে image clear
+                              });
+                            },
+                            title:  Text("Tracking mark",style: TextStyle(fontSize: 15),),
+                            controlAffinity: ListTileControlAffinity.leading,
                           ),
+
+// ✅ Checked হলে tracking image (tap to pick/change)
+                          if (_hasTracking) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  "Tracking Image *",
+                                  style: textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(width: 10),
+                                _TapImagePicker(
+                                  file: _trackingImage,
+                                  onTap: _pickTrackingImage,
+                                  width: 120,
+                                  height: 70,
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
 
-                    _SectionCard(
-                      title: "Tracking Mark",
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Is there a tracking mark on the product? *",
-                            style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: RadioListTile<bool>(
-                                  value: true,
-                                  groupValue: _hasTracking,
-                                  onChanged: (v) => setState(() => _hasTracking = v),
-                                  title: const Text("Yes"),
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                              Expanded(
-                                child: RadioListTile<bool>(
-                                  value: false,
-                                  groupValue: _hasTracking,
-                                  onChanged: (v) => setState(() {
-                                    _hasTracking = v;
-                                    _trackingImage = null;
-                                  }),
-                                  title: const Text("No"),
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_hasTracking == true) ...[
-                            const SizedBox(height: 8),
-                            _SingleImagePicker(
-                              title: "Tracking Mark Image *",
-                              file: _trackingImage,
-                              onPick: _pickTrackingImage,
-                              onClear: () => setState(() => _trackingImage = null),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+
 
                     _SectionCard(
                       title: "Remarks / Notes",
@@ -2558,11 +2620,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
               const SizedBox(height: 10),
 
-              // ✅ History list section
-              _HistorySection(
-                history: _history,
-                onTap: _openDetails,
-              ),
+              _HistorySection(history: _history, onTap: _openDetails),
 
               const SizedBox(height: 10),
             ],
@@ -2574,11 +2632,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 }
 
 /// ------------------------------
-/// UI Widgets
+/// Header Card
 /// ------------------------------
 class _InfoHeaderCard extends StatelessWidget {
-  const _InfoHeaderCard({required this.entryBy, required this.receivedDate});
-  final String entryBy;
+  const _InfoHeaderCard({required this.receivedDate});
   final String receivedDate;
 
   @override
@@ -2590,12 +2647,23 @@ class _InfoHeaderCard extends StatelessWidget {
         color: appTheme.primary.withOpacity(0.06),
         border: Border.all(color: appTheme.primary.withOpacity(0.12)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          // Text("Entry By: $entryBy", style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold)),
-          // const SizedBox(height: 4),
-          Text("Sample Received Date: $receivedDate", style: textTheme.bodySmall),
+          const Icon(Icons.calendar_month),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Sample Received Date (Tap to change)",
+                  style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text(receivedDate, style: textTheme.bodySmall),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -2641,93 +2709,111 @@ class _MultiImagePicker extends StatelessWidget {
     required this.files,
     required this.onAdd,
     required this.onRemoveAt,
+    this.rowHeight = 56,       // ✅ minimum height
+    this.thumbWidth = 80,
+    this.thumbHeight = 56,
   });
 
   final List<XFile> files;
   final VoidCallback onAdd;
   final void Function(int) onRemoveAt;
 
+  final double rowHeight;
+  final double thumbWidth;
+  final double thumbHeight;
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                "Upload multiple images",
-                style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.6)),
+    return SizedBox(
+      height: rowHeight,
+      child: Row(
+        children: [
+          // ✅ Add button (left)
+          SizedBox(
+            height: rowHeight,
+            child: OutlinedButton.icon(
+              onPressed: onAdd,
+              icon: const Icon(Icons.add_photo_alternate, size: 18),
+              label: const Text("Add Images"),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
               ),
             ),
-            OutlinedButton.icon(
-              onPressed: onAdd,
-              icon: const Icon(Icons.add_photo_alternate),
-              label: const Text("Add"),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 92,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: files.length == 0 ? 1 : files.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, i) {
-              if (files.isEmpty) {
-                return Container(
-                  width: 140,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    color: Colors.black.withOpacity(0.04),
-                    border: Border.all(color: Colors.black.withOpacity(0.06)),
-                  ),
-                  child: Center(
-                    child: Text(
-                      "No images",
-                      style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.5)),
-                    ),
-                  ),
-                );
-              }
+          ),
+          const SizedBox(width: 10),
 
-              final f = files[i];
-              return Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.file(
-                      File(f.path),
-                      width: 140,
-                      height: 92,
-                      fit: BoxFit.cover,
+          // ✅ Image list (right, same row)
+          Expanded(
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: files.isEmpty ? 1 : files.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (context, i) {
+                if (files.isEmpty) {
+                  return Container(
+                    width: thumbWidth,
+                    height: thumbHeight,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      color: Colors.black.withOpacity(0.04),
+                      border: Border.all(color: Colors.black.withOpacity(0.06)),
                     ),
-                  ),
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: InkWell(
-                      onTap: () => onRemoveAt(i),
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.55),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.close, size: 16, color: Colors.white),
+                    child: Center(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.image_outlined,
+                            size: 50,
+                            color: Colors.black.withOpacity(0.35),
+                          ),
+                          const Text("Max 6")
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                  );
+                }
+
+                final f = files[i];
+                return Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(
+                        File(f.path),
+                        width: thumbWidth,
+                        height: thumbHeight,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: InkWell(
+                        onTap: () => onRemoveAt(i),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.55),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close, size: 14, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
+
+
+
+
 
 class _SingleImagePicker extends StatelessWidget {
   const _SingleImagePicker({
@@ -2830,9 +2916,11 @@ class _HistorySection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text("Sample History", style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
+            Text("Sample History",
+                style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
             const Spacer(),
-            Text("${history.length} items", style: textTheme.bodySmall!.copyWith(color: appTheme.primary)),
+            Text("${history.length} items",
+                style: textTheme.bodySmall!.copyWith(color: appTheme.primary)),
           ],
         ),
         const SizedBox(height: 10),
@@ -2844,7 +2932,9 @@ class _HistorySection extends StatelessWidget {
           itemBuilder: (context, i) {
             final e = history[i];
             final statusText = e.status == _SampleStatus.complete ? "Complete" : "Draft";
-            final bg = e.status == _SampleStatus.complete ? Colors.green.withOpacity(0.12) : Colors.orange.withOpacity(0.12);
+            final bg = e.status == _SampleStatus.complete
+                ? Colors.green.withOpacity(0.12)
+                : Colors.orange.withOpacity(0.12);
             final fg = e.status == _SampleStatus.complete ? Colors.green : Colors.orange;
 
             return InkWell(
@@ -2866,14 +2956,16 @@ class _HistorySection extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: appTheme.primary.withOpacity(0.10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        color: Colors.black.withOpacity(0.06),
+                        child: e.productImages.isEmpty
+                            ? Icon(Icons.inventory_2_outlined, color: appTheme.primary)
+                            : Image.file(File(e.productImages.first.path), fit: BoxFit.cover),
                       ),
-                      child: Icon(Icons.inventory_2_outlined, color: appTheme.primary),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -2893,14 +2985,18 @@ class _HistorySection extends StatelessWidget {
                               ),
                               Text(
                                 e.receivedDate,
-                                style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.55)),
+                                style: textTheme.bodySmall!.copyWith(
+                                  color: Colors.black.withOpacity(0.55),
+                                ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 6),
                           Text(
                             "SKU: ${e.sku}  •  Qty: ${e.qty}",
-                            style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.75)),
+                            style: textTheme.bodySmall!.copyWith(
+                              color: Colors.black.withOpacity(0.75),
+                            ),
                           ),
                           const SizedBox(height: 6),
                           Align(
@@ -2913,7 +3009,10 @@ class _HistorySection extends StatelessWidget {
                               ),
                               child: Text(
                                 statusText,
-                                style: textTheme.bodySmall!.copyWith(color: fg, fontWeight: FontWeight.bold),
+                                style: textTheme.bodySmall!.copyWith(
+                                  color: fg,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
@@ -2932,9 +3031,6 @@ class _HistorySection extends StatelessWidget {
   }
 }
 
-/// ------------------------------
-/// Details Bottom Sheet
-/// ------------------------------
 class _SampleDetailsSheet extends StatelessWidget {
   const _SampleDetailsSheet({required this.entry});
   final _SampleEntry entry;
@@ -2955,7 +3051,10 @@ class _SampleDetailsSheet extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text("Sample Details", style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
+                  child: Text(
+                    "Sample Details",
+                    style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
                 InkWell(
                   onTap: () => Navigator.pop(context),
@@ -2971,7 +3070,6 @@ class _SampleDetailsSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            _kv("Entry By", entry.entryBy),
             _kv("Date", entry.receivedDate),
             _kv("Retailer", entry.retailer),
             _kv("Location", entry.sampleLocation),
@@ -2980,12 +3078,13 @@ class _SampleDetailsSheet extends StatelessWidget {
             _kv("Qty", entry.qty.toString()),
             _kv("Weight", "${entry.weight} ${entry.weightUnit}"),
             _kv("Dimension", "${entry.dimension} ${entry.dimensionUnit}"),
-            _kv("Packaging", entry.packaging.join(", ")),
+            _kv("Packaging", entry.packagingType),
             _kv("Tracking", entry.hasTracking ? "Yes" : "No"),
             if (entry.remarks.isNotEmpty) _kv("Remarks", entry.remarks),
 
             const SizedBox(height: 12),
-            Text("Product Images", style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+            Text("Product Images",
+                style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(
               height: 92,
@@ -2997,7 +3096,12 @@ class _SampleDetailsSheet extends StatelessWidget {
                   final f = entry.productImages[i];
                   return ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.file(File(f.path), width: 140, height: 92, fit: BoxFit.cover),
+                    child: Image.file(
+                      File(f.path),
+                      width: 140,
+                      height: 92,
+                      fit: BoxFit.cover,
+                    ),
                   );
                 },
               ),
@@ -3005,21 +3109,33 @@ class _SampleDetailsSheet extends StatelessWidget {
 
             if (entry.packagingImage != null) ...[
               const SizedBox(height: 12),
-              Text("Packaging Image", style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+              Text("Packaging Image",
+                  style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(File(entry.packagingImage!.path), height: 160, width: double.infinity, fit: BoxFit.cover),
+                child: Image.file(
+                  File(entry.packagingImage!.path),
+                  height: 160,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
               ),
             ],
 
             if (entry.hasTracking && entry.trackingImage != null) ...[
               const SizedBox(height: 12),
-              Text("Tracking Mark Image", style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+              Text("Tracking Mark Image",
+                  style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(File(entry.trackingImage!.path), height: 160, width: double.infinity, fit: BoxFit.cover),
+                child: Image.file(
+                  File(entry.trackingImage!.path),
+                  height: 160,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
               ),
             ],
 
@@ -3072,11 +3188,13 @@ class _SuccessMiniSheet extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check_circle, color: Colors.green, size: 44),
+            const Icon(Icons.check_circle, color: Colors.green, size: 44),
             const SizedBox(height: 10),
-            Text("Submitted Successfully", style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
+            Text("Submitted Successfully",
+                style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            Text("Ref: $entryId", style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.6))),
+            Text("Ref: $entryId",
+                style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.6))),
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,
@@ -3091,6 +3209,3 @@ class _SuccessMiniSheet extends StatelessWidget {
     );
   }
 }
-
-
-
