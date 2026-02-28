@@ -906,6 +906,7 @@ class _InvC16Screen extends State<InvC16Screen> {
   final _buyerNameController = TextEditingController();
   final _buyerEmailController = TextEditingController();
   final _buyerContactController = TextEditingController();
+  final _deskOfficerController = TextEditingController();
 
   final MobileScannerController _scannerController = MobileScannerController();
 
@@ -937,6 +938,7 @@ class _InvC16Screen extends State<InvC16Screen> {
     _buyerNameController.dispose();
     _buyerEmailController.dispose();
     _buyerContactController.dispose();
+    _deskOfficerController.dispose();
     _scannerController.dispose();
     super.dispose();
   }
@@ -1128,8 +1130,7 @@ class _InvC16Screen extends State<InvC16Screen> {
     setState(() => _isSubmitting = true);
 
     try {
-      final int? deskOfficerStaffId =
-      int.tryParse(loggedUser.userId.toString());
+      final int? deskOfficerStaffId = int.tryParse(_deskOfficerController.text.trim());//int.tryParse(loggedUser.userId.toString());
       final String createdBy = loggedUser.userId.toString();
 
       await _sendBuyerBucketOrderUsingRequest(
@@ -1355,6 +1356,20 @@ class _InvC16Screen extends State<InvC16Screen> {
                                   final s = (v ?? '').trim();
                                   if (s.isEmpty) return "Contact required";
                                   if (s.length < 8) return "Invalid contact";
+                                  return null;
+                                },
+                              ),
+
+                              const SizedBox(height: 10),
+
+                              CommonTextFieldWidget(
+                                controller: _deskOfficerController,
+                                hintText: "Desk Officer Stuff ID",
+                                keyboardType: TextInputType.phone,
+                                validator: (v) {
+                                  final s = (v ?? '').trim();
+                                  if (s.isEmpty) return "Staff ID Required";
+                                  if (s.length < 4) return "Invalid Staff ID";
                                   return null;
                                 },
                               ),

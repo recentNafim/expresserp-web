@@ -1506,13 +1506,14 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
               // const SizedBox(height: 12),
 
-              Expanded(
+
+
+              SizedBox(
+                width: double.infinity,
                 child: CustomDropdownSearch<LotTrnDatum>(
                   hintText: "Select Trip",
                   value: _selectedTrip,
-                  enabled: !_isLoadingTrip &&
-                      _tripList.isNotEmpty &&
-                      !_hasChalanItems, // চাইলে আরও কন্ডিশন যোগ করতে পারো
+                  enabled: !_isLoadingTrip && _tripList.isNotEmpty && !_hasChalanItems,
                   items: _tripList,
                   onChanged: (value) {
                     if (value == null) return;
