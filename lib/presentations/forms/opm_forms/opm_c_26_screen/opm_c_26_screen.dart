@@ -1858,6 +1858,7 @@ class _SampleEntry {
 
   final String sku;
   final String department;
+  final String ProductName;
   final num qty;
 
   final num weight;
@@ -1887,6 +1888,7 @@ class _SampleEntry {
     required this.sampleLocation,
     required this.sku,
     required this.department,
+    required this.ProductName,
     required this.qty,
     required this.weight,
     required this.weightUnit,
@@ -1950,7 +1952,73 @@ class _TapImagePicker extends StatelessWidget {
 
 
 
+class _MiniDatePickerField extends StatelessWidget {
+  const _MiniDatePickerField({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
 
+  final String label;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56), // ✅ fixed height বাদ
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), // ✅ একটু কম padding
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: Colors.black.withOpacity(0.02),
+            border: Border.all(color: Colors.black.withOpacity(0.10)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min, // ✅ important
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall!.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black.withOpacity(0.55),
+                ),
+              ),
+              const SizedBox(height: 2), // ✅ 4 থেকে 2
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      value.isEmpty ? "Select" : value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall!.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.black.withOpacity(0.85),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.calendar_month,
+                    size: 16,
+                    color: Colors.black.withOpacity(0.5),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class OpmC26ScreenBody extends StatefulWidget {
   const OpmC26ScreenBody({super.key, required this.fromName});
@@ -1972,6 +2040,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
   late TextEditingController _skuCtrl;
   late TextEditingController _deptCtrl;
+  late TextEditingController _nameCtrl;
   late TextEditingController _qtyCtrl;
 
   late TextEditingController _weightCtrl;
@@ -2051,6 +2120,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     _skuCtrl = TextEditingController();
     _deptCtrl = TextEditingController();
+    _nameCtrl = TextEditingController();
     _qtyCtrl = TextEditingController();
 
     _weightCtrl = TextEditingController();
@@ -2072,6 +2142,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     _skuCtrl.dispose();
     _deptCtrl.dispose();
+    _nameCtrl.dispose();
     _qtyCtrl.dispose();
 
     _weightCtrl.dispose();
@@ -2153,7 +2224,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     // Minimal for Draft
     if (!strict) {
       if (_skuCtrl.text.trim().isEmpty) {
-        _showError("Draft save করতে অন্তত SKU/UPC/VSN দিন");
+        _showError("Fill Sample code");
         return false;
       }
       return true;
@@ -2212,6 +2283,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       productImages: List<XFile>.from(_productImages),
       remarks: _remarksCtrl.text.trim(),
       status: status,
+      ProductName: _nameCtrl.text.trim(),
     );
   }
 
@@ -2223,6 +2295,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _sampleLocationCtrl.clear();
       _skuCtrl.clear();
       _deptCtrl.clear();
+      _nameCtrl.clear();
       _qtyCtrl.clear();
 
       _weightCtrl.clear();
@@ -2305,22 +2378,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
               ),
             ],
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _submitting ? null : _saveDraft,
-                  child: const Text("Save Draft"),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: Text(_submitting ? "Submitting..." : "Submit"),
-                ),
-              ),
-            ],
+          child: Expanded(
+            child: ElevatedButton(
+              onPressed: _submitting ? null : _submit,
+              child: Text(_submitting ? "Submitting..." : "Submit",style: TextStyle(color: Colors.white),),
+            ),
           ),
         ),
       ),
@@ -2335,11 +2397,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
               bottom: MediaQuery.of(context).viewInsets.bottom + 90,
             ),
             children: [
-              GestureDetector(
-                onTap: _pickReceivedDate,
-                child: _InfoHeaderCard(receivedDate: _receivedDateCtrl.text),
-              ),
-              const SizedBox(height: 10),
+
 
               Form(
                 key: _formKey,
@@ -2373,14 +2431,38 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                             ),
                           ],
                           const SizedBox(height: 8),
-                          CommonTextFieldWidget(
-                            controller: _sampleLocationCtrl,
-                            labelText: "Sample Location *",
-                            validator: (v) {
-                              if ((v ?? "").trim().isEmpty) return "Enter sample location";
-                              return null;
-                            },
+
+
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: CommonTextFieldWidget(
+                                  controller: _sampleLocationCtrl,
+                                  labelText: "Sample Location *",
+                                  validator: (v) {
+                                    if ((v ?? "").trim().isEmpty) return "Enter sample location";
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+
+                              // ✅ ছোট Date field একই row তে
+                              Expanded(
+                                flex: 1,
+                                child: _MiniDatePickerField(
+                                  label: "Date *",
+                                  value: _receivedDateCtrl.text,
+                                  onTap: _pickReceivedDate,
+                                ),
+                              ),
+                            ],
                           ),
+
+
+
+
                         ],
                       ),
                     ),
@@ -2396,7 +2478,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                 flex: 2,
                                 child: CommonTextFieldWidget(
                                   controller: _skuCtrl,
-                                  labelText: "SKU / UPC / VSN *",
+                                  labelText: "Sample code *",
                                   inputFormatters: [
                                     FilteringTextInputFormatter.allow(
                                       RegExp(r'[a-zA-Z0-9\-\_\/\.\s]'),
@@ -2430,9 +2512,22 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                           const SizedBox(height: 8),
 
                           // Department optional (full width)
-                          CommonTextFieldWidget(
-                            controller: _deptCtrl,
-                            labelText: "Product Department (Optional)",
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CommonTextFieldWidget(
+                                  controller: _nameCtrl,
+                                  labelText: "Product Name",
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: CommonTextFieldWidget(
+                                  controller: _deptCtrl,
+                                  labelText: "Department",
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -2494,7 +2589,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: CustomDropdownSearch<String>(
-                                  hintText: "Unit *",
+                                  hintText: "IOM *",
                                   value: _selectedDimensionUnit,
                                   items: _dimensionUnits,
                                   onChanged: (v) => setState(() => _selectedDimensionUnit = v),
@@ -2634,41 +2729,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 /// ------------------------------
 /// Header Card
 /// ------------------------------
-class _InfoHeaderCard extends StatelessWidget {
-  const _InfoHeaderCard({required this.receivedDate});
-  final String receivedDate;
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: appTheme.primary.withOpacity(0.06),
-        border: Border.all(color: appTheme.primary.withOpacity(0.12)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.calendar_month),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Sample Received Date (Tap to change)",
-                  style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                Text(receivedDate, style: textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _SectionCard extends StatelessWidget {
   const _SectionCard({required this.title, required this.child});
@@ -2813,70 +2874,6 @@ class _MultiImagePicker extends StatelessWidget {
 
 
 
-
-
-class _SingleImagePicker extends StatelessWidget {
-  const _SingleImagePicker({
-    required this.title,
-    required this.file,
-    required this.onPick,
-    required this.onClear,
-  });
-
-  final String title;
-  final XFile? file;
-  final VoidCallback onPick;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            OutlinedButton.icon(
-              onPressed: onPick,
-              icon: const Icon(Icons.upload),
-              label: Text(file == null ? "Add Image" : "Change"),
-            ),
-            const SizedBox(width: 10),
-            if (file != null)
-              OutlinedButton.icon(
-                onPressed: onClear,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text("Remove"),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Container(
-          height: 140,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: Colors.black.withOpacity(0.04),
-            border: Border.all(color: Colors.black.withOpacity(0.06)),
-          ),
-          child: file == null
-              ? Center(
-            child: Text(
-              "No image selected",
-              style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.5)),
-            ),
-          )
-              : ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.file(File(file!.path), fit: BoxFit.cover),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _HistorySection extends StatelessWidget {
   const _HistorySection({
     required this.history,
@@ -2902,7 +2899,7 @@ class _HistorySection extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                "Sample History empty. Save Draft / Submit করলে list হবে।",
+                "Sample History empty",
                 style: textTheme.bodyMedium!.copyWith(color: appTheme.primary),
               ),
             ),
