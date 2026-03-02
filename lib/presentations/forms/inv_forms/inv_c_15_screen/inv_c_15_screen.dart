@@ -1599,6 +1599,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
   // ✅ Item Name MUST (Required)
   final TextEditingController itemNameController = TextEditingController();
+  final TextEditingController materialSpecificationController = TextEditingController();
 
   // optional label fields
   final TextEditingController perUnitPriceController = TextEditingController();
@@ -1704,6 +1705,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   @override
   void dispose() {
     itemNameController.dispose();
+    materialSpecificationController.dispose();
     perUnitPriceController.dispose();
     uomController.dispose();
     cvmController.dispose();
@@ -1723,6 +1725,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     });
 
     itemNameController.clear();
+    materialSpecificationController.clear();
     perUnitPriceController.clear();
     uomController.clear();
     cvmController.clear();
@@ -2065,6 +2068,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     if (!isValid) return;
 
     final itemName = itemNameController.text.trim();
+
     if (itemName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2072,6 +2076,21 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
           backgroundColor: Colors.red,
         ),
       );
+
+
+      return;
+    }
+
+    final materialSpecification = materialSpecificationController.text.trim();
+    if (materialSpecification.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Material Specification is required"),
+          backgroundColor: Colors.red,
+        ),
+      );
+
+
       return;
     }
 
@@ -2117,6 +2136,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "quantity": qty,
         "item_code": itemCode,
         "description": itemName,
+        "material_specification": materialSpecificationController.text.trim(),
         "unit_price": unitPrice,
         "cbm": cvmController.text,
         "fob": fob,
@@ -2324,19 +2344,38 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                   },
                 ),
 
+                // const SizedBox(height: 12),
+                //
+                // /// ✅ Item Name MUST
+                // CommonTextFieldWidget(
+                //   controller: itemNameController,
+                //   labelText: "Item Name",
+                //   hintText: "Enter Item Name",
+                //   inputFormatters: [LengthLimitingTextInputFormatter(120)],
+                //   validator: (v) {
+                //     if (v == null || v.trim().isEmpty) return "Item name required";
+                //     return null;
+                //   },
+                // ),
+
+
+
+
+
                 const SizedBox(height: 12),
 
-                /// ✅ Item Name MUST
+                /// ✅ Material Specification MUST
                 CommonTextFieldWidget(
-                  controller: itemNameController,
-                  labelText: "Item Name",
-                  hintText: "Enter Item Name",
+                  controller: materialSpecificationController,
+                  labelText: "Material Specification",
+                  hintText: "Enter Material Specification",
                   inputFormatters: [LengthLimitingTextInputFormatter(120)],
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) return "Item name required";
+                    if (v == null || v.trim().isEmpty) return "Material Specification required";
                     return null;
                   },
                 ),
+
 
                 const SizedBox(height: 12),
 
