@@ -2160,7 +2160,7 @@ class _SampleEntry {
   final num weight;
   final String weightUnit;
 
-  final num dimension;
+  final String dimension;
   final String dimensionUnit;
 
   // ✅ Packaging dropdown (single)
@@ -2382,7 +2382,75 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   final List<String> _weightUnits = const ["gm", "lbs", "oz"];
   String? _selectedWeightUnit;
 
-  final List<String> _dimensionUnits = const ["inch", "cm"];
+  final List<String> _dimensionUnits = const [ "Bag",
+    "Barrel",
+    "Bi-Weekly",
+    "Book",
+    "Bottle",
+    "Box",
+    "Bundle",
+    "Can",
+    "Carton",
+    "Coil",
+    "Column Inch",
+    "Combo",
+    "Cone",
+    "Crate",
+    "Cubic Feet",
+    "Cubic Meter",
+    "Cylinder",
+    "Daily",
+    "Day",
+    "Dista",
+    "Dose",
+    "Dozen",
+    "Drum",
+    "Each",
+    "Feet",
+    "Gallon",
+    "Gram",
+    "Gross",
+    "Half Yearly",
+    "Hours",
+    "Inches",
+    "Jar",
+    "Kilogram",
+    "Kilometer",
+    "Litre",
+    "Lot",
+    "Meter",
+    "Metric Ton",
+    "Mililitre",
+    "Minute",
+    "Mnd",
+    "Monthly",
+    "Numbers",
+    "Ounze",
+    "Packet",
+    "Pair",
+    "Pieces",
+    "Pot",
+    "Pouch",
+    "Pound",
+    "Quarterly",
+    "Reel",
+    "Rim",
+    "Roll",
+    "Running Feet",
+    "Set",
+    "Sheet",
+    "Shift",
+    "Square Feet",
+    "Square Inch",
+    "Square Meter",
+    "Tin",
+    "Tray",
+    "Trolley",
+    "Units",
+    "Weekly",
+    "Wrapper",
+    "Yard",
+    "Yearly",];
   String? _selectedDimensionUnit;
 
   // ✅ Packaging dropdown (single)
@@ -2637,7 +2705,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       qty: num.tryParse(_qtyCtrl.text.trim()) ?? 0,
       weight: num.tryParse(_weightCtrl.text.trim()) ?? 0,
       weightUnit: _selectedWeightUnit ?? "",
-      dimension: num.tryParse(_dimensionCtrl.text.trim()) ?? 0,
+      dimension: _dimensionCtrl.text.trim(),//num.tryParse(_dimensionCtrl.text.trim()) ?? 0,
       dimensionUnit: _selectedDimensionUnit ?? "",
       packagingType: packagingType,
       packagingImage: _packagingImage,
@@ -3074,13 +3142,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                 child: CommonTextFieldWidget(
                                   controller: _dimensionCtrl,
                                   labelText: "Product Dimension *",
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,3})')),
-                                  ],
+                                  // inputFormatters: [
+                                  //   FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,3})')),
+                                  // ],
                                   validator: (v) {
                                     if ((v ?? "").trim().isEmpty) return "Enter dimension";
-                                    final n = num.tryParse(v!.trim());
-                                    if (n == null || n <= 0) return "Invalid dimension";
                                     return null;
                                   },
                                 ),
@@ -3088,7 +3154,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: CustomDropdownSearch<String>(
-                                  hintText: "IOM *",
+                                  hintText: "UOM *",
                                   value: _selectedDimensionUnit,
                                   items: _dimensionUnits,
                                   onChanged: (v) => setState(() => _selectedDimensionUnit = v),
