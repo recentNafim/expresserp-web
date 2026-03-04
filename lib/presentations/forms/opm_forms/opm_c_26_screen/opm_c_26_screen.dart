@@ -280,17 +280,21 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   String? _selectedDimensionUnit;
 
   // ✅ Packaging options (multi-select)
-  final List<String> _packagingOptions = const [
-    "Belly Band",
-    "Blister Card",
-    "Clip Strip",
-    "Easy Peel Label",
-    "Hang Tag",
-    "Header Card",
-    "Display Box",
-    "Shrink Wrap",
-    "Other",
-  ];
+  // final List<String> _packagingOptions = const [
+  //   "Belly Band",
+  //   "Blister Card",
+  //   "Clip Strip",
+  //   "Easy Peel Label",
+  //   "Hang Tag",
+  //   "Header Card",
+  //   "Display Box",
+  //   "Shrink Wrap",
+  //   "Other",
+  // ];
+
+  // ✅ Packaging options (multi-select) - from API (packtp_data)
+  List<String> _packagingOptions = ["Other"];
+  // fallback
   final List<String> _selectedPackagings = [];
   late TextEditingController _packagingOtherCtrl;
 
@@ -430,6 +434,61 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     return s.trim();
   }
 
+  // Future<void> _fetchCustomers() async {
+  //   if (_loadingCustomers) return;
+  //   setState(() => _loadingCustomers = true);
+  //
+  //   try {
+  //     final res = await http.get(
+  //       Uri.parse(_customerApiUrl),
+  //       headers: const {"Accept": "application/json"},
+  //     );
+  //
+  //     final j = _safeJson(res.body);
+  //
+  //     if (res.statusCode != 200) {
+  //       throw Exception(
+  //         "Customer list failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+  //       );
+  //     }
+  //
+  //     final List data = (j["cust_data"] is List) ? (j["cust_data"] as List) : [];
+  //
+  //     // SL order
+  //     data.sort((a, b) {
+  //       final sa = int.tryParse((a is Map ? a["SL"] : null)?.toString() ?? "") ?? 0;
+  //       final sb = int.tryParse((b is Map ? b["SL"] : null)?.toString() ?? "") ?? 0;
+  //       return sa.compareTo(sb);
+  //     });
+  //
+  //     final seen = <String>{};
+  //     final names = <String>[];
+  //
+  //     for (final row in data) {
+  //       if (row is Map) {
+  //         final name = _cleanCustomerName(row["CUSTOMER_NAME"]);
+  //         if (name.isEmpty) continue;
+  //
+  //         final key = name.toLowerCase();
+  //         if (seen.add(key)) names.add(name);
+  //       }
+  //     }
+  //
+  //     setState(() {
+  //       _retailerItems = [...names, "Other"];
+  //     });
+  //   } catch (e) {
+  //     _showError(e.toString().replaceAll("Exception: ", ""));
+  //     setState(() {
+  //       _retailerItems = ["Other"];
+  //     });
+  //   } finally {
+  //     if (mounted) setState(() => _loadingCustomers = false);
+  //   }
+  // }
+
+
+
   Future<void> _fetchCustomers() async {
     if (_loadingCustomers) return;
     setState(() => _loadingCustomers = true);
@@ -444,43 +503,92 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
       if (res.statusCode != 200) {
         throw Exception(
-          "Customer list failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+          "Master data failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
         );
       }
 
-      final List data = (j["data"] is List) ? (j["data"] as List) : [];
+      // -------------------------
+      // ✅ Customers (cust_data)
+      // -------------------------
+      final List custData = (j["cust_data"] is List) ? (j["cust_data"] as List) : [];
 
-      // SL order
-      data.sort((a, b) {
+      custData.sort((a, b) {
         final sa = int.tryParse((a is Map ? a["SL"] : null)?.toString() ?? "") ?? 0;
         final sb = int.tryParse((b is Map ? b["SL"] : null)?.toString() ?? "") ?? 0;
         return sa.compareTo(sb);
       });
 
-      final seen = <String>{};
-      final names = <String>[];
+      final custSeen = <String>{};
+      final custNames = <String>[];
 
-      for (final row in data) {
+      for (final row in custData) {
         if (row is Map) {
           final name = _cleanCustomerName(row["CUSTOMER_NAME"]);
           if (name.isEmpty) continue;
 
           final key = name.toLowerCase();
-          if (seen.add(key)) names.add(name);
+          if (custSeen.add(key)) custNames.add(name);
         }
       }
 
+      // -------------------------
+      // ✅ Packaging Types (packtp_data)
+      // -------------------------
+      final List packData = (j["packtp_data"] is List) ? (j["packtp_data"] as List) : [];
+
+      packData.sort((a, b) {
+        final sa = int.tryParse((a is Map ? a["SL"] : null)?.toString() ?? "") ?? 0;
+        final sb = int.tryParse((b is Map ? b["SL"] : null)?.toString() ?? "") ?? 0;
+        return sa.compareTo(sb);
+      });
+
+      final packSeen = <String>{};
+      final packNames = <String>[];
+
+      for (final row in packData) {
+        if (row is Map) {
+          final name = _cleanPackTypeName(row["PACK_TYPE_NAME"]);
+          if (name.isEmpty) continue;
+
+          final key = name.toLowerCase();
+          if (packSeen.add(key)) packNames.add(name);
+        }
+      }
+
+      // ✅ Always keep "Other" at end (if not exists)
+      if (!packNames.any((e) => e.toLowerCase() == "other")) {
+        packNames.add("Other");
+      }
+
       setState(() {
-        _retailerItems = [...names, "Other"];
+        _retailerItems = [...custNames, "Other"];
+        _packagingOptions = packNames.isEmpty ? ["Other"] : packNames;
       });
     } catch (e) {
       _showError(e.toString().replaceAll("Exception: ", ""));
       setState(() {
         _retailerItems = ["Other"];
+        _packagingOptions = ["Other"];
       });
     } finally {
       if (mounted) setState(() => _loadingCustomers = false);
     }
+  }
+
+  String _cleanPackTypeName(dynamic v) {
+    var s = (v ?? "").toString().trim();
+    if (s.isEmpty) return "";
+
+    try {
+      final decoded = jsonDecode(s);
+      if (decoded is String) s = decoded.trim();
+    } catch (_) {}
+
+    if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
+      s = s.substring(1, s.length - 1).trim();
+    }
+
+    return s.trim();
   }
 
   // ------------------------------
@@ -496,10 +604,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     req.headers["Accept"] = "application/json";
 
     // curl এ "\"Test\"" => jsonEncode("Test") == "Test" (quotes সহ)
-    req.fields["P_CUSTOMER_NAME"] = jsonEncode(name.trim());
-    req.fields["P_CUSTOMER_EMAIL"] = jsonEncode(email.trim().isEmpty ? " " : email.trim());
-    req.fields["P_CUSTOMER_CONTACT"] = contact.trim();
-    req.fields["P_CUSTOMER_ADDRESS"] = address.trim();
+    req.fields['P_VAR_1'] = name.trim();
+    req.fields['P_VAR_2'] = email.trim().isEmpty ? '' : email.trim();
+    req.fields['P_VAR_3'] = contact.trim();
+    req.fields['P_VAR_4'] = address.trim();
+    req.fields['P_VAR_TYPE'] = 'CUST_ADD';
 
     final streamed = await req.send();
     final body = await streamed.stream.bytesToString();

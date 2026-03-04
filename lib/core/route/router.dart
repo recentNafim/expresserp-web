@@ -78,6 +78,7 @@ import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
 import '../../presentations/forms/om_forms/om_c_12_screen/om_c_12_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_31_screen/opm_c_31_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_35_screen/opm_c_35_screen.dart';
+import '../../presentations/forms/opm_forms/opm_c_37_screen/opm_c_37_screen.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -387,6 +388,14 @@ class AppNavigation {
         name: OpmC35Screen.routeName,
         builder: (context, state) {
           return OpmC35Screen(fromName: state.extra as String);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: OpmC37Screen.routePath,
+        name: OpmC37Screen.routeName,
+        builder: (context, state) {
+          return OpmC37Screen(fromName: state.extra as String);
         },
       ),
 
