@@ -1,4 +1,6 @@
 
+
+// opm_c26_screen.dart
 import 'dart:convert';
 import 'dart:io';
 
@@ -240,7 +242,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   static const String _dtlUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/opm/batch/smplColHdrDtlSave";
 
-  // ✅ Customer list + create (same endpoint)
+  // ✅ Customer list + create + packaging type list + create (same endpoint)
   static const String _customerApiUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/Sample_Customer/create_scustomer";
 
@@ -251,6 +253,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
   // Form keys
   late GlobalKey<FormState> _formKey;
+  final GlobalKey<FormFieldState<List<String>>> _packagingFieldKey =
+  GlobalKey<FormFieldState<List<String>>>();
 
   // Controllers
   late TextEditingController _receivedDateCtrl;
@@ -270,7 +274,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   List<String> _retailerItems = ["Other"];
   bool _loadingCustomers = false;
   String? _selectedRetailer;
-  late TextEditingController _retailerOtherCtrl;
+  late TextEditingController _retailerOtherCtrl; // kept for compatibility
 
   // Weight unit / Dimension unit
   final List<String> _weightUnits = const ["gm", "lbs", "oz"];
@@ -279,24 +283,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   final List<String> _dimensionUnits = const ["Inch", "cm"];
   String? _selectedDimensionUnit;
 
-  // ✅ Packaging options (multi-select)
-  // final List<String> _packagingOptions = const [
-  //   "Belly Band",
-  //   "Blister Card",
-  //   "Clip Strip",
-  //   "Easy Peel Label",
-  //   "Hang Tag",
-  //   "Header Card",
-  //   "Display Box",
-  //   "Shrink Wrap",
-  //   "Other",
-  // ];
-
   // ✅ Packaging options (multi-select) - from API (packtp_data)
-  List<String> _packagingOptions = ["Other"];
-  // fallback
+  List<String> _packagingOptions = ["Other"]; // fallback
   final List<String> _selectedPackagings = [];
-  late TextEditingController _packagingOtherCtrl;
 
   /// ✅ Packaging checkbox
   bool _hasPackagingLabel = false;
@@ -343,7 +332,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _remarksCtrl = TextEditingController();
 
     _retailerOtherCtrl = TextEditingController();
-    _packagingOtherCtrl = TextEditingController();
 
     // ✅ Auto today (but selectable)
     _receivedDateCtrl.text = DateTime.now().toFormatedString("dd MMM yyyy");
@@ -369,7 +357,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _remarksCtrl.dispose();
 
     _retailerOtherCtrl.dispose();
-    _packagingOtherCtrl.dispose();
 
     super.dispose();
   }
@@ -414,7 +401,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   }
 
   // ------------------------------
-  // ✅ Customer list from API
+  // ✅ Cleaners (customer + pack type)
   // ------------------------------
   String _cleanCustomerName(dynamic v) {
     var s = (v ?? "").toString().trim();
@@ -434,61 +421,25 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     return s.trim();
   }
 
-  // Future<void> _fetchCustomers() async {
-  //   if (_loadingCustomers) return;
-  //   setState(() => _loadingCustomers = true);
-  //
-  //   try {
-  //     final res = await http.get(
-  //       Uri.parse(_customerApiUrl),
-  //       headers: const {"Accept": "application/json"},
-  //     );
-  //
-  //     final j = _safeJson(res.body);
-  //
-  //     if (res.statusCode != 200) {
-  //       throw Exception(
-  //         "Customer list failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
-  //       );
-  //     }
-  //
-  //     final List data = (j["cust_data"] is List) ? (j["cust_data"] as List) : [];
-  //
-  //     // SL order
-  //     data.sort((a, b) {
-  //       final sa = int.tryParse((a is Map ? a["SL"] : null)?.toString() ?? "") ?? 0;
-  //       final sb = int.tryParse((b is Map ? b["SL"] : null)?.toString() ?? "") ?? 0;
-  //       return sa.compareTo(sb);
-  //     });
-  //
-  //     final seen = <String>{};
-  //     final names = <String>[];
-  //
-  //     for (final row in data) {
-  //       if (row is Map) {
-  //         final name = _cleanCustomerName(row["CUSTOMER_NAME"]);
-  //         if (name.isEmpty) continue;
-  //
-  //         final key = name.toLowerCase();
-  //         if (seen.add(key)) names.add(name);
-  //       }
-  //     }
-  //
-  //     setState(() {
-  //       _retailerItems = [...names, "Other"];
-  //     });
-  //   } catch (e) {
-  //     _showError(e.toString().replaceAll("Exception: ", ""));
-  //     setState(() {
-  //       _retailerItems = ["Other"];
-  //     });
-  //   } finally {
-  //     if (mounted) setState(() => _loadingCustomers = false);
-  //   }
-  // }
+  String _cleanPackTypeName(dynamic v) {
+    var s = (v ?? "").toString().trim();
+    if (s.isEmpty) return "";
 
+    try {
+      final decoded = jsonDecode(s);
+      if (decoded is String) s = decoded.trim();
+    } catch (_) {}
 
+    if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
+      s = s.substring(1, s.length - 1).trim();
+    }
 
+    return s.trim();
+  }
+
+  // ------------------------------
+  // ✅ Master list from API (cust_data + packtp_data)
+  // ------------------------------
   Future<void> _fetchCustomers() async {
     if (_loadingCustomers) return;
     setState(() => _loadingCustomers = true);
@@ -510,11 +461,16 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       // -------------------------
       // ✅ Customers (cust_data)
       // -------------------------
-      final List custData = (j["cust_data"] is List) ? (j["cust_data"] as List) : [];
+      final List custData =
+      (j["cust_data"] is List) ? (j["cust_data"] as List) : [];
 
       custData.sort((a, b) {
-        final sa = int.tryParse((a is Map ? a["SL"] : null)?.toString() ?? "") ?? 0;
-        final sb = int.tryParse((b is Map ? b["SL"] : null)?.toString() ?? "") ?? 0;
+        final sa = int.tryParse(
+            (a is Map ? a["SL"] : null)?.toString() ?? "") ??
+            0;
+        final sb = int.tryParse(
+            (b is Map ? b["SL"] : null)?.toString() ?? "") ??
+            0;
         return sa.compareTo(sb);
       });
 
@@ -534,11 +490,16 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       // -------------------------
       // ✅ Packaging Types (packtp_data)
       // -------------------------
-      final List packData = (j["packtp_data"] is List) ? (j["packtp_data"] as List) : [];
+      final List packData =
+      (j["packtp_data"] is List) ? (j["packtp_data"] as List) : [];
 
       packData.sort((a, b) {
-        final sa = int.tryParse((a is Map ? a["SL"] : null)?.toString() ?? "") ?? 0;
-        final sb = int.tryParse((b is Map ? b["SL"] : null)?.toString() ?? "") ?? 0;
+        final sa = int.tryParse(
+            (a is Map ? a["SL"] : null)?.toString() ?? "") ??
+            0;
+        final sb = int.tryParse(
+            (b is Map ? b["SL"] : null)?.toString() ?? "") ??
+            0;
         return sa.compareTo(sb);
       });
 
@@ -563,32 +524,31 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       setState(() {
         _retailerItems = [...custNames, "Other"];
         _packagingOptions = packNames.isEmpty ? ["Other"] : packNames;
+
+        // Keep selection valid
+        if (_selectedRetailer != null &&
+            !_retailerItems.contains(_selectedRetailer)) {
+          _selectedRetailer = null;
+        }
+
+        // Remove invalid selected packagings (if list changed)
+        _selectedPackagings.removeWhere((p) => !_packagingOptions.contains(p));
       });
+
+      // ✅ sync FormField value (important when selection changes outside tap)
+      _packagingFieldKey.currentState
+          ?.didChange(List<String>.from(_selectedPackagings));
     } catch (e) {
       _showError(e.toString().replaceAll("Exception: ", ""));
       setState(() {
         _retailerItems = ["Other"];
         _packagingOptions = ["Other"];
+        _selectedPackagings.clear();
       });
+      _packagingFieldKey.currentState?.didChange(const []);
     } finally {
       if (mounted) setState(() => _loadingCustomers = false);
     }
-  }
-
-  String _cleanPackTypeName(dynamic v) {
-    var s = (v ?? "").toString().trim();
-    if (s.isEmpty) return "";
-
-    try {
-      final decoded = jsonDecode(s);
-      if (decoded is String) s = decoded.trim();
-    } catch (_) {}
-
-    if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
-      s = s.substring(1, s.length - 1).trim();
-    }
-
-    return s.trim();
   }
 
   // ------------------------------
@@ -603,7 +563,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     final req = http.MultipartRequest("POST", Uri.parse(_customerApiUrl));
     req.headers["Accept"] = "application/json";
 
-    // curl এ "\"Test\"" => jsonEncode("Test") == "Test" (quotes সহ)
     req.fields['P_VAR_1'] = name.trim();
     req.fields['P_VAR_2'] = email.trim().isEmpty ? '' : email.trim();
     req.fields['P_VAR_3'] = contact.trim();
@@ -621,7 +580,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       );
     }
 
-    // যদি API তে status_code থাকে
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
     if (sc != null && sc != "200") {
       throw Exception(j["message"]?.toString() ?? "Customer create failed");
@@ -630,24 +588,18 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     return j;
   }
 
-
-
-
-
-
-
-
+  // ------------------------------
+  // ✅ Packaging type create (POST multipart/form-data)
+  // ------------------------------
   Future<Map<String, dynamic>> _createPackageApi({
-    required String PackName,
-    required String Remarks,
-
+    required String packName,
+    required String remarks,
   }) async {
     final req = http.MultipartRequest("POST", Uri.parse(_customerApiUrl));
     req.headers["Accept"] = "application/json";
 
-    // curl এ "\"Test\"" => jsonEncode("Test") == "Test" (quotes সহ)
-    req.fields['P_VAR_1'] = PackName.trim();
-    req.fields['P_VAR_2'] = Remarks.trim().isEmpty ? '' : Remarks.trim();
+    req.fields['P_VAR_1'] = packName.trim();
+    req.fields['P_VAR_2'] = remarks.trim().isEmpty ? '' : remarks.trim();
     req.fields['P_VAR_TYPE'] = 'PACKTP_ADD';
 
     final streamed = await req.send();
@@ -657,70 +609,71 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     if (streamed.statusCode != 200) {
       throw Exception(
-        "Customer create failed (${streamed.statusCode}): ${j["message"] ?? j["raw"] ?? body}",
+        "Packaging create failed (${streamed.statusCode}): ${j["message"] ?? j["raw"] ?? body}",
       );
     }
 
-    // যদি API তে status_code থাকে
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
     if (sc != null && sc != "200") {
-      throw Exception(j["message"]?.toString() ?? "Customer create failed");
+      throw Exception(j["message"]?.toString() ?? "Packaging create failed");
     }
 
     return j;
   }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   Future<void> _openAddCustomerDialog() async {
     await showDialog(
       context: context,
       barrierDismissible: true,
       builder: (_) => _AddCustomerDialog(
-        initialName: _retailerOtherCtrl.text.trim(),
+        initialName: "",
         onSubmit: (name, email, contact, address) async {
+          final createdName = name.trim();
           await _createCustomerApi(
-            name: name,
+            name: createdName,
             email: email,
             contact: contact,
             address: address,
           );
-          // ✅ list manually add করবো না; শুধু API থেকে আবার নিয়ে আসবো
+
           await _fetchCustomers();
+
+          // ✅ auto-select newly created customer (if exists in list)
+          if (!mounted) return;
+          if (_retailerItems.contains(createdName)) {
+            setState(() => _selectedRetailer = createdName);
+          }
         },
         showError: _showError,
       ),
     );
   }
 
-
-
-
-
   Future<void> _openAddPackagingDialog() async {
     await showDialog(
       context: context,
       barrierDismissible: true,
       builder: (_) => _AddPackageDialog(
-        initialName: _retailerOtherCtrl.text.trim(),
-        onSubmit: (name, email, contact, address) async {
-          await _createPackageApi(
-            PackName: name,
-            Remarks: email,
-          );
-          // ✅ list manually add করবো না; শুধু API থেকে আবার নিয়ে আসবো
+        initialName: "",
+        onSubmit: (packName, remarks) async {
+          final created = packName.trim();
+          await _createPackageApi(packName: created, remarks: remarks);
+
           await _fetchCustomers();
+
+          // ✅ auto-select newly created pack type (remove "Other")
+          if (!mounted) return;
+          setState(() {
+            _selectedPackagings.remove("Other");
+            if (created.isNotEmpty &&
+                _packagingOptions.contains(created) &&
+                !_selectedPackagings.contains(created)) {
+              _selectedPackagings.add(created);
+            }
+          });
+
+          _packagingFieldKey.currentState
+              ?.didChange(List<String>.from(_selectedPackagings));
         },
         showError: _showError,
       ),
@@ -772,6 +725,12 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     }
   }
 
+  void _clearPackagingSelection() {
+    _selectedPackagings.clear();
+    _packagingImage = null;
+    _packagingFieldKey.currentState?.didChange(const []);
+  }
+
   bool _extraValidation({required bool strict}) {
     // Retailer required
     if ((_selectedRetailer ?? "").trim().isEmpty) {
@@ -779,9 +738,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       return false;
     }
 
-    // If Other selected -> name required (for header/detail retailer)
-    if (_selectedRetailer == "Other" && _retailerOtherCtrl.text.trim().isEmpty) {
-      _showError("Type Retailer/Customer Name (Other)");
+    // If Other selected -> must create then select from list (don't allow submit)
+    if (strict && _selectedRetailer == "Other") {
+      _showError('Please tap "Add" to create customer, then select it from list.');
       return false;
     }
 
@@ -791,8 +750,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         _showError("Select Packaging Type");
         return false;
       }
-      if (_selectedPackagings.contains("Other") && _packagingOtherCtrl.text.trim().isEmpty) {
-        _showError("Type Packaging (Other)");
+
+      // ✅ If Other selected -> must add new pack type then select it
+      if (_selectedPackagings.contains("Other")) {
+        _showError('Other selected. Please tap "Add" and create/select a packaging type.');
         return false;
       }
     }
@@ -830,17 +791,15 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
   String _buildPackagingTypeString() {
     if (!_hasPackagingLabel) return "";
-
     if (_selectedPackagings.isEmpty) return "";
 
     final list = <String>[];
+
     for (final p in _selectedPackagings) {
-      if (p == "Other") {
-        final other = _packagingOtherCtrl.text.trim();
-        if (other.isNotEmpty) list.add(other);
-      } else {
-        list.add(p.trim());
-      }
+      final s = p.trim();
+      if (s.isEmpty) continue;
+      if (s.toLowerCase() == "other") continue; // submit blocked by validation
+      list.add(s);
     }
 
     // dedupe
@@ -848,7 +807,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     final uniq = <String>[];
     for (final s in list) {
       final key = s.toLowerCase();
-      if (s.isNotEmpty && seen.add(key)) uniq.add(s);
+      if (seen.add(key)) uniq.add(s);
     }
 
     return uniq.join(", ");
@@ -913,9 +872,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
       // ✅ packaging reset
       _hasPackagingLabel = false;
-      _selectedPackagings.clear();
-      _packagingOtherCtrl.clear();
-      _packagingImage = null;
+      _clearPackagingSelection();
 
       // ✅ tracking reset
       _hasTrackingMark = false;
@@ -1160,9 +1117,12 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: const [
-                        SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                        SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
                         SizedBox(width: 8),
-                        Text("Loading customer list..."),
+                        Text("Loading master data..."),
                       ],
                     ),
                   ),
@@ -1180,7 +1140,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               items: _retailerItems,
                               onChanged: (v) => setState(() => _selectedRetailer = v),
                               validator: (v) {
-                                if (_loadingCustomers) return "Loading customers...";
+                                if (_loadingCustomers) return "Loading...";
                                 if ((v ?? "").trim().isEmpty) return "Select Retailer/Customer";
                                 return null;
                               },
@@ -1189,23 +1149,18 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-
                                   SizedBox(
                                     height: 56,
                                     child: ElevatedButton.icon(
                                       onPressed: _openAddCustomerDialog,
                                       icon: const Icon(Icons.add, color: Colors.white, size: 18),
-                                      label: const Text("Add", style: TextStyle(color: Colors.white)),
+                                      label: const Text("Add",
+                                          style: TextStyle(color: Colors.white)),
                                     ),
                                   ),
                                 ],
                               ),
                             ],
-
-
-
-
-
                             const SizedBox(height: 8),
                             Row(
                               children: [
@@ -1272,7 +1227,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     controller: _qtyCtrl,
                                     labelText: "QTY *",
                                     inputFormatters: [
-                                      FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,2})')),
+                                      FilteringTextInputFormatter.allow(
+                                          RegExp(r'(^\d*\.?\d{0,2})')),
                                     ],
                                     validator: (v) {
                                       if ((v ?? "").trim().isEmpty) return "Enter qty";
@@ -1306,7 +1262,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     controller: _weightCtrl,
                                     labelText: "Product Weight *",
                                     inputFormatters: [
-                                      FilteringTextInputFormatter.allow(RegExp(r'(^\d*\.?\d{0,3})')),
+                                      FilteringTextInputFormatter.allow(
+                                          RegExp(r'(^\d*\.?\d{0,3})')),
                                     ],
                                     validator: (v) {
                                       if ((v ?? "").trim().isEmpty) return "Enter weight";
@@ -1369,9 +1326,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                 setState(() {
                                   _hasPackagingLabel = v ?? false;
                                   if (!_hasPackagingLabel) {
-                                    _selectedPackagings.clear();
-                                    _packagingOtherCtrl.clear();
-                                    _packagingImage = null;
+                                    _clearPackagingSelection();
                                   }
                                 });
                               },
@@ -1384,15 +1339,15 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                 children: [
                                   Expanded(
                                     child: FormField<List<String>>(
+                                      key: _packagingFieldKey,
                                       initialValue: _selectedPackagings,
                                       validator: (values) {
                                         if (_hasPackagingLabel && (values == null || values.isEmpty)) {
                                           return "Select packaging type";
                                         }
                                         if (_hasPackagingLabel &&
-                                            (values ?? const []).contains("Other") &&
-                                            _packagingOtherCtrl.text.trim().isEmpty) {
-                                          return "Type packaging (Other)";
+                                            (values ?? const []).contains("Other")) {
+                                          return 'Tap "Add" to create/select type';
                                         }
                                         return null;
                                       },
@@ -1407,7 +1362,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                                   borderRadius: BorderRadius.circular(12),
                                                 ),
                                                 errorText: field.errorText,
-                                                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                                contentPadding:
+                                                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                                               ),
                                               child: Wrap(
                                                 spacing: 8,
@@ -1428,7 +1384,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                                       field.didChange(List<String>.from(_selectedPackagings));
                                                     },
                                                     child: Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                                      padding:
+                                                      const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                                       decoration: BoxDecoration(
                                                         borderRadius: BorderRadius.circular(10),
                                                         border: Border.all(color: Colors.black12),
@@ -1446,7 +1403,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                                                   _selectedPackagings.remove(opt);
                                                                 }
                                                               });
-                                                              field.didChange(List<String>.from(_selectedPackagings));
+                                                              field.didChange(
+                                                                  List<String>.from(_selectedPackagings));
                                                             },
                                                           ),
                                                           Text(opt),
@@ -1473,27 +1431,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               ),
                               if (_selectedPackagings.contains("Other")) ...[
                                 const SizedBox(height: 8),
-                                // CommonTextFieldWidget(
-                                //   controller: _packagingOtherCtrl,
-                                //   labelText: "Other (Please Specify) *",
-                                //   validator: (v) {
-                                //     if (_hasPackagingLabel &&
-                                //         _selectedPackagings.contains("Other") &&
-                                //         (v ?? "").trim().isEmpty) {
-                                //       return "Type packaging name";
-                                //     }
-                                //     return null;
-                                //   },
-                                // ),
-
-
-
                                 SizedBox(
                                   height: 56,
                                   child: ElevatedButton.icon(
                                     onPressed: _openAddPackagingDialog,
                                     icon: const Icon(Icons.add, color: Colors.white, size: 18),
-                                    label: const Text("Add", style: TextStyle(color: Colors.white)),
+                                    label: const Text("Add",
+                                        style: TextStyle(color: Colors.white)),
                                   ),
                                 ),
                               ],
@@ -1599,7 +1543,8 @@ class _SectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+          Text(title,
+              style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           child,
         ],
@@ -1663,7 +1608,8 @@ class _MultiImagePicker extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.image_outlined, size: 26, color: Colors.black.withOpacity(0.35)),
+                          Icon(Icons.image_outlined,
+                              size: 26, color: Colors.black.withOpacity(0.35)),
                           const SizedBox(width: 6),
                           const Text("Max 6"),
                         ],
@@ -1695,7 +1641,8 @@ class _MultiImagePicker extends StatelessWidget {
                             color: Colors.black.withOpacity(0.55),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.close, size: 14, color: Colors.white),
+                          child: const Icon(Icons.close,
+                              size: 14, color: Colors.white),
                         ),
                       ),
                     ),
@@ -1749,9 +1696,11 @@ class _HistorySection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text("Sample History", style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
+            Text("Sample History",
+                style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
             const Spacer(),
-            Text("${history.length} items", style: textTheme.bodySmall!.copyWith(color: appTheme.primary)),
+            Text("${history.length} items",
+                style: textTheme.bodySmall!.copyWith(color: appTheme.primary)),
           ],
         ),
         const SizedBox(height: 10),
@@ -1909,11 +1858,13 @@ class _SampleDetailsSheet extends StatelessWidget {
             _kv("Qty", entry.qty.toString()),
             _kv("Weight", "${entry.weight} ${entry.weightUnit}"),
             _kv("Dimension", "${entry.dimension} ${entry.dimensionUnit}"),
-            if (entry.hasPackagingLabel && entry.packagingType.isNotEmpty) _kv("Packaging", entry.packagingType),
+            if (entry.hasPackagingLabel && entry.packagingType.isNotEmpty)
+              _kv("Packaging", entry.packagingType),
             _kv("Tracking Mark", entry.hasTrackingMark ? "YES" : "NO"),
             if (entry.remarks.isNotEmpty) _kv("Remarks", entry.remarks),
             const SizedBox(height: 12),
-            Text("Product Images", style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+            Text("Product Images",
+                style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             SizedBox(
               height: 92,
@@ -1937,7 +1888,8 @@ class _SampleDetailsSheet extends StatelessWidget {
             ),
             if (entry.hasPackagingLabel && entry.packagingImage != null) ...[
               const SizedBox(height: 12),
-              Text("Packaging Image", style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+              Text("Packaging Image",
+                  style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
@@ -1951,7 +1903,8 @@ class _SampleDetailsSheet extends StatelessWidget {
             ],
             if (entry.hasTrackingMark && entry.trackingMarkImage != null) ...[
               const SizedBox(height: 12),
-              Text("Tracking Mark Image", style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
+              Text("Tracking Mark Image",
+                  style: textTheme.titleSmall!.copyWith(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
@@ -2019,7 +1972,9 @@ class _SuccessMiniSheet extends StatelessWidget {
                 style: textTheme.titleMedium!.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             Text(
-              detailId == null ? "Header ID: $headerId" : "Header ID: $headerId  •  Detail ID: $detailId",
+              detailId == null
+                  ? "Header ID: $headerId"
+                  : "Header ID: $headerId  •  Detail ID: $detailId",
               style: textTheme.bodySmall!.copyWith(color: Colors.black.withOpacity(0.6)),
             ),
             const SizedBox(height: 12),
@@ -2174,15 +2129,15 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
           )
               : const Icon(Icons.send, color: Colors.white, size: 18),
-          label: Text(saving ? "Saving..." : "Create", style: const TextStyle(color: Colors.white)),
+          label: Text(saving ? "Saving..." : "Create",
+              style: const TextStyle(color: Colors.white)),
         ),
       ],
     );
   }
 }
 
-
-
+/// ✅ Packaging dialog (2 fields: Pack Type Name + Remarks)
 class _AddPackageDialog extends StatefulWidget {
   const _AddPackageDialog({
     required this.onSubmit,
@@ -2191,7 +2146,7 @@ class _AddPackageDialog extends StatefulWidget {
   });
 
   final String initialName;
-  final Future<void> Function(String name, String email, String contact, String address) onSubmit;
+  final Future<void> Function(String packName, String remarks) onSubmit;
   final void Function(String msg) showError;
 
   @override
@@ -2201,28 +2156,22 @@ class _AddPackageDialog extends StatefulWidget {
 class _AddPackageDialogState extends State<_AddPackageDialog> {
   final _formKey = GlobalKey<FormState>();
 
-  late final TextEditingController nameCtrl;
-  late final TextEditingController emailCtrl;
-  late final TextEditingController contactCtrl;
-  late final TextEditingController addressCtrl;
+  late final TextEditingController packNameCtrl;
+  late final TextEditingController remarksCtrl;
 
   bool saving = false;
 
   @override
   void initState() {
     super.initState();
-    nameCtrl = TextEditingController(text: widget.initialName);
-    emailCtrl = TextEditingController();
-    contactCtrl = TextEditingController();
-    addressCtrl = TextEditingController();
+    packNameCtrl = TextEditingController(text: widget.initialName);
+    remarksCtrl = TextEditingController();
   }
 
   @override
   void dispose() {
-    nameCtrl.dispose();
-    emailCtrl.dispose();
-    contactCtrl.dispose();
-    addressCtrl.dispose();
+    packNameCtrl.dispose();
+    remarksCtrl.dispose();
     super.dispose();
   }
 
@@ -2233,18 +2182,13 @@ class _AddPackageDialogState extends State<_AddPackageDialog> {
     setState(() => saving = true);
 
     try {
-      await widget.onSubmit(
-        nameCtrl.text,
-        emailCtrl.text,
-        contactCtrl.text,
-        addressCtrl.text,
-      );
+      await widget.onSubmit(packNameCtrl.text, remarksCtrl.text);
 
       if (!mounted) return;
       Navigator.of(context).pop();
 
       ScaffoldMessenger.of(context).showSnackBar(
-        CustomSnackBar.successSnackber(message: "Customer created successfully"),
+        CustomSnackBar.successSnackber(message: "Packaging type created successfully"),
       );
     } catch (e) {
       widget.showError(e.toString().replaceAll("Exception: ", ""));
@@ -2256,7 +2200,7 @@ class _AddPackageDialogState extends State<_AddPackageDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text("Add Customer"),
+      title: const Text("Add Packaging Type"),
       content: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -2264,40 +2208,21 @@ class _AddPackageDialogState extends State<_AddPackageDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
-                controller: nameCtrl,
+                controller: packNameCtrl,
                 decoration: const InputDecoration(
-                  labelText: "Pack Name *",
+                  labelText: "Pack Type Name *",
                   border: OutlineInputBorder(),
                 ),
-                validator: (v) => (v == null || v.trim().isEmpty) ? "Enter customer name" : null,
+                validator: (v) => (v == null || v.trim().isEmpty) ? "Enter pack type name" : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
-                controller: emailCtrl,
+                controller: remarksCtrl,
                 decoration: const InputDecoration(
                   labelText: "Remarks",
                   border: OutlineInputBorder(),
                 ),
-                keyboardType: TextInputType.emailAddress,
               ),
-              // const SizedBox(height: 10),
-              // TextFormField(
-              //   controller: contactCtrl,
-              //   decoration: const InputDecoration(
-              //     labelText: "Customer Contact",
-              //     border: OutlineInputBorder(),
-              //   ),
-              //   keyboardType: TextInputType.phone,
-              // ),
-              // const SizedBox(height: 10),
-              // TextFormField(
-              //   controller: addressCtrl,
-              //   decoration: const InputDecoration(
-              //     labelText: "Customer Address",
-              //     border: OutlineInputBorder(),
-              //   ),
-              //   maxLines: 2,
-              // ),
             ],
           ),
         ),
@@ -2316,7 +2241,8 @@ class _AddPackageDialogState extends State<_AddPackageDialog> {
             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
           )
               : const Icon(Icons.send, color: Colors.white, size: 18),
-          label: Text(saving ? "Saving..." : "Create", style: const TextStyle(color: Colors.white)),
+          label: Text(saving ? "Saving..." : "Create",
+              style: const TextStyle(color: Colors.white)),
         ),
       ],
     );
