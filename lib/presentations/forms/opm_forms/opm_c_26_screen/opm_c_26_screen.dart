@@ -630,6 +630,59 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     return j;
   }
 
+
+
+
+
+
+
+
+  Future<Map<String, dynamic>> _createPackageApi({
+    required String PackName,
+    required String Remarks,
+
+  }) async {
+    final req = http.MultipartRequest("POST", Uri.parse(_customerApiUrl));
+    req.headers["Accept"] = "application/json";
+
+    // curl এ "\"Test\"" => jsonEncode("Test") == "Test" (quotes সহ)
+    req.fields['P_VAR_1'] = PackName.trim();
+    req.fields['P_VAR_2'] = Remarks.trim().isEmpty ? '' : Remarks.trim();
+    req.fields['P_VAR_TYPE'] = 'PACKTP_ADD';
+
+    final streamed = await req.send();
+    final body = await streamed.stream.bytesToString();
+
+    final j = _safeJson(body);
+
+    if (streamed.statusCode != 200) {
+      throw Exception(
+        "Customer create failed (${streamed.statusCode}): ${j["message"] ?? j["raw"] ?? body}",
+      );
+    }
+
+    // যদি API তে status_code থাকে
+    final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
+    if (sc != null && sc != "200") {
+      throw Exception(j["message"]?.toString() ?? "Customer create failed");
+    }
+
+    return j;
+  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   Future<void> _openAddCustomerDialog() async {
     await showDialog(
       context: context,
@@ -662,11 +715,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       builder: (_) => _AddPackageDialog(
         initialName: _retailerOtherCtrl.text.trim(),
         onSubmit: (name, email, contact, address) async {
-          await _createCustomerApi(
-            name: name,
-            email: email,
-            contact: contact,
-            address: address,
+          await _createPackageApi(
+            PackName: name,
+            Remarks: email,
           );
           // ✅ list manually add করবো না; শুধু API থেকে আবার নিয়ে আসবো
           await _fetchCustomers();
@@ -2215,7 +2266,7 @@ class _AddPackageDialogState extends State<_AddPackageDialog> {
               TextFormField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(
-                  labelText: "Customer Name *",
+                  labelText: "Pack Name *",
                   border: OutlineInputBorder(),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty) ? "Enter customer name" : null,
@@ -2224,7 +2275,7 @@ class _AddPackageDialogState extends State<_AddPackageDialog> {
               TextFormField(
                 controller: emailCtrl,
                 decoration: const InputDecoration(
-                  labelText: "Customer Email",
+                  labelText: "Remarks",
                   border: OutlineInputBorder(),
                 ),
                 keyboardType: TextInputType.emailAddress,
