@@ -121,12 +121,14 @@ class OpmC26PdfService {
                           ),
                           maxLines: 2,
                         ),
-                        _kv("Retailer", data.retailer),
-                        _kv("Date", data.receivedDate),
-                        _kv("Qty", "${data.qty} ${data.uom}"),
+
                         _kv("Weight", data.weight),
                         _kv("Dim", data.dimension),
+                        _kv("Qty", "${data.qty} ${data.uom}"),
                         _kv("Pack", data.packaging),
+                        _kv("Retailer", data.retailer),
+                        _kv("Date", data.receivedDate),
+
                       ],
                     ),
                   ),
