@@ -546,7 +546,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     // ✅ Department == Organization => must select org (even for draft)
     final selectedOrg = _selectedOrg;
     if (selectedOrg == null) {
-      _showError("Select Department/Organization");
+      _showError("Select Department");
       return false;
     }
 
@@ -882,7 +882,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         return BlocBuilder<VariableStateHandlerCubit<UserOrg>, UserOrg?>(
           builder: (context, selectedOrg) {
             return CustomDropdownSearch<UserOrg>(
-              hintText: "Department / Organization *",
+              hintText: "Department*",
               value: selectedOrg,
               enabled: enabled,
               items: orgList,
