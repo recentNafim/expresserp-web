@@ -1,6 +1,5 @@
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +9,6 @@ import 'package:intl/intl.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-// ✅ project imports
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
@@ -22,11 +20,9 @@ import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/app_modal.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
-// ✅ same pattern as InvC15
 import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 
-// ✅ local files
 import 'model/sample_entry.dart';
 import 'widget/add_customer_dialog.dart';
 import 'widget/add_package_dialog.dart';
@@ -105,7 +101,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   late TextEditingController _qtyCtrl;
 
   late TextEditingController _weightCtrl;
-  late TextEditingController _dimensionCtrl;
+  String? _selectedLength;
+  String? _selectedWidth;
+  String? _selectedHeight;
+
+// dropdown values
+  final List<String> _dimensionValueList =
+  List.generate(200, (index) => (index + 1).toString());
   late TextEditingController _remarksCtrl;
 
   // ✅ Retailer dropdown (API)
@@ -160,7 +162,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _qtyCtrl = TextEditingController();
 
     _weightCtrl = TextEditingController();
-    _dimensionCtrl = TextEditingController();
+
     _remarksCtrl = TextEditingController();
 
     _retailerOtherCtrl = TextEditingController();
@@ -183,7 +185,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _qtyCtrl.dispose();
 
     _weightCtrl.dispose();
-    _dimensionCtrl.dispose();
+
     _remarksCtrl.dispose();
     _retailerOtherCtrl.dispose();
 
@@ -591,6 +593,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _showError("Select weight unit (gm/lbs/oz)");
       return false;
     }
+    if ((_selectedLength ?? "").isEmpty ||
+        (_selectedWidth ?? "").isEmpty ||
+        (_selectedHeight ?? "").isEmpty) {
+      _showError("Select length, width and height");
+      return false;
+    }
+
     if ((_selectedDimensionUnit ?? "").isEmpty) {
       _showError("Select dimension unit (inch/cm)");
       return false;
@@ -652,7 +661,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       qty: num.tryParse(_qtyCtrl.text.trim()) ?? 0,
       weight: num.tryParse(_weightCtrl.text.trim()) ?? 0,
       weightUnit: _selectedWeightUnit ?? "",
-      dimension: _dimensionCtrl.text.trim(),
+      dimension: "${_selectedLength ?? ""} x ${_selectedWidth ?? ""} x ${_selectedHeight ?? ""}",
       dimensionUnit: _selectedDimensionUnit ?? "",
       hasPackagingLabel: _hasPackagingLabel,
       packagingType: packagingType,
@@ -680,7 +689,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _weightCtrl.clear();
       _selectedWeightUnit = null;
 
-      _dimensionCtrl.clear();
+      _selectedLength = null;
+      _selectedWidth = null;
+      _selectedHeight = null;
       _selectedDimensionUnit = null;
 
       _hasPackagingLabel = false;
@@ -1121,30 +1132,83 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               ],
                             ),
                             const SizedBox(height: 8),
+                            // Row(
+                            //   children: [
+                            //     Expanded(
+                            //       child: CommonTextFieldWidget(
+                            //         controller: _dimensionCtrl,
+                            //         labelText: "Product Dimension *",
+                            //         validator: (v) {
+                            //           if ((v ?? "").trim().isEmpty) return "Enter dimension";
+                            //           return null;
+                            //         },
+                            //       ),
+                            //     ),
+                            //     const SizedBox(width: 8),
+                            //     Expanded(
+                            //       child: CustomDropdownSearch<String>(
+                            //         hintText: "Unit *",
+                            //         value: _selectedDimensionUnit,
+                            //         items: _dimensionUnits,
+                            //         onChanged: (v) => setState(() => _selectedDimensionUnit = v),
+                            //         validator: (v) => (v ?? "").isEmpty ? "Select unit" : null,
+                            //       ),
+                            //     ),
+                            //   ],
+                            // ),
+
+
                             Row(
                               children: [
                                 Expanded(
-                                  child: CommonTextFieldWidget(
-                                    controller: _dimensionCtrl,
-                                    labelText: "Product Dimension *",
-                                    validator: (v) {
-                                      if ((v ?? "").trim().isEmpty) return "Enter dimension";
-                                      return null;
-                                    },
+                                  child: CustomDropdownSearch<String>(
+                                    hintText: "L",
+                                    value: _selectedLength,
+                                    items: _dimensionValueList,
+                                    onChanged: (v) => setState(() => _selectedLength = v),
+                                    validator: (v) => (v ?? "").isEmpty ? "L" : null,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Text("x", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: CustomDropdownSearch<String>(
+                                    hintText: "W",
+                                    value: _selectedWidth,
+                                    items: _dimensionValueList,
+                                    onChanged: (v) => setState(() => _selectedWidth = v),
+                                    validator: (v) => (v ?? "").isEmpty ? "W" : null,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Text("x", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: CustomDropdownSearch<String>(
+                                    hintText: "H",
+                                    value: _selectedHeight,
+                                    items: _dimensionValueList,
+                                    onChanged: (v) => setState(() => _selectedHeight = v),
+                                    validator: (v) => (v ?? "").isEmpty ? "H" : null,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: CustomDropdownSearch<String>(
-                                    hintText: "Unit *",
+                                    hintText: "U",
                                     value: _selectedDimensionUnit,
                                     items: _dimensionUnits,
                                     onChanged: (v) => setState(() => _selectedDimensionUnit = v),
-                                    validator: (v) => (v ?? "").isEmpty ? "Select unit" : null,
+                                    validator: (v) => (v ?? "").isEmpty ? "Unit" : null,
                                   ),
                                 ),
                               ],
                             ),
+
+
+
+
                           ],
                         ),
                       ),
