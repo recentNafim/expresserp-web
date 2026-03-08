@@ -22,6 +22,7 @@ class SysAdminC2Screen extends StatelessWidget {
   static const String routeName = "SYSTEM-ADMINISTRATOR-C-2-SCREEN";
   static const String routePath = "/SYSTEM-ADMINISTRATOR-C-2-SCREEN";
   final String fromName;
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
