@@ -1,4 +1,5 @@
 
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,10 +8,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
-
-import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
@@ -18,10 +15,6 @@ import 'package:pran_rfl_erp/common_widgets/custom_snackBar_widget.dart';
 import 'package:pran_rfl_erp/core/extentions/extentions.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/app_modal.dart';
-import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-
-import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
-import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 
 import 'model/sample_entry.dart';
 import 'widget/add_customer_dialog.dart';
@@ -44,13 +37,7 @@ class OpmC26Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // ✅ EXACT same as InvC15 (selected org store)
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
-      ],
-      child: OpmC26ScreenBody(fromName: fromName),
-    );
+    return OpmC26ScreenBody(fromName: fromName);
   }
 }
 
@@ -58,6 +45,106 @@ class OpmC26Screen extends StatelessWidget {
 /// ✅ Local History Model
 /// ------------------------------
 enum SampleStatus { draft, complete }
+
+/// ------------------------------
+/// ✅ Department Model from API
+/// ------------------------------
+class JobDept {
+  final int sl;
+  final String deptCode;
+  final String deptName;
+  final String subDept;
+  final String subDeptName;
+  final String deptHeadId;
+  final String deptHeadName;
+  final String accountManagerId;
+  final String accountManagerName;
+  final String active;
+  final String opLeaderId;
+  final String opMemberId;
+  final String opLeaderName;
+  final String opMemberName;
+
+  const JobDept({
+    required this.sl,
+    required this.deptCode,
+    required this.deptName,
+    required this.subDept,
+    required this.subDeptName,
+    required this.deptHeadId,
+    required this.deptHeadName,
+    required this.accountManagerId,
+    required this.accountManagerName,
+    required this.active,
+    required this.opLeaderId,
+    required this.opMemberId,
+    required this.opLeaderName,
+    required this.opMemberName,
+  });
+
+  factory JobDept.fromJson(Map<String, dynamic> json) {
+    return JobDept(
+      sl: int.tryParse((json["SL"] ?? "").toString()) ?? 0,
+      deptCode: (json["DEPT_CODE"] ?? "").toString().trim(),
+      deptName: (json["DEPT_NAME"] ?? "").toString().trim(),
+      subDept: (json["SUB_DEPT"] ?? "").toString().trim(),
+      subDeptName: (json["SUB_DEPT_NAME"] ?? "").toString().trim(),
+      deptHeadId: (json["DEPT_HEAD_ID"] ?? "").toString().trim(),
+      deptHeadName: (json["DEPT_HEAD_NAME"] ?? "").toString().trim(),
+      accountManagerId: (json["ACCOUNT_MANAGER_ID"] ?? "").toString().trim(),
+      accountManagerName: (json["ACCOUNT_MANAGER_NAME"] ?? "").toString().trim(),
+      active: (json["ACTIVE"] ?? "").toString().trim(),
+      opLeaderId: (json["OP_LEADER_ID"] ?? "").toString().trim(),
+      opMemberId: (json["OP_MEMBER_ID"] ?? "").toString().trim(),
+      opLeaderName: (json["OP_LEADER_NAME"] ?? "").toString().trim(),
+      opMemberName: (json["OP_MEMBER_NAME"] ?? "").toString().trim(),
+    );
+  }
+
+  bool get isActive => active.toUpperCase() == "Y";
+
+  String get departmentText {
+    final sub = subDeptName.trim();
+    if (sub.isNotEmpty && sub.toLowerCase() != "default") return sub;
+
+    final dept = deptName.trim();
+    if (dept.isNotEmpty) return dept;
+
+    return deptCode.trim();
+  }
+
+  String get dropdownText {
+    final code = deptCode.trim();
+    final sub = subDeptName.trim();
+    final dept = deptName.trim();
+
+    if (code.isNotEmpty && sub.isNotEmpty && sub.toLowerCase() != "default") {
+      return "$code - $sub";
+    }
+    if (code.isNotEmpty && dept.isNotEmpty) {
+      return "$code - $dept";
+    }
+    if (sub.isNotEmpty) return sub;
+    if (dept.isNotEmpty) return dept;
+    return code;
+  }
+
+  @override
+  String toString() => dropdownText;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+
+    return other is JobDept &&
+        other.sl == sl &&
+        other.deptCode == deptCode &&
+        other.subDept == subDept;
+  }
+
+  @override
+  int get hashCode => Object.hash(sl, deptCode, subDept);
+}
 
 class OpmC26ScreenBody extends StatefulWidget {
   const OpmC26ScreenBody({super.key, required this.fromName});
@@ -68,9 +155,6 @@ class OpmC26ScreenBody extends StatefulWidget {
 }
 
 class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
-  late UserInfoModel loggedUser;
-
-  // ✅ fallback orgId (used if somehow org not selected)
   static const int _orgIdFallback = 101;
   static const int _userId = 506618;
 
@@ -96,7 +180,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   late TextEditingController _sampleLocationCtrl;
 
   late TextEditingController _skuCtrl;
-  late TextEditingController _deptCtrl; // ✅ now it will hold selected org text
+  late TextEditingController _deptCtrl;
   late TextEditingController _nameCtrl;
   late TextEditingController _qtyCtrl;
 
@@ -105,9 +189,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   String? _selectedWidth;
   String? _selectedHeight;
 
-// dropdown values
   final List<String> _dimensionValueList =
   List.generate(200, (index) => (index + 1).toString());
+
   late TextEditingController _remarksCtrl;
 
   // ✅ Retailer dropdown (API)
@@ -115,6 +199,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   bool _loadingCustomers = false;
   String? _selectedRetailer;
   late TextEditingController _retailerOtherCtrl;
+
+  // ✅ Department dropdown (API)
+  List<JobDept> _departmentItems = [];
+  bool _loadingDepartments = false;
+  JobDept? _selectedDepartment;
 
   // Weight unit / Dimension unit
   final List<String> _weightUnits = const ["gm", "lbs", "oz"];
@@ -140,6 +229,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
   bool _submitting = false;
 
+  bool get _isLoadingMasterData => _loadingCustomers || _loadingDepartments;
+
   void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       CustomSnackBar.errorSnackber(message: msg),
@@ -150,7 +241,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   void initState() {
     super.initState();
 
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     _formKey = GlobalKey<FormState>();
 
     _receivedDateCtrl = TextEditingController();
@@ -171,6 +261,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchCustomers();
+      _fetchDepartments();
     });
   }
 
@@ -190,25 +281,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _retailerOtherCtrl.dispose();
 
     super.dispose();
-  }
-
-  /// ✅ selected org getter (InvC15 style)
-  UserOrg? get _selectedOrg =>
-      context.read<VariableStateHandlerCubit<UserOrg>>().state;
-
-  /// ✅ safe display text for org (avoid model field mismatch)
-  String _orgToText(UserOrg org) {
-    try {
-      final dynamic d = org;
-      final v = d.organizationName;
-      if (v != null) return v.toString().trim();
-    } catch (_) {}
-    return org.toString().trim();
-  }
-
-  int _orgIdForApi() {
-    final o = _selectedOrg;
-    return o?.organizationId ?? _orgIdFallback;
   }
 
   DateTime _parseReceivedDate(String text) {
@@ -356,8 +428,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
           _selectedRetailer = null;
         }
 
-        _selectedPackagings
-            .removeWhere((p) => !_packagingOptions.contains(p));
+        _selectedPackagings.removeWhere((p) => !_packagingOptions.contains(p));
       });
 
       _packagingFieldKey.currentState
@@ -372,6 +443,63 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _packagingFieldKey.currentState?.didChange(const []);
     } finally {
       if (mounted) setState(() => _loadingCustomers = false);
+    }
+  }
+
+  Future<void> _fetchDepartments() async {
+    if (_loadingDepartments) return;
+    setState(() => _loadingDepartments = true);
+
+    try {
+      final res = await http.get(
+        Uri.parse(_dtlUrl),
+        headers: const {"Accept": "application/json"},
+      );
+
+      final j = _safeJson(res.body);
+
+      if (res.statusCode != 200) {
+        throw Exception(
+          "Department load failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+        );
+      }
+
+      final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
+      if (sc != null && sc != "200") {
+        throw Exception(j["message"]?.toString() ?? "Department load failed");
+      }
+
+      final List rawList =
+      (j["job_dept"] is List) ? (j["job_dept"] as List) : [];
+
+      final items = rawList
+          .where((e) => e is Map)
+          .map((e) => JobDept.fromJson(Map<String, dynamic>.from(e as Map)))
+          .where((e) => e.isActive)
+          .toList();
+
+      items.sort((a, b) => a.sl.compareTo(b.sl));
+
+      setState(() {
+        _departmentItems = items;
+
+        if (_selectedDepartment != null &&
+            !_departmentItems.contains(_selectedDepartment)) {
+          _selectedDepartment = null;
+          _deptCtrl.clear();
+        }
+      });
+    } catch (e) {
+      _showError(e.toString().replaceAll("Exception: ", ""));
+      if (mounted) {
+        setState(() {
+          _departmentItems = [];
+          _selectedDepartment = null;
+          _deptCtrl.clear();
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loadingDepartments = false);
     }
   }
 
@@ -545,15 +673,12 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   }
 
   bool _extraValidation({required bool strict}) {
-    // ✅ Department == Organization => must select org (even for draft)
-    final selectedOrg = _selectedOrg;
-    if (selectedOrg == null) {
+    if (_selectedDepartment == null) {
       _showError("Select Department");
       return false;
     }
 
-    // keep deptCtrl synced
-    _deptCtrl.text = _orgToText(selectedOrg);
+    _deptCtrl.text = _selectedDepartment!.departmentText;
 
     if ((_selectedRetailer ?? "").trim().isEmpty) {
       _showError("Select Retailer/Customer Name");
@@ -646,7 +771,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     final packagingType = _buildPackagingTypeString();
     final packagingImage = !_hasPackagingLabel ? null : _packagingImage;
 
-    // ✅ dept/org text ensured by _extraValidation
     final deptText = _deptCtrl.text.trim();
 
     return SampleEntry(
@@ -703,11 +827,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       _productImages.clear();
       _remarksCtrl.clear();
 
-      _deptCtrl.clear(); // ✅ org text
-      // ✅ clear selected org cubit (like reset)
-      try {
-        (context.read<VariableStateHandlerCubit<UserOrg>>() as dynamic).update(null);
-      } catch (_) {}
+      _selectedDepartment = null;
+      _deptCtrl.clear();
 
       _receivedDateCtrl.text = DateTime.now().toFormatedString("dd MMM yyyy");
     });
@@ -718,9 +839,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     final crtDate = DateFormat("dd/MM/yyyy").format(dt);
 
     final body = {
-      // ✅ selected org id (InvC15 style)
-      "CRTORG": _orgIdForApi(),
-
+      "CRTORG": _orgIdFallback,
       "CUSTOMERCODE": entry.retailer,
       "CUSTOMERNAME": entry.retailer,
       "CRTDATE": crtDate,
@@ -739,7 +858,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     if (res.statusCode != 200) {
       throw Exception(
-          "Header API failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}");
+        "Header API failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+      );
     }
 
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
@@ -763,37 +883,26 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     final body = {
       "p_header_id": headerId,
-
       "p_item_code": entry.sku,
       "p_item_name": entry.productName.isEmpty ? "Sample Item" : entry.productName,
-
       "p_item_description": "",
       "p_specifications": "",
       "p_purpose_of_sample": "",
       "p_jo": "",
       "p_qr": "N",
-
       "p_qty": entry.qty,
       "p_unit": "PCS",
-
       "p_picture": _fileNameOrEmpty(picture),
-
       "p_packaging_image": entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
       "p_packaging_type": entry.hasPackagingLabel ? entry.packagingType : "",
-
       "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
       "p_track_mark_image": entry.hasTrackingMark ? _fileNameOrEmpty(entry.trackingMarkImage) : "",
-
       "p_previous_locator_id": "",
       "p_color_code": "",
       "p_current_locator_id": "",
-
       "p_customer_name": entry.retailer,
       "p_receiving_date": receivingDate,
-
-      // ✅ Department == Org text
       "p_product_department": entry.department,
-
       "p_remark": entry.remarks,
     };
 
@@ -807,7 +916,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     if (res.statusCode != 200) {
       throw Exception(
-          "Detail API failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}");
+        "Detail API failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+      );
     }
 
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
@@ -882,33 +992,17 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     );
   }
 
-  /// ✅ Department (Organization) dropdown: EXACT same as InvC15
-  Widget _departmentOrgDropdown() {
-    return BlocBuilder<UserOrgBloc, UserOrgState>(
-      builder: (context, state) {
-        final orgList = (state is UserOrgSuccess) ? state.userOrg : <UserOrg>[];
-
-        final enabled = (state is UserOrgSuccess) && orgList.isNotEmpty && !_submitting;
-
-        return BlocBuilder<VariableStateHandlerCubit<UserOrg>, UserOrg?>(
-          builder: (context, selectedOrg) {
-            return CustomDropdownSearch<UserOrg>(
-              hintText: "Department*",
-              value: selectedOrg,
-              enabled: enabled,
-              items: orgList,
-              // row এ error text দেখালে overflow হতে পারে, তাই submit validation এ ধরছি
-              onChanged: (value) {
-                if (value != null) {
-                  context.read<VariableStateHandlerCubit<UserOrg>>().update(value);
-
-                  // ✅ keep previous flow: _deptCtrl has org text
-                  _deptCtrl.text = _orgToText(value);
-                }
-              },
-            );
-          },
-        );
+  Widget _departmentDropdown() {
+    return CustomDropdownSearch<JobDept>(
+      hintText: _loadingDepartments ? "Loading Department..." : "Department *",
+      value: _selectedDepartment,
+      enabled: !_submitting && !_loadingDepartments && _departmentItems.isNotEmpty,
+      items: _departmentItems,
+      onChanged: (value) {
+        setState(() {
+          _selectedDepartment = value;
+          _deptCtrl.text = value?.departmentText ?? "";
+        });
       },
     );
   }
@@ -949,7 +1043,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: RefreshIndicator(
-            onRefresh: _fetchCustomers,
+            onRefresh: () async {
+              await _fetchCustomers();
+              await _fetchDepartments();
+            },
             child: ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.only(
@@ -957,15 +1054,16 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                 bottom: MediaQuery.of(context).viewInsets.bottom + 90,
               ),
               children: [
-                if (_loadingCustomers)
+                if (_isLoadingMasterData)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: const [
                         SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2)),
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                         SizedBox(width: 8),
                         Text("Loading master data..."),
                       ],
@@ -1000,8 +1098,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     child: ElevatedButton.icon(
                                       onPressed: _openAddCustomerDialog,
                                       icon: const Icon(Icons.add, color: Colors.white, size: 18),
-                                      label: const Text("Add",
-                                          style: TextStyle(color: Colors.white)),
+                                      label: const Text(
+                                        "Add",
+                                        style: TextStyle(color: Colors.white),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1046,9 +1146,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   ),
                                 ),
                                 const SizedBox(width: 5),
-
-                                // ✅ Department == Organization (InvC15 style)
-                                Expanded(child: _departmentOrgDropdown()),
+                                Expanded(child: _departmentDropdown()),
                               ],
                             ),
                             const SizedBox(height: 8),
@@ -1073,7 +1171,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     labelText: "QTY *",
                                     inputFormatters: [
                                       FilteringTextInputFormatter.allow(
-                                          RegExp(r'(^\d*\.?\d{0,2})')),
+                                        RegExp(r'(^\d*\.?\d{0,2})'),
+                                      ),
                                     ],
                                     validator: (v) {
                                       if ((v ?? "").trim().isEmpty) return "Enter qty";
@@ -1109,7 +1208,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     labelText: "Product Weight *",
                                     inputFormatters: [
                                       FilteringTextInputFormatter.allow(
-                                          RegExp(r'(^\d*\.?\d{0,3})')),
+                                        RegExp(r'(^\d*\.?\d{0,3})'),
+                                      ),
                                     ],
                                     validator: (v) {
                                       if ((v ?? "").trim().isEmpty) return "Enter weight";
@@ -1132,32 +1232,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               ],
                             ),
                             const SizedBox(height: 8),
-                            // Row(
-                            //   children: [
-                            //     Expanded(
-                            //       child: CommonTextFieldWidget(
-                            //         controller: _dimensionCtrl,
-                            //         labelText: "Product Dimension *",
-                            //         validator: (v) {
-                            //           if ((v ?? "").trim().isEmpty) return "Enter dimension";
-                            //           return null;
-                            //         },
-                            //       ),
-                            //     ),
-                            //     const SizedBox(width: 8),
-                            //     Expanded(
-                            //       child: CustomDropdownSearch<String>(
-                            //         hintText: "Unit *",
-                            //         value: _selectedDimensionUnit,
-                            //         items: _dimensionUnits,
-                            //         onChanged: (v) => setState(() => _selectedDimensionUnit = v),
-                            //         validator: (v) => (v ?? "").isEmpty ? "Select unit" : null,
-                            //       ),
-                            //     ),
-                            //   ],
-                            // ),
-
-
                             Row(
                               children: [
                                 Expanded(
@@ -1170,7 +1244,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                const Text("x", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                const Text(
+                                  "x",
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                                ),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: CustomDropdownSearch<String>(
@@ -1182,7 +1259,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                const Text("x", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                const Text(
+                                  "x",
+                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                                ),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: CustomDropdownSearch<String>(
@@ -1205,15 +1285,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                 ),
                               ],
                             ),
-
-
-
-
                           ],
                         ),
                       ),
 
-                      /// ✅ Packaging
                       SectionCard(
                         title: "Packaging & Label",
                         child: Column(
@@ -1229,7 +1304,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   }
                                 });
                               },
-                              title: const Text("Packaging and Label", style: TextStyle(fontSize: 15)),
+                              title: const Text(
+                                "Packaging and Label",
+                                style: TextStyle(fontSize: 15),
+                              ),
                               controlAffinity: ListTileControlAffinity.leading,
                             ),
                             if (_hasPackagingLabel) ...[
@@ -1241,10 +1319,12 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                       key: _packagingFieldKey,
                                       initialValue: _selectedPackagings,
                                       validator: (values) {
-                                        if (_hasPackagingLabel && (values == null || values.isEmpty)) {
+                                        if (_hasPackagingLabel &&
+                                            (values == null || values.isEmpty)) {
                                           return "Select packaging type";
                                         }
-                                        if (_hasPackagingLabel && (values ?? const []).contains("Other")) {
+                                        if (_hasPackagingLabel &&
+                                            (values ?? const []).contains("Other")) {
                                           return 'Tap "Add" to create/select type';
                                         }
                                         return null;
@@ -1260,14 +1340,17 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                                   borderRadius: BorderRadius.circular(12),
                                                 ),
                                                 errorText: field.errorText,
-                                                contentPadding:
-                                                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                                contentPadding: const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 12,
+                                                ),
                                               ),
                                               child: Wrap(
                                                 spacing: 8,
                                                 runSpacing: 8,
                                                 children: _packagingOptions.map((opt) {
-                                                  final selected = _selectedPackagings.contains(opt);
+                                                  final selected =
+                                                  _selectedPackagings.contains(opt);
 
                                                   return InkWell(
                                                     borderRadius: BorderRadius.circular(10),
@@ -1279,10 +1362,15 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                                           _selectedPackagings.add(opt);
                                                         }
                                                       });
-                                                      field.didChange(List<String>.from(_selectedPackagings));
+                                                      field.didChange(
+                                                        List<String>.from(_selectedPackagings),
+                                                      );
                                                     },
                                                     child: Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                                      padding: const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 6,
+                                                      ),
                                                       decoration: BoxDecoration(
                                                         borderRadius: BorderRadius.circular(10),
                                                         border: Border.all(color: Colors.black12),
@@ -1300,7 +1388,11 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                                                   _selectedPackagings.remove(opt);
                                                                 }
                                                               });
-                                                              field.didChange(List<String>.from(_selectedPackagings));
+                                                              field.didChange(
+                                                                List<String>.from(
+                                                                  _selectedPackagings,
+                                                                ),
+                                                              );
                                                             },
                                                           ),
                                                           Text(opt),
@@ -1332,7 +1424,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   child: ElevatedButton.icon(
                                     onPressed: _openAddPackagingDialog,
                                     icon: const Icon(Icons.add, color: Colors.white, size: 18),
-                                    label: const Text("Add", style: TextStyle(color: Colors.white)),
+                                    label: const Text(
+                                      "Add",
+                                      style: TextStyle(color: Colors.white),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1341,7 +1436,6 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                         ),
                       ),
 
-                      /// ✅ Tracking Mark
                       SectionCard(
                         title: "Tracking Mark",
                         child: Column(
@@ -1413,4 +1507,3 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     );
   }
 }
-

@@ -530,7 +530,7 @@ class _OpmC35BodyState extends State<_OpmC35Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: "Mold Register ${widget.fromName}"),
+      appBar: CommonAppBar(appBartitle: "${widget.fromName}"),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
