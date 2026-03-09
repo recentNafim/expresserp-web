@@ -113,7 +113,7 @@ class OpmC26PdfService {
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
                         pw.Text(
-                          "${_safe(data.itemCode)} - ${_safe(data.itemName)}",
+                          "${_safe(data.detailId)} - ${_safe(data.itemName)}",
                           style: pw.TextStyle(
                             fontSize: 7,
                             fontWeight: pw.FontWeight.bold,

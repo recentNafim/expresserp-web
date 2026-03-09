@@ -1,5 +1,6 @@
 
 
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -92,7 +93,8 @@ class JobDept {
       deptHeadId: (json["DEPT_HEAD_ID"] ?? "").toString().trim(),
       deptHeadName: (json["DEPT_HEAD_NAME"] ?? "").toString().trim(),
       accountManagerId: (json["ACCOUNT_MANAGER_ID"] ?? "").toString().trim(),
-      accountManagerName: (json["ACCOUNT_MANAGER_NAME"] ?? "").toString().trim(),
+      accountManagerName:
+      (json["ACCOUNT_MANAGER_NAME"] ?? "").toString().trim(),
       active: (json["ACTIVE"] ?? "").toString().trim(),
       opLeaderId: (json["OP_LEADER_ID"] ?? "").toString().trim(),
       opMemberId: (json["OP_MEMBER_ID"] ?? "").toString().trim(),
@@ -192,6 +194,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   final List<String> _dimensionValueList =
   List.generate(200, (index) => (index + 1).toString());
 
+  late List<String> _lengthItems;
+  late List<String> _widthItems;
+  late List<String> _heightItems;
+
   late TextEditingController _remarksCtrl;
 
   // ✅ Retailer dropdown (API)
@@ -256,6 +262,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     _remarksCtrl = TextEditingController();
 
     _retailerOtherCtrl = TextEditingController();
+
+    _lengthItems = List<String>.from(_dimensionValueList);
+    _widthItems = List<String>.from(_dimensionValueList);
+    _heightItems = List<String>.from(_dimensionValueList);
 
     _receivedDateCtrl.text = DateTime.now().toFormatedString("dd MMM yyyy");
 
@@ -666,6 +676,293 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     }
   }
 
+  Future<String?> _showManualDimensionDialog({
+    required String title,
+    String initialValue = "",
+  }) async {
+    final controller = TextEditingController(text: initialValue);
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}$')),
+            ],
+            decoration: const InputDecoration(
+              hintText: "Enter value",
+              border: OutlineInputBorder(),
+            ),
+            autofocus: true,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = controller.text.trim();
+                if (value.isEmpty) {
+                  _showError("Please enter a value");
+                  return;
+                }
+
+                final n = num.tryParse(value);
+                if (n == null || n <= 0) {
+                  _showError("Enter a valid positive number");
+                  return;
+                }
+
+                Navigator.pop(dialogContext, value);
+              },
+              child: const Text("Enter",style: TextStyle(color: Colors.white),),
+            ),
+          ],
+        );
+      },
+    );
+
+    return result;
+  }
+
+  void _addManualValueToList(List<String> list, String value) {
+    final cleaned = value.trim();
+    if (cleaned.isEmpty) return;
+
+    if (!list.contains(cleaned)) {
+      list.add(cleaned);
+      list.sort((a, b) {
+        final na = num.tryParse(a);
+        final nb = num.tryParse(b);
+        if (na != null && nb != null) {
+          return na.compareTo(nb);
+        }
+        return a.compareTo(b);
+      });
+    }
+  }
+
+  Future<String?> _openDimensionPicker({
+    required String title,
+    required List<String> items,
+    String? selectedValue,
+  }) async {
+    final searchCtrl = TextEditingController();
+    List<String> filtered = List<String>.from(items);
+
+    return await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            void doFilter(String q) {
+              final text = q.trim().toLowerCase();
+              setModalState(() {
+                if (text.isEmpty) {
+                  filtered = List<String>.from(items);
+                } else {
+                  filtered = items
+                      .where((e) => e.toLowerCase().contains(text))
+                      .toList();
+                }
+              });
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+                ),
+                child: SizedBox(
+                  height: MediaQuery.of(sheetContext).size.height * 0.72,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.black12,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.pop(sheetContext),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: TextField(
+                          controller: searchCtrl,
+                          onChanged: doFilter,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            hintText: "Search value",
+                            prefixIcon: const Icon(Icons.search),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: filtered.isEmpty
+                            ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text("No data found"),
+                                const SizedBox(height: 10),
+                                ElevatedButton(
+                                  onPressed: () async {
+                                    final manual =
+                                    await _showManualDimensionDialog(
+                                      title: title,
+                                      initialValue: searchCtrl.text.trim(),
+                                    );
+                                    if (manual != null) {
+                                      Navigator.pop(sheetContext, manual);
+                                    }
+                                  },
+                                  child: const Text("Manual Entry", style: TextStyle(color: Colors.white),),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                            : ListView.separated(
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) =>
+                          const Divider(height: 1),
+                          itemBuilder: (_, index) {
+                            final item = filtered[index];
+                            final isSelected = item == selectedValue;
+
+                            return ListTile(
+                              title: Text(item),
+                              trailing: isSelected
+                                  ? const Icon(
+                                Icons.check,
+                                color: Colors.green,
+                              )
+                                  : null,
+                              onTap: () =>
+                                  Navigator.pop(sheetContext, item),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _pickLength() async {
+    final value = await _openDimensionPicker(
+      title: "Select Length",
+      items: _lengthItems,
+      selectedValue: _selectedLength,
+    );
+
+    if (value != null && mounted) {
+      setState(() {
+        _addManualValueToList(_lengthItems, value);
+        _selectedLength = value;
+      });
+    }
+  }
+
+  Future<void> _pickWidth() async {
+    final value = await _openDimensionPicker(
+      title: "Select Width",
+      items: _widthItems,
+      selectedValue: _selectedWidth,
+    );
+
+    if (value != null && mounted) {
+      setState(() {
+        _addManualValueToList(_widthItems, value);
+        _selectedWidth = value;
+      });
+    }
+  }
+
+  Future<void> _pickHeight() async {
+    final value = await _openDimensionPicker(
+      title: "Select Height",
+      items: _heightItems,
+      selectedValue: _selectedHeight,
+    );
+
+    if (value != null && mounted) {
+      setState(() {
+        _addManualValueToList(_heightItems, value);
+        _selectedHeight = value;
+      });
+    }
+  }
+
+  Widget _dimensionField({
+    required String label,
+    required String? value,
+    required VoidCallback onTap,
+    String? errorText,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: errorText,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          suffixIcon: const Icon(Icons.arrow_drop_down),
+        ),
+        child: Text(
+          (value ?? "").trim().isEmpty ? label : value!,
+          style: TextStyle(
+            color: (value ?? "").trim().isEmpty
+                ? Colors.grey.shade600
+                : Colors.black,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _clearPackagingSelection() {
     _selectedPackagings.clear();
     _packagingImage = null;
@@ -686,7 +983,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     }
 
     if (strict && _selectedRetailer == "Other") {
-      _showError('Please tap "Add" to create customer, then select it from list.');
+      _showError(
+        'Please tap "Add" to create customer, then select it from list.',
+      );
       return false;
     }
 
@@ -696,7 +995,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         return false;
       }
       if (_selectedPackagings.contains("Other")) {
-        _showError('Other selected. Please tap "Add" and create/select a packaging type.');
+        _showError(
+          'Other selected. Please tap "Add" and create/select a packaging type.',
+        );
         return false;
       }
     }
@@ -785,7 +1086,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       qty: num.tryParse(_qtyCtrl.text.trim()) ?? 0,
       weight: num.tryParse(_weightCtrl.text.trim()) ?? 0,
       weightUnit: _selectedWeightUnit ?? "",
-      dimension: "${_selectedLength ?? ""} x ${_selectedWidth ?? ""} x ${_selectedHeight ?? ""}",
+      dimension:
+      "${_selectedLength ?? ""} x ${_selectedWidth ?? ""} x ${_selectedHeight ?? ""}",
       dimensionUnit: _selectedDimensionUnit ?? "",
       hasPackagingLabel: _hasPackagingLabel,
       packagingType: packagingType,
@@ -843,7 +1145,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       "CUSTOMERCODE": entry.retailer,
       "CUSTOMERNAME": entry.retailer,
       "CRTDATE": crtDate,
-      "NOTE": entry.remarks.isEmpty ? "Sample receiving header" : entry.remarks,
+      "NOTE":
+      entry.remarks.isEmpty ? "Sample receiving header" : entry.remarks,
       "ASSIGNEE": widget.fromName,
       "USERID": _userId,
     };
@@ -864,27 +1167,32 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
     if (sc != null && sc != "200") {
-      throw Exception("Header API error: ${j["message"] ?? j["raw"] ?? res.body}");
+      throw Exception(
+          "Header API error: ${j["message"] ?? j["raw"] ?? res.body}");
     }
 
     final info = (j["info"] ?? j["INFO"])?.toString().trim();
     final headerId = int.tryParse(info ?? "");
     if (headerId == null) {
-      throw Exception("Header API success but 'info' not found: ${j["raw"] ?? res.body}");
+      throw Exception(
+          "Header API success but 'info' not found: ${j["raw"] ?? res.body}");
     }
     return headerId;
   }
 
-  Future<Map<String, dynamic>> _apiSaveDetail(SampleEntry entry, int headerId) async {
+  Future<Map<String, dynamic>> _apiSaveDetail(
+      SampleEntry entry, int headerId) async {
     final dt = _parseReceivedDate(entry.receivedDate);
     final receivingDate = DateFormat("yyyy-MM-dd").format(dt);
 
-    final picture = entry.productImages.isNotEmpty ? entry.productImages.first : null;
+    final picture =
+    entry.productImages.isNotEmpty ? entry.productImages.first : null;
 
     final body = {
       "p_header_id": headerId,
       "p_item_code": entry.sku,
-      "p_item_name": entry.productName.isEmpty ? "Sample Item" : entry.productName,
+      "p_item_name":
+      entry.productName.isEmpty ? "Sample Item" : entry.productName,
       "p_item_description": "",
       "p_specifications": "",
       "p_purpose_of_sample": "",
@@ -893,10 +1201,14 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       "p_qty": entry.qty,
       "p_unit": "PCS",
       "p_picture": _fileNameOrEmpty(picture),
-      "p_packaging_image": entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
-      "p_packaging_type": entry.hasPackagingLabel ? entry.packagingType : "",
+      "p_packaging_image":
+      entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
+      "p_packaging_type":
+      entry.hasPackagingLabel ? entry.packagingType : "",
       "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
-      "p_track_mark_image": entry.hasTrackingMark ? _fileNameOrEmpty(entry.trackingMarkImage) : "",
+      "p_track_mark_image": entry.hasTrackingMark
+          ? _fileNameOrEmpty(entry.trackingMarkImage)
+          : "",
       "p_previous_locator_id": "",
       "p_color_code": "",
       "p_current_locator_id": "",
@@ -922,7 +1234,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
     if (sc != null && sc != "200") {
-      throw Exception("Detail API error: ${j["message"] ?? j["raw"] ?? res.body}");
+      throw Exception(
+          "Detail API error: ${j["message"] ?? j["raw"] ?? res.body}");
     }
 
     return j;
@@ -955,14 +1268,17 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
       final labelData = OpmC26LabelData(
         itemCode: entryForApi.sku,
-        itemName: entryForApi.productName.isEmpty ? "Sample Item" : entryForApi.productName,
+        itemName: entryForApi.productName.isEmpty
+            ? "Sample Item"
+            : entryForApi.productName,
         retailer: entryForApi.retailer,
         receivedDate: entryForApi.receivedDate,
         qty: entryForApi.qty.toString(),
         uom: "PCS",
         weight: "${entryForApi.weight} ${entryForApi.weightUnit}",
         dimension: "${entryForApi.dimension} ${entryForApi.dimensionUnit}",
-        packaging: entryForApi.hasPackagingLabel ? entryForApi.packagingType : "N/A",
+        packaging:
+        entryForApi.hasPackagingLabel ? entryForApi.packagingType : "N/A",
         headerId: headerId.toString(),
         detailId: (detailId ?? headerId).toString(),
       );
@@ -994,9 +1310,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
   Widget _departmentDropdown() {
     return CustomDropdownSearch<JobDept>(
-      hintText: _loadingDepartments ? "Loading Department..." : "Department *",
+      hintText: _loadingDepartments ? "Loading Department..." : "Department*",
       value: _selectedDepartment,
-      enabled: !_submitting && !_loadingDepartments && _departmentItems.isNotEmpty,
+      enabled:
+      !_submitting && !_loadingDepartments && _departmentItems.isNotEmpty,
       items: _departmentItems,
       onChanged: (value) {
         setState(() {
@@ -1085,7 +1402,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               onChanged: (v) => setState(() => _selectedRetailer = v),
                               validator: (v) {
                                 if (_loadingCustomers) return "Loading...";
-                                if ((v ?? "").trim().isEmpty) return "Select Retailer/Customer";
+                                if ((v ?? "").trim().isEmpty) {
+                                  return "Select Retailer/Customer";
+                                }
                                 return null;
                               },
                             ),
@@ -1097,7 +1416,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     height: 56,
                                     child: ElevatedButton.icon(
                                       onPressed: _openAddCustomerDialog,
-                                      icon: const Icon(Icons.add, color: Colors.white, size: 18),
+                                      icon: const Icon(Icons.add,
+                                          color: Colors.white, size: 18),
                                       label: const Text(
                                         "Add",
                                         style: TextStyle(color: Colors.white),
@@ -1175,9 +1495,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                       ),
                                     ],
                                     validator: (v) {
-                                      if ((v ?? "").trim().isEmpty) return "Enter qty";
+                                      if ((v ?? "").trim().isEmpty) {
+                                        return "Enter qty";
+                                      }
                                       final n = num.tryParse(v!.trim());
-                                      if (n == null || n <= 0) return "Invalid qty";
+                                      if (n == null || n <= 0) {
+                                        return "Invalid qty";
+                                      }
                                       return null;
                                     },
                                   ),
@@ -1212,9 +1536,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                       ),
                                     ],
                                     validator: (v) {
-                                      if ((v ?? "").trim().isEmpty) return "Enter weight";
+                                      if ((v ?? "").trim().isEmpty) {
+                                        return "Enter weight";
+                                      }
                                       final n = num.tryParse(v!.trim());
-                                      if (n == null || n <= 0) return "Invalid weight";
+                                      if (n == null || n <= 0) {
+                                        return "Invalid weight";
+                                      }
                                       return null;
                                     },
                                   ),
@@ -1226,64 +1554,111 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                     value: _selectedWeightUnit,
                                     items: _weightUnits,
                                     onChanged: (v) => setState(() => _selectedWeightUnit = v),
-                                    validator: (v) => (v ?? "").isEmpty ? "Select unit" : null,
+                                    validator: (v) =>
+                                    (v ?? "").isEmpty ? "Select unit" : null,
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CustomDropdownSearch<String>(
-                                    hintText: "L",
-                                    value: _selectedLength,
-                                    items: _dimensionValueList,
-                                    onChanged: (v) => setState(() => _selectedLength = v),
-                                    validator: (v) => (v ?? "").isEmpty ? "L" : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  "x",
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: CustomDropdownSearch<String>(
-                                    hintText: "W",
-                                    value: _selectedWidth,
-                                    items: _dimensionValueList,
-                                    onChanged: (v) => setState(() => _selectedWidth = v),
-                                    validator: (v) => (v ?? "").isEmpty ? "W" : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Text(
-                                  "x",
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: CustomDropdownSearch<String>(
-                                    hintText: "H",
-                                    value: _selectedHeight,
-                                    items: _dimensionValueList,
-                                    onChanged: (v) => setState(() => _selectedHeight = v),
-                                    validator: (v) => (v ?? "").isEmpty ? "H" : null,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: CustomDropdownSearch<String>(
-                                    hintText: "U",
-                                    value: _selectedDimensionUnit,
-                                    items: _dimensionUnits,
-                                    onChanged: (v) => setState(() => _selectedDimensionUnit = v),
-                                    validator: (v) => (v ?? "").isEmpty ? "Unit" : null,
-                                  ),
-                                ),
-                              ],
+
+                            FormField<String>(
+                              validator: (_) =>
+                              (_selectedLength ?? "").isEmpty ||
+                                  (_selectedWidth ?? "").isEmpty ||
+                                  (_selectedHeight ?? "").isEmpty
+                                  ? "Select dimension"
+                                  : null,
+                              builder: (field) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: _dimensionField(
+                                            label: "L",
+                                            value: _selectedLength,
+                                            onTap: () async {
+                                              await _pickLength();
+                                              field.validate();
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 18),
+                                          child: Text(
+                                            "x",
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: _dimensionField(
+                                            label: "W",
+                                            value: _selectedWidth,
+                                            onTap: () async {
+                                              await _pickWidth();
+                                              field.validate();
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 18),
+                                          child: Text(
+                                            "x",
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: _dimensionField(
+                                            label: "H",
+                                            value: _selectedHeight,
+                                            onTap: () async {
+                                              await _pickHeight();
+                                              field.validate();
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (field.errorText != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                            top: 6, left: 4),
+                                        child: Text(
+                                          field.errorText!,
+                                          style: const TextStyle(
+                                            color: Colors.red,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+
+                            const SizedBox(height: 8),
+                            CustomDropdownSearch<String>(
+                              hintText: "Dimension Unit *",
+                              value: _selectedDimensionUnit,
+                              items: _dimensionUnits,
+                              onChanged: (v) =>
+                                  setState(() => _selectedDimensionUnit = v),
+                              validator: (v) =>
+                              (v ?? "").isEmpty ? "Select unit" : null,
                             ),
                           ],
                         ),
@@ -1324,23 +1699,27 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                           return "Select packaging type";
                                         }
                                         if (_hasPackagingLabel &&
-                                            (values ?? const []).contains("Other")) {
+                                            (values ?? const [])
+                                                .contains("Other")) {
                                           return 'Tap "Add" to create/select type';
                                         }
                                         return null;
                                       },
                                       builder: (field) {
                                         return Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                           children: [
                                             InputDecorator(
                                               decoration: InputDecoration(
                                                 labelText: "Packaging Type *",
                                                 border: OutlineInputBorder(
-                                                  borderRadius: BorderRadius.circular(12),
+                                                  borderRadius:
+                                                  BorderRadius.circular(12),
                                                 ),
                                                 errorText: field.errorText,
-                                                contentPadding: const EdgeInsets.symmetric(
+                                                contentPadding:
+                                                const EdgeInsets.symmetric(
                                                   horizontal: 12,
                                                   vertical: 12,
                                                 ),
@@ -1348,44 +1727,60 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                               child: Wrap(
                                                 spacing: 8,
                                                 runSpacing: 8,
-                                                children: _packagingOptions.map((opt) {
+                                                children:
+                                                _packagingOptions.map((opt) {
                                                   final selected =
-                                                  _selectedPackagings.contains(opt);
+                                                  _selectedPackagings
+                                                      .contains(opt);
 
                                                   return InkWell(
-                                                    borderRadius: BorderRadius.circular(10),
+                                                    borderRadius:
+                                                    BorderRadius.circular(
+                                                        10),
                                                     onTap: () {
                                                       setState(() {
                                                         if (selected) {
-                                                          _selectedPackagings.remove(opt);
+                                                          _selectedPackagings
+                                                              .remove(opt);
                                                         } else {
-                                                          _selectedPackagings.add(opt);
+                                                          _selectedPackagings
+                                                              .add(opt);
                                                         }
                                                       });
                                                       field.didChange(
-                                                        List<String>.from(_selectedPackagings),
+                                                        List<String>.from(
+                                                            _selectedPackagings),
                                                       );
                                                     },
                                                     child: Container(
-                                                      padding: const EdgeInsets.symmetric(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
                                                         horizontal: 8,
                                                         vertical: 6,
                                                       ),
                                                       decoration: BoxDecoration(
-                                                        borderRadius: BorderRadius.circular(10),
-                                                        border: Border.all(color: Colors.black12),
+                                                        borderRadius:
+                                                        BorderRadius
+                                                            .circular(10),
+                                                        border: Border.all(
+                                                            color:
+                                                            Colors.black12),
                                                       ),
                                                       child: Row(
-                                                        mainAxisSize: MainAxisSize.min,
+                                                        mainAxisSize:
+                                                        MainAxisSize.min,
                                                         children: [
                                                           Checkbox(
                                                             value: selected,
                                                             onChanged: (v) {
                                                               setState(() {
                                                                 if (v == true) {
-                                                                  _selectedPackagings.add(opt);
+                                                                  _selectedPackagings
+                                                                      .add(opt);
                                                                 } else {
-                                                                  _selectedPackagings.remove(opt);
+                                                                  _selectedPackagings
+                                                                      .remove(
+                                                                      opt);
                                                                 }
                                                               });
                                                               field.didChange(
@@ -1423,7 +1818,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   height: 56,
                                   child: ElevatedButton.icon(
                                     onPressed: _openAddPackagingDialog,
-                                    icon: const Icon(Icons.add, color: Colors.white, size: 18),
+                                    icon: const Icon(Icons.add,
+                                        color: Colors.white, size: 18),
                                     label: const Text(
                                       "Add",
                                       style: TextStyle(color: Colors.white),
