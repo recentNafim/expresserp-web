@@ -1,22 +1,15 @@
 
 
-
-
-
-
-
-
-
 import 'dart:convert';
 import 'dart:developer';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart'; // ✅ compute
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
-import 'package:image/image.dart' as img; // ✅ compress
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 
 // ✅ project imports
@@ -25,23 +18,22 @@ import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
-import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
-
+import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
-import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/rack_qr_cubit.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
+import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_11_screen/bloc/grn_rcv_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_15_screen/widgets/inv_c15_pdf_service.dart';
 
-import 'models/inv_c15_label_data.dart';
-
 // ✅ InvC10 style item dropdown
 import 'package:pran_rfl_erp/app_data/models/item_stock_list_response.dart';
-import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
+
+import 'models/inv_c15_label_data.dart';
 
 /// =======================================================
 ///  DISPLAY ROOM MODEL + SERVICE + BLOC
@@ -166,14 +158,19 @@ class DisplayRoomBloc extends Bloc<DisplayRoomEvent, DisplayRoomState> {
   }
 
   Future<void> _onFetch(
-      DisplayRoomFetch event, Emitter<DisplayRoomState> emit) async {
+      DisplayRoomFetch event,
+      Emitter<DisplayRoomState> emit,
+      ) async {
     emit(state.copyWith(isLoading: true, isSuccess: false, clearError: true));
     try {
       final list = await service.fetchRooms();
       emit(state.copyWith(isLoading: false, isSuccess: true, rooms: list));
     } catch (e) {
       emit(state.copyWith(
-          isLoading: false, isSuccess: false, error: e.toString()));
+        isLoading: false,
+        isSuccess: false,
+        error: e.toString(),
+      ));
     }
   }
 
@@ -238,8 +235,10 @@ Uint8List _compressImageToMaxBytesWorker(Map<String, dynamic> args) {
 
 class InvC15Screen extends StatelessWidget {
   const InvC15Screen({super.key, required this.fromName});
+
   static const String routeName = "INV-C-15-SCREEN";
   static const String routePath = "/INV-C-15-SCREEN";
+
   final String fromName;
 
   @override
@@ -249,10 +248,7 @@ class InvC15Screen extends StatelessWidget {
         BlocProvider(create: (context) => GrnRcvBloc(getService())),
         BlocProvider(create: (context) => RackQrCubit()),
         BlocProvider(create: (context) => ItemQrCubit()),
-
-        // ✅ INV-C10 style: selected org store
         BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
-
         BlocProvider(
           create: (context) =>
           DisplayRoomBloc(DisplayRoomService())..add(DisplayRoomFetch()),
@@ -266,6 +262,7 @@ class InvC15Screen extends StatelessWidget {
 
 class InvC15ScreenBody extends StatefulWidget {
   const InvC15ScreenBody({super.key, required this.fromName});
+
   final String fromName;
 
   @override
@@ -275,14 +272,13 @@ class InvC15ScreenBody extends StatefulWidget {
 class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  // ✅ Item Name MUST (Required)
   final TextEditingController itemNameController = TextEditingController();
-  final TextEditingController materialSpecificationController = TextEditingController();
+  final TextEditingController materialSpecificationController =
+  TextEditingController();
 
-  // optional label fields
   final TextEditingController perUnitPriceController = TextEditingController();
   final TextEditingController uomController = TextEditingController();
-  final TextEditingController cvmController = TextEditingController(); // cbm
+  final TextEditingController cvmController = TextEditingController();
   final TextEditingController weightController = TextEditingController();
   final TextEditingController fobController = TextEditingController();
 
@@ -300,6 +296,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/Display_Room2";
 
   static const int _maxImageBytes = 250 * 1024;
+  static const double _fieldHeight = 40;
 
   static const List<String> _uomItems = [
     "Bag",
@@ -372,6 +369,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     "Yard",
     "Yearly",
   ];
+
   String? _selectedUom;
 
   @override
@@ -412,11 +410,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
     FocusScope.of(context).unfocus();
 
-    // item deselect
     context.read<ItemStockListBloc>().add(ItemStockListDeselect());
   }
 
-  // helpers
   num _numOrZero(String v) {
     final s = v.trim().replaceAll(',', '.');
     return num.tryParse(s) ?? 0;
@@ -436,7 +432,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       final b = num.tryParse(parts[1].replaceAll(',', '.'));
       final c = num.tryParse(parts[2].replaceAll(',', '.'));
       if (a != null && b != null && c != null) {
-        return (a * b * c) / 1000000; // cm => m³
+        return (a * b * c) / 1000000;
       }
     }
     return 0;
@@ -501,7 +497,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
       setState(() {
         _pictureBytes = compressedBytes;
-        _pictureName = (file.name.isNotEmpty) ? file.name : "captured.jpg";
+        _pictureName = file.name.isNotEmpty ? file.name : "captured.jpg";
         _pictureError = false;
       });
     } catch (e) {
@@ -536,7 +532,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
               final q = _uomSearchController.text.trim().toLowerCase();
               final filtered = q.isEmpty
                   ? _uomItems
-                  : _uomItems.where((e) => e.toLowerCase().contains(q)).toList();
+                  : _uomItems
+                  .where((e) => e.toLowerCase().contains(q))
+                  .toList();
 
               return Padding(
                 padding: EdgeInsets.only(
@@ -577,7 +575,8 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
+                          borderSide:
+                          BorderSide(color: Colors.grey.shade300),
                         ),
                       ),
                       onChanged: (_) => setSheetState(() {}),
@@ -586,10 +585,13 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                     Flexible(
                       child: filtered.isEmpty
                           ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
+                        padding:
+                        const EdgeInsets.symmetric(vertical: 24),
                         child: Text(
                           "No result found",
-                          style: TextStyle(color: Colors.grey.shade700),
+                          style: TextStyle(
+                            color: Colors.grey.shade700,
+                          ),
                         ),
                       )
                           : ListView.separated(
@@ -607,7 +609,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                             dense: true,
                             title: Text(u),
                             trailing: isSelected
-                                ? Icon(Icons.check, color: appTheme.primary)
+                                ? Icon(
+                              Icons.check,
+                              color: appTheme.primary,
+                            )
                                 : null,
                             onTap: () {
                               setState(() {
@@ -631,28 +636,91 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   }
 
   Widget _uomSearchField() {
-    return TextFormField(
-      controller: uomController,
-      readOnly: true,
-      onTap: _openUomPicker,
-      decoration: InputDecoration(
-        labelText: "UOM",
-        hintText: "Select UOM",
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade400),
+    return SizedBox(
+      height: _fieldHeight,
+      child: TextFormField(
+        controller: uomController,
+        readOnly: true,
+        onTap: _openUomPicker,
+        decoration: InputDecoration(
+          labelText: "UOM",
+          hintText: "Select UOM",
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding:
+          const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: Colors.grey.shade400),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: appTheme.primary, width: 1.2),
+          ),
+          suffixIcon: const Icon(Icons.arrow_drop_down),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: appTheme.primary, width: 1.2),
-        ),
-        suffixIcon: const Icon(Icons.arrow_drop_down),
+        validator: (v) =>
+        (v == null || v.trim().isEmpty) ? "UOM required" : null,
       ),
-      validator: (v) => (v == null || v.trim().isEmpty) ? "UOM required" : null,
+    );
+  }
+
+
+  Widget _fixedHeightDropdown<T>({
+    required String hintText,
+    required T? value,
+    required List<T> items,
+    required ValueChanged<T?> onChanged,
+    String? Function(T?)? validator,
+    bool enabled = true,
+  }) {
+    return SizedBox(
+      height: _fieldHeight,
+      child: CustomDropdownSearch<T>(
+        hintText: hintText,
+        value: value,
+        enabled: enabled,
+        items: items,
+        validator: validator == null
+            ? null
+            : (dynamic v) {
+          if (v == null) return validator(null);
+          if (v is T) return validator(v);
+          return "Invalid selection";
+        },
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+
+
+  Widget _fixedHeightRefreshButton({
+    required VoidCallback? onPressed,
+    required String tooltip,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(
+        height: _fieldHeight,
+        width: _fieldHeight,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onPressed,
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade400),
+            ),
+            child: Icon(
+              Icons.refresh,
+              color: onPressed == null ? Colors.grey : Colors.black87,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -698,14 +766,16 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200),
       ),
-      child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
+      child: Text(
+        t,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
     );
   }
 
   Future<void> _submit() async {
     if (_isSubmitting) return;
 
-    // ✅ INV-C10 style: selected org from cubit
     final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
     if (selectedOrg == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -746,7 +816,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     if (!isValid) return;
 
     final itemName = itemNameController.text.trim();
-
     if (itemName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -754,8 +823,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
           backgroundColor: Colors.red,
         ),
       );
-
-
       return;
     }
 
@@ -767,8 +834,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
           backgroundColor: Colors.red,
         ),
       );
-
-
       return;
     }
 
@@ -787,19 +852,17 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
     try {
       final createdBy = '${loggedUser.userId}';
-
       final roomNo = selectedRoom.roomNo;
       final roomName = selectedRoom.roomName;
 
       final invItemId = selectedItem.inventoryItemId ?? 0;
       final locatorId = selectedItem.locatorId ?? 0;
       final subInv = (selectedItem.subinventoryCode ?? "MAIN").toString();
-      final qty = (selectedItem.qty ?? 1);
+      final qty = selectedItem.qty ?? 1;
       final itemCode = (selectedItem.itemCode ?? "").toString().trim();
 
       final unitPrice = _numOrZero(perUnitPriceController.text);
       final uom = uomController.text.trim();
-      final cbm = cvmController.text;
       final fob = _numOrZero(fobController.text);
       final weight = _numOrZero(weightController.text);
 
@@ -814,9 +877,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "quantity": qty,
         "item_code": itemCode,
         "description": itemName,
-        "material_specification": materialSpecificationController.text.trim(),
+        "material_specification": materialSpecification,
         "unit_price": unitPrice,
-        "cbm": cvmController.text,
+        "cbm": cvmController.text.trim(),
         "fob": fob,
         "weight": weight,
         "picture_base64": pictureDataUri,
@@ -833,7 +896,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         pictureBytes: _pictureBytes,
       );
 
-      log("INV-C-15 => ORG=$organizationId, ROOM=$roomNo, ITEM=$itemCode, CREATED_BY=$createdBy");
+      log(
+        "INV-C-15 => ORG=$organizationId, ROOM=$roomNo, ITEM=$itemCode, CREATED_BY=$createdBy",
+      );
 
       await _postToDisplayRoom2(
         organizationId: organizationId,
@@ -858,7 +923,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       log("INV-C-15 SUBMIT ERROR => $e", stackTrace: st);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Submit Failed: $e"), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text("Submit Failed: $e"),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
@@ -879,7 +947,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                 _sectionTitle("Header Information"),
                 const SizedBox(height: 12),
 
-                /// ✅ Organization dropdown (INV-C10 style: UserOrgBloc + VariableStateHandlerCubit)
+                /// ✅ Organization dropdown
                 BlocBuilder<UserOrgBloc, UserOrgState>(
                   builder: (context, state) {
                     final orgList =
@@ -889,9 +957,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         orgList.isNotEmpty &&
                         !_isSubmitting;
 
-                    return BlocBuilder<VariableStateHandlerCubit<UserOrg>, UserOrg?>(
+                    return BlocBuilder<VariableStateHandlerCubit<UserOrg>,
+                        UserOrg?>(
                       builder: (context, selectedOrg) {
-                        return CustomDropdownSearch<UserOrg>(
+                        return _fixedHeightDropdown<UserOrg>(
                           hintText: "Select Organization",
                           value: selectedOrg,
                           enabled: enabled,
@@ -904,11 +973,11 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                   .read<VariableStateHandlerCubit<UserOrg>>()
                                   .update(value);
 
-                              // ✅ org change -> load items
                               itemNameController.clear();
                               context
                                   .read<ItemStockListBloc>()
                                   .add(ItemStockListDeselect());
+
                               context.read<ItemStockListBloc>().add(
                                 ItemStockListGet(
                                   orgId: value.organizationId ?? 0,
@@ -931,9 +1000,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
-                              child: CustomDropdownSearch<DisplayRoom>(
+                              child: _fixedHeightDropdown<DisplayRoom>(
                                 hintText: "Select Display Room",
                                 value: state.selected,
                                 enabled: state.isSuccess &&
@@ -941,8 +1011,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                     !state.isLoading &&
                                     !_isSubmitting,
                                 items: state.rooms,
-                                validator: (value) =>
-                                value == null ? "Please Select Display Room" : null,
+                                validator: (value) => value == null
+                                    ? "Please Select Display Room"
+                                    : null,
                                 onChanged: (value) {
                                   if (value != null) {
                                     context
@@ -953,13 +1024,12 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            IconButton(
+                            _fixedHeightRefreshButton(
                               onPressed: _isSubmitting
                                   ? null
                                   : () => context
                                   .read<DisplayRoomBloc>()
                                   .add(DisplayRoomFetch()),
-                              icon: const Icon(Icons.refresh),
                               tooltip: "Reload Rooms",
                             ),
                           ],
@@ -995,14 +1065,15 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                 _sectionTitle("Item Detail"),
                 const SizedBox(height: 12),
 
-                /// ✅ Item dropdown (InvC10 style)
+                /// ✅ Item dropdown
                 BlocBuilder<ItemStockListBloc, ItemStockListState>(
                   builder: (context, state) {
-                    return CustomDropdownSearch<ItemStock>(
+                    return _fixedHeightDropdown<ItemStock>(
                       hintText: "Select Item",
                       value: state.selectedValue,
                       enabled: state.isSuccess &&
-                          (state.itemStockList?.isNotEmpty ?? false),
+                          (state.itemStockList?.isNotEmpty ?? false) &&
+                          !_isSubmitting,
                       items: state.itemStockList ?? [],
                       validator: (value) =>
                       value == null ? "Please Select Item" : null,
@@ -1022,38 +1093,20 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                   },
                 ),
 
-                // const SizedBox(height: 12),
-                //
-                // /// ✅ Item Name MUST
-                // CommonTextFieldWidget(
-                //   controller: itemNameController,
-                //   labelText: "Item Name",
-                //   hintText: "Enter Item Name",
-                //   inputFormatters: [LengthLimitingTextInputFormatter(120)],
-                //   validator: (v) {
-                //     if (v == null || v.trim().isEmpty) return "Item name required";
-                //     return null;
-                //   },
-                // ),
-
-
-
-
-
                 const SizedBox(height: 12),
 
-                /// ✅ Material Specification MUST
                 CommonTextFieldWidget(
                   controller: materialSpecificationController,
                   labelText: "Material Specification",
                   hintText: "Enter Material Specification",
                   inputFormatters: [LengthLimitingTextInputFormatter(120)],
                   validator: (v) {
-                    if (v == null || v.trim().isEmpty) return "Material Specification required";
+                    if (v == null || v.trim().isEmpty) {
+                      return "Material Specification required";
+                    }
                     return null;
                   },
                 ),
-
 
                 const SizedBox(height: 12),
 
@@ -1068,15 +1121,19 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d*\.?\d{0,4}')),
+                            RegExp(r'^\d*\.?\d{0,4}'),
+                          ),
                           LengthLimitingTextInputFormatter(12),
                         ],
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) {
                             return "Unit price required";
                           }
-                          final d = double.tryParse(v.trim().replaceAll(',', '.'));
-                          if (d == null || d <= 0) return "Enter valid unit price";
+                          final d =
+                          double.tryParse(v.trim().replaceAll(',', '.'));
+                          if (d == null || d <= 0) {
+                            return "Enter valid unit price";
+                          }
                           return null;
                         },
                       ),
@@ -1125,13 +1182,19 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d*\.?\d{0,4}')),
+                            RegExp(r'^\d*\.?\d{0,4}'),
+                          ),
                           LengthLimitingTextInputFormatter(12),
                         ],
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) return "Weight required";
-                          final d = double.tryParse(v.trim().replaceAll(',', '.'));
-                          if (d == null || d <= 0) return "Enter valid weight";
+                          if (v == null || v.trim().isEmpty) {
+                            return "Weight required";
+                          }
+                          final d =
+                          double.tryParse(v.trim().replaceAll(',', '.'));
+                          if (d == null || d <= 0) {
+                            return "Enter valid weight";
+                          }
                           return null;
                         },
                       ),
@@ -1153,13 +1216,19 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d*\.?\d{0,4}')),
+                            RegExp(r'^\d*\.?\d{0,4}'),
+                          ),
                           LengthLimitingTextInputFormatter(12),
                         ],
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) return "FOB required";
-                          final d = double.tryParse(v.trim().replaceAll(',', '.'));
-                          if (d == null || d <= 0) return "Enter valid FOB";
+                          if (v == null || v.trim().isEmpty) {
+                            return "FOB required";
+                          }
+                          final d =
+                          double.tryParse(v.trim().replaceAll(',', '.'));
+                          if (d == null || d <= 0) {
+                            return "Enter valid FOB";
+                          }
                           return null;
                         },
                       ),
@@ -1173,8 +1242,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                             onTap: _isSubmitting ? null : _pickPicture,
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
-                              height: 56,
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              height: _fieldHeight,
+                              padding:
+                              const EdgeInsets.symmetric(horizontal: 12),
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
@@ -1194,8 +1264,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                           "Select picture (Camera/Gallery)",
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style:
-                                      TextStyle(color: Colors.grey.shade700),
+                                      style: TextStyle(
+                                        color: Colors.grey.shade700,
+                                      ),
                                     ),
                                   ),
                                   const Icon(Icons.upload_file),
@@ -1211,8 +1282,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                                 height: 90,
                                 width: double.infinity,
                                 color: Colors.grey.shade100,
-                                child:
-                                Image.memory(_pictureBytes!, fit: BoxFit.cover),
+                                child: Image.memory(
+                                  _pictureBytes!,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
                           ],
