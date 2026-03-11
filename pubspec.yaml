@@ -4,7 +4,7 @@ description: "A new Flutter project."
 publish_to: 'none'
 
 
-version: 1.1.63+25
+version: 1.1.64+26
 
 environment:
   sdk: ^3.8.1

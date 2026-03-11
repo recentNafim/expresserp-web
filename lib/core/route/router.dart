@@ -5,6 +5,7 @@ import 'package:pran_rfl_erp/app_data/models/smpl_qr_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/presentations/company_select_screen.dart';
+import 'package:pran_rfl_erp/presentations/forms/energy/energy_c_2_screen/energy_c_2_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/inv_c_10_screen.dart'
     show InvC10Screen;
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_11_screen/inv_c_11_screen.dart';
@@ -406,6 +407,15 @@ class AppNavigation {
         name: OpmC38Screen.routeName,
         builder: (context, state) {
           return OpmC38Screen(fromName: state.extra as String);
+        },
+      ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: EnergyC2Screen.routePath,
+        name: EnergyC2Screen.routeName,
+        builder: (context, state) {
+          return EnergyC2Screen(fromName: state.extra as String);
         },
       ),
 
