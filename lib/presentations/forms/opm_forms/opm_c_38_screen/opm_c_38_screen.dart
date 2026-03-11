@@ -1,3 +1,5 @@
+
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,10 +7,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:pran_rfl_erp/app_data/models/qr_user_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/common_widgets/read_qr_widget.dart';
+import 'package:pran_rfl_erp/global_blocs/bloc/qr_user_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 
 import '../../../../core/utils/healper_functions.dart';
 
@@ -22,7 +29,17 @@ class OpmC38Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _OpmC38Body(fromName: fromName);
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<QrUserBloc>(
+          create: (context) => QrUserBloc(getService())..add(GetQrUsers()),
+        ),
+        BlocProvider<VariableStateHandlerCubit<QrUserData>>(
+          create: (context) => VariableStateHandlerCubit<QrUserData>(),
+        ),
+      ],
+      child: _OpmC38Body(fromName: fromName),
+    );
   }
 }
 
@@ -40,7 +57,6 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
   late UserInfoModel loggedUser;
 
-  final TextEditingController _recipientNameController = TextEditingController();
   final TextEditingController _recipientLocationController =
   TextEditingController();
   final TextEditingController _remarksController = TextEditingController();
@@ -60,15 +76,12 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
   void initState() {
     super.initState();
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-    _recipientNameController.text = loggedUser.userId.toString();
   }
 
   QrParsedData? _parseQrData(String raw) {
     final text = raw.trim();
     if (text.isEmpty) return null;
 
-    // Expected:
-    // 722|942|262737|12|PCS|Aldi|10 Mar 2026
     final parts = text
         .split('|')
         .map((e) => e.trim())
@@ -158,10 +171,33 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
   Future<void> _submitTransfer() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final selectedRecipient =
+        context.read<VariableStateHandlerCubit<QrUserData>>().state;
+
     if (_scannedDetailId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("Please scan QR first"),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (selectedRecipient == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please select recipient"),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (selectedRecipient.userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Selected recipient user id not found"),
           backgroundColor: Colors.red,
         ),
       );
@@ -182,7 +218,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
           'P_DTL_ID': _scannedDetailId.toString(),
           'P_REQUESTED_BY': loggedUser.userId.toString(),
           'P_APPROVED_BY': loggedUser.userId.toString(),
-          'P_RECIPIENT_NAME': _recipientNameController.text.trim(),
+          'P_RECIPIENT_NAME': selectedRecipient.userId.toString(),
           'P_RECIPIENT_LOCATION': _recipientLocationController.text.trim(),
           'P_REMARKS': _remarksController.text.trim(),
         },
@@ -250,16 +286,6 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
   String? _requiredValidator(String? value, String label) {
     if (value == null || value.trim().isEmpty) {
       return "$label is required";
-    }
-    return null;
-  }
-
-  String? _numberValidator(String? value, String label) {
-    if (value == null || value.trim().isEmpty) {
-      return "$label is required";
-    }
-    if (int.tryParse(value.trim()) == null) {
-      return "$label must be numeric";
     }
     return null;
   }
@@ -365,7 +391,6 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
   @override
   void dispose() {
-    _recipientNameController.dispose();
     _recipientLocationController.dispose();
     _remarksController.dispose();
     super.dispose();
@@ -410,24 +435,38 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
                       _buildQrInfoCard(),
 
-                      _buildTextField(
-                        controller: _recipientNameController,
-                        label: "Recipient Name",
-                        hint: "Enter recipient name / id",
-                        validator: (v) =>
-                            _requiredValidator(v, "Recipient Name"),
+                      BlocBuilder<QrUserBloc, QrUserState>(
+                        builder: (context, state) {
+                          return CustomDropdownSearch<QrUserData>(
+                            hintText: "Select Recipient",
+                            value: context
+                                .watch<VariableStateHandlerCubit<QrUserData>>()
+                                .state,
+                            items: state is QrUserSuccess ? state.qrUsers : [],
+                            enabled: state is QrUserSuccess
+                                ? state.qrUsers.isNotEmpty
+                                : false,
+                            onChanged: (value) {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              if (value != null) {
+                                context
+                                    .read<VariableStateHandlerCubit<QrUserData>>()
+                                    .update(value);
+                              }
+                            },
+                          );
+                        },
                       ),
+
+                      const SizedBox(height: 12),
 
                       _buildTextField(
                         controller: _recipientLocationController,
                         label: "Recipient Location",
                         hint: "Enter recipient location",
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
+                        keyboardType: TextInputType.text,
                         validator: (v) =>
-                            _numberValidator(v, "Recipient Location"),
+                            _requiredValidator(v, "Recipient Location"),
                       ),
 
                       _buildTextField(
@@ -465,56 +504,56 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
               ),
             ),
 
-            if (_statusCode != null || _responseText.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Card(
-                elevation: 1,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        "API Response",
-                        style: t.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (_statusCode != null)
-                        Text(
-                          "Status Code: $_statusCode",
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      if (_responseText.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade300),
-                          ),
-                          child: SelectableText(
-                            _responseText,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              height: 1.4,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            // if (_statusCode != null || _responseText.isNotEmpty) ...[
+            //   const SizedBox(height: 12),
+            //   Card(
+            //     elevation: 1,
+            //     shape: RoundedRectangleBorder(
+            //       borderRadius: BorderRadius.circular(14),
+            //     ),
+            //     child: Padding(
+            //       padding: const EdgeInsets.all(14),
+            //       child: Column(
+            //         crossAxisAlignment: CrossAxisAlignment.start,
+            //         children: [
+            //           Text(
+            //             "API Response",
+            //             style: t.titleSmall?.copyWith(
+            //               fontWeight: FontWeight.w700,
+            //             ),
+            //           ),
+            //           const SizedBox(height: 10),
+            //           if (_statusCode != null)
+            //             Text(
+            //               "Status Code: $_statusCode",
+            //               style: const TextStyle(
+            //                 fontWeight: FontWeight.w700,
+            //               ),
+            //             ),
+            //           if (_responseText.isNotEmpty) ...[
+            //             const SizedBox(height: 10),
+            //             Container(
+            //               width: double.infinity,
+            //               padding: const EdgeInsets.all(12),
+            //               decoration: BoxDecoration(
+            //                 color: Colors.grey.shade100,
+            //                 borderRadius: BorderRadius.circular(10),
+            //                 border: Border.all(color: Colors.grey.shade300),
+            //               ),
+            //               child: SelectableText(
+            //                 _responseText,
+            //                 style: const TextStyle(
+            //                   fontSize: 13,
+            //                   height: 1.4,
+            //                 ),
+            //               ),
+            //             ),
+            //           ],
+            //         ],
+            //       ),
+            //     ),
+            //   ),
+            // ],
           ],
         ),
       ),
