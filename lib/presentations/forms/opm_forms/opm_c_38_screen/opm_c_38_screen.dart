@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,8 +8,9 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/read_qr_widget.dart';
-import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+
+import '../../../../core/utils/healper_functions.dart';
 
 class OpmC38Screen extends StatelessWidget {
   const OpmC38Screen({super.key, required this.fromName});
@@ -40,7 +40,6 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
   late UserInfoModel loggedUser;
 
-  final TextEditingController _approvedByController = TextEditingController();
   final TextEditingController _recipientNameController = TextEditingController();
   final TextEditingController _recipientLocationController =
   TextEditingController();
@@ -52,6 +51,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
   int? _scannedHeaderId;
   int? _scannedDetailId;
+  String _scannedRawText = '';
 
   static const String _baseUrl =
       'https://ego.rflgroupbd.com:8077/ords/rpro/opm/batch/SmplTnsfDtl';
@@ -118,6 +118,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
         setState(() {
           _scannedHeaderId = null;
           _scannedDetailId = null;
+          _scannedRawText = '';
         });
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -132,6 +133,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
       setState(() {
         _scannedHeaderId = parsed.headerId;
         _scannedDetailId = parsed.detailId;
+        _scannedRawText = parsed.raw;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -179,7 +181,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
         queryParameters: {
           'P_DTL_ID': _scannedDetailId.toString(),
           'P_REQUESTED_BY': loggedUser.userId.toString(),
-          'P_APPROVED_BY': _approvedByController.text.trim(),
+          'P_APPROVED_BY': loggedUser.userId.toString(),
           'P_RECIPIENT_NAME': _recipientNameController.text.trim(),
           'P_RECIPIENT_LOCATION': _recipientLocationController.text.trim(),
           'P_REMARKS': _remarksController.text.trim(),
@@ -267,30 +269,95 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
     required String label,
     String? hint,
     bool readOnly = false,
-    int maxLines = 1,
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: TextFormField(
-        controller: controller,
-        readOnly: readOnly,
-        maxLines: maxLines,
-        keyboardType: keyboardType,
-        inputFormatters: inputFormatters,
-        validator: validator,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SizedBox(
+        height: 50,
+        child: TextFormField(
+          controller: controller,
+          readOnly: readOnly,
+          keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
+          validator: validator,
+          textAlignVertical: TextAlignVertical.center,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            isDense: true,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
           ),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQrInfoCard() {
+    if (_scannedDetailId == null && _scannedHeaderId == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10, bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (_scannedHeaderId != null)
+                _buildMiniChip("Header", _scannedHeaderId.toString()),
+              if (_scannedDetailId != null)
+                _buildMiniChip("Detail", _scannedDetailId.toString()),
+            ],
           ),
+          if (_scannedRawText.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              _scannedRawText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: Colors.grey.shade700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiniChip(String title, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Text(
+        "$title: $value",
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -298,7 +365,6 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
   @override
   void dispose() {
-    _approvedByController.dispose();
     _recipientNameController.dispose();
     _recipientLocationController.dispose();
     _remarksController.dispose();
@@ -342,18 +408,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
                         onPressed: _scanDetailQr,
                       ),
 
-                      const SizedBox(height: 12),
-
-                      _buildTextField(
-                        controller: _approvedByController,
-                        label: "Approved By",
-                        hint: "Enter approver id",
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        validator: (v) => _numberValidator(v, "Approved By"),
-                      ),
+                      _buildQrInfoCard(),
 
                       _buildTextField(
                         controller: _recipientNameController,
@@ -368,7 +423,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
                         label: "Recipient Location",
                         hint: "Enter recipient location",
                         keyboardType: TextInputType.number,
-                        inputFormatters:  [
+                        inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                         validator: (v) =>
@@ -379,7 +434,6 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
                         controller: _remarksController,
                         label: "Remarks",
                         hint: "Enter remarks",
-                        maxLines: 3,
                         validator: (v) => _requiredValidator(v, "Remarks"),
                       ),
 
@@ -399,7 +453,10 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
                               color: Colors.white,
                             ),
                           )
-                              : const Text("Submit",style: TextStyle(color: Colors.white),),
+                              : const Text(
+                            "Submit",
+                            style: TextStyle(color: Colors.white),
+                          ),
                         ),
                       ),
                     ],
@@ -476,7 +533,3 @@ class QrParsedData {
     required this.raw,
   });
 }
-
-
-
-
