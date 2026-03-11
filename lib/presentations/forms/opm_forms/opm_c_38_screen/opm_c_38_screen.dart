@@ -504,56 +504,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
               ),
             ),
 
-            // if (_statusCode != null || _responseText.isNotEmpty) ...[
-            //   const SizedBox(height: 12),
-            //   Card(
-            //     elevation: 1,
-            //     shape: RoundedRectangleBorder(
-            //       borderRadius: BorderRadius.circular(14),
-            //     ),
-            //     child: Padding(
-            //       padding: const EdgeInsets.all(14),
-            //       child: Column(
-            //         crossAxisAlignment: CrossAxisAlignment.start,
-            //         children: [
-            //           Text(
-            //             "API Response",
-            //             style: t.titleSmall?.copyWith(
-            //               fontWeight: FontWeight.w700,
-            //             ),
-            //           ),
-            //           const SizedBox(height: 10),
-            //           if (_statusCode != null)
-            //             Text(
-            //               "Status Code: $_statusCode",
-            //               style: const TextStyle(
-            //                 fontWeight: FontWeight.w700,
-            //               ),
-            //             ),
-            //           if (_responseText.isNotEmpty) ...[
-            //             const SizedBox(height: 10),
-            //             Container(
-            //               width: double.infinity,
-            //               padding: const EdgeInsets.all(12),
-            //               decoration: BoxDecoration(
-            //                 color: Colors.grey.shade100,
-            //                 borderRadius: BorderRadius.circular(10),
-            //                 border: Border.all(color: Colors.grey.shade300),
-            //               ),
-            //               child: SelectableText(
-            //                 _responseText,
-            //                 style: const TextStyle(
-            //                   fontSize: 13,
-            //                   height: 1.4,
-            //                 ),
-            //               ),
-            //             ),
-            //           ],
-            //         ],
-            //       ),
-            //     ),
-            //   ),
-            // ],
+
           ],
         ),
       ),
