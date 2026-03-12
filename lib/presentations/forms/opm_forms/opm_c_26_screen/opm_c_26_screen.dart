@@ -1180,6 +1180,81 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     return headerId;
   }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+  // Future<Map<String, dynamic>> _apiSaveDetail(
+  //     SampleEntry entry, int headerId) async {
+  //   final dt = _parseReceivedDate(entry.receivedDate);
+  //   final receivingDate = DateFormat("yyyy-MM-dd").format(dt);
+  //
+  //   final picture =
+  //   entry.productImages.isNotEmpty ? entry.productImages.first : null;
+  //
+  //   final body = {
+  //     "p_header_id": headerId,
+  //     "p_item_code": entry.sku,
+  //     "p_item_name":
+  //     entry.productName.isEmpty ? "Sample Item" : entry.productName,
+  //     "p_item_description": "",
+  //     "p_specifications": "",
+  //     "p_purpose_of_sample": "",
+  //     "p_jo": "",
+  //     "p_qr": "N",
+  //     "p_qty": entry.qty,
+  //     "p_unit": "PCS",
+  //     "p_picture": _fileNameOrEmpty(picture),
+  //     "p_packaging_image":
+  //     entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
+  //     "p_packaging_type":
+  //     entry.hasPackagingLabel ? entry.packagingType : "",
+  //     "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
+  //     "p_track_mark_image": entry.hasTrackingMark
+  //         ? _fileNameOrEmpty(entry.trackingMarkImage)
+  //         : "",
+  //     "p_previous_locator_id": "",
+  //     "p_color_code": "",
+  //     "p_current_locator_id": "",
+  //     "p_customer_name": entry.retailer,
+  //     "p_receiving_date": receivingDate,
+  //     "p_product_department": entry.department,
+  //     "p_remark": entry.remarks,
+  //   };
+  //
+  //   final res = await http.post(
+  //     Uri.parse(_dtlUrl),
+  //     headers: _headers,
+  //     body: jsonEncode(body),
+  //   );
+  //
+  //   final j = _safeJson(res.body);
+  //
+  //   if (res.statusCode != 200) {
+  //     throw Exception(
+  //       "Detail API failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+  //     );
+  //   }
+  //
+  //   final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
+  //   if (sc != null && sc != "200") {
+  //     throw Exception(
+  //         "Detail API error: ${j["message"] ?? j["raw"] ?? res.body}");
+  //   }
+  //
+  //   return j;
+  // }
+
+
   Future<Map<String, dynamic>> _apiSaveDetail(
       SampleEntry entry, int headerId) async {
     final dt = _parseReceivedDate(entry.receivedDate);
@@ -1187,6 +1262,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     final picture =
     entry.productImages.isNotEmpty ? entry.productImages.first : null;
+
+    final dimensionValue =
+    "${entry.dimension} ${entry.dimensionUnit}".trim();
 
     final body = {
       "p_header_id": headerId,
@@ -1201,21 +1279,24 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       "p_qty": entry.qty,
       "p_unit": "PCS",
       "p_picture": _fileNameOrEmpty(picture),
-      "p_packaging_image":
-      entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
-      "p_packaging_type":
-      entry.hasPackagingLabel ? entry.packagingType : "",
-      "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
-      "p_track_mark_image": entry.hasTrackingMark
-          ? _fileNameOrEmpty(entry.trackingMarkImage)
-          : "",
       "p_previous_locator_id": "",
       "p_color_code": "",
       "p_current_locator_id": "",
       "p_customer_name": entry.retailer,
       "p_receiving_date": receivingDate,
       "p_product_department": entry.department,
+      "p_packaging_type":
+      entry.hasPackagingLabel ? entry.packagingType : "",
+      "p_packaging_image":
+      entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
+      "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
+      "p_track_mark_image":
+      entry.hasTrackingMark ? _fileNameOrEmpty(entry.trackingMarkImage) : "",
       "p_remark": entry.remarks,
+
+      // ✅ newly added
+      "p_weight": "${entry.weight} ${entry.weightUnit}".trim(),
+      "p_dimention": dimensionValue,
     };
 
     final res = await http.post(
@@ -1235,11 +1316,19 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
     if (sc != null && sc != "200") {
       throw Exception(
-          "Detail API error: ${j["message"] ?? j["raw"] ?? res.body}");
+        "Detail API error: ${j["message"] ?? j["raw"] ?? res.body}",
+      );
     }
 
     return j;
   }
+
+
+
+
+
+
+
 
   Future<void> _submit() async {
     final ok = _formKey.currentState?.validate() ?? false;
