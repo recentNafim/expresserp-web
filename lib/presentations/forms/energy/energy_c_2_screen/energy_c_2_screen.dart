@@ -1,13 +1,15 @@
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+import '../widgets/energy_c2_pdf_service.dart';
+
+
 
 class EnergyC2Screen extends StatefulWidget {
   const EnergyC2Screen({super.key, required this.fromName});
@@ -38,8 +40,8 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
 
   @override
   void initState() {
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     super.initState();
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
   }
 
   @override
@@ -162,6 +164,19 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
     return null;
   }
 
+  String? _capacityValidator(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return "Capacity is required";
+    }
+
+    final parsed = double.tryParse(value.trim());
+    if (parsed == null) {
+      return "Enter valid capacity";
+    }
+
+    return null;
+  }
+
   String? _apiUrlValidator(String? value) {
     if (!_isApiEnabled) return null;
 
@@ -209,12 +224,26 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
       //   body: jsonEncode(payload),
       // );
 
-      await Future.delayed(const Duration(milliseconds: 500));
+      await Future.delayed(const Duration(milliseconds: 300));
+
+      final labelData = EnergyC2LabelData(
+        machineName: _machineNameController.text.trim(),
+        machineNo: _machineNoController.text.trim(),
+        type: _typeController.text.trim(),
+        capacity: _capacityController.text.trim(),
+        unit: _capacityUnit,
+        isApiEnabled: _isApiEnabled ? 'YES' : 'NO',
+        apiUrl: _isApiEnabled ? _apiUrlController.text.trim() : '-',
+        entryBy: loggedUser.userId?.toString() ?? '-',
+        printDate: DateTime.now().toString().split('.').first,
+      );
+
+      await EnergyC2PdfService.previewAndPrint(labelData);
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Form Ready: ${jsonEncode(payload)}")),
+        SnackBar(content: Text("Saved & Print Ready: ${jsonEncode(payload)}")),
       );
 
       _clearForm();
@@ -279,8 +308,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                         validator: (v) =>
                             _requiredValidator(v, "Machine Name"),
                       ),
-
-                      // const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,8 +333,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                           ),
                         ],
                       ),
-
-                      // const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,8 +348,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                               const TextInputType.numberWithOptions(
                                 decimal: true,
                               ),
-                              validator: (v) =>
-                                  _requiredValidator(v, "Capacity"),
+                              validator: _capacityValidator,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -331,8 +357,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                           ),
                         ],
                       ),
-
-                      // const SizedBox(height: 14),
+                      const SizedBox(height: 12),
 
                       _buildFieldLabel("Is API Enable"),
                       Container(
@@ -374,7 +399,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                       ),
 
                       if (_isApiEnabled) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _buildTextField(
                           controller: _apiUrlController,
                           label: "API URL",
@@ -426,3 +451,6 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
     );
   }
 }
+
+
+
