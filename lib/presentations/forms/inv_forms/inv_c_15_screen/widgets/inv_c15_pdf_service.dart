@@ -10,51 +10,56 @@
 // import '../models/inv_c15_label_data.dart';
 //
 // class InvC15PdfService {
+//   /// ✅ OpmC26PdfService er same page size
+//   static PdfPageFormat get _pageFormat => PdfPageFormat.standard.copyWith(
+//     height: 5.6 * PdfPageFormat.cm,
+//     width: 10.41 * PdfPageFormat.cm,
+//     marginBottom: 0.05 * PdfPageFormat.cm,
+//     marginLeft: 0.05 * PdfPageFormat.cm,
+//     marginRight: 0.05 * PdfPageFormat.cm,
+//     marginTop: 0.05 * PdfPageFormat.cm,
+//   );
+//
 //   static Future<Uint8List> createInvC15Pdf(InvC15LabelData data) async {
 //     final pdf = pw.Document();
 //
 //     debugPrint("++++++++++ INV-C15 PDF DATA ++++++ ${data.toJson()} ++++++++++");
 //
-//     const double qrSize = 80; // ✅ QR height/width
+//     const double qrSize = 80;
 //
 //     pdf.addPage(
 //       pw.Page(
 //         orientation: pw.PageOrientation.landscape,
-//         pageFormat: PdfPageFormat.standard.copyWith(
-//           height: 5.6 * PdfPageFormat.cm,
-//           width: 10.41 * PdfPageFormat.cm,
-//           marginBottom: 0.05 * PdfPageFormat.cm,
-//           marginLeft: 0.05 * PdfPageFormat.cm,
-//           marginRight: 0.05 * PdfPageFormat.cm,
-//           marginTop: 0.05 * PdfPageFormat.cm,
-//         ),
+//         pageFormat: _pageFormat,
 //         build: (pw.Context context) {
 //           return pw.Container(
 //             padding: const pw.EdgeInsets.only(
 //               right: 9,
 //               left: 9,
-//               top: 3,
+//               top: 7,
 //               bottom: 3,
 //             ),
 //             child: pw.Row(
 //               crossAxisAlignment: pw.CrossAxisAlignment.start,
 //               children: [
-//                 // ===== Left info box (height = qrSize) =====
+//                 // ===== Left info box =====
 //                 pw.Expanded(
 //                   child: pw.Container(
-//                     height: qrSize, // ✅ same as QR height
+//                     height: qrSize,
 //                     padding: const pw.EdgeInsets.symmetric(
 //                       horizontal: 5,
 //                       vertical: 4,
 //                     ),
 //                     decoration: pw.BoxDecoration(
-//                       border: pw.Border.all(color: PdfColors.black, width: 1),
+//                       border: pw.Border.all(
+//                         color: PdfColors.black,
+//                         width: 1,
+//                       ),
 //                       color: PdfColors.white,
 //                     ),
 //                     child: pw.Column(
 //                       crossAxisAlignment: pw.CrossAxisAlignment.start,
-//                       mainAxisAlignment:
-//                       pw.MainAxisAlignment.spaceBetween, // ✅ fit inside fixed height
+//                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
 //                       children: [
 //                         pw.Text(
 //                           "${_safe(data.itemCode)} - ${_safe(data.itemName)}",
@@ -77,7 +82,7 @@
 //
 //                 pw.SizedBox(width: 7),
 //
-//                 // ===== QR (fixed height = qrSize) =====
+//                 // ===== QR =====
 //                 pw.Container(
 //                   height: qrSize,
 //                   width: qrSize,
@@ -103,12 +108,11 @@
 //   }
 //
 //   static String _safe(String v) {
-//     final s = v.trim();
+//     final s = v.trim().replaceAll(RegExp(r'\s+'), ' ');
 //     return s.isEmpty ? "-" : s;
 //   }
 //
 //   static String _fileSafe(String v) {
-//     // filename safe: keep it simple
 //     final s = v.trim();
 //     if (s.isEmpty) return "NA";
 //     return s.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]+'), "_");
@@ -137,9 +141,7 @@
 //     );
 //   }
 //
-//   /// ✅ Fix-1: bytes আগে generate + try/catch + detailed logs
-//   /// - যদি layoutPdf এ ঢুকার আগেই exception হয়, log এ ধরা পড়বে
-//   /// - যদি print UI না আসে, fallback হিসেবে sharePdf খুলবে
+//   /// ✅ OpmC26 er same print settings
 //   static Future<void> previewAndPrint(InvC15LabelData data) async {
 //     final fileName = "INV-C15-${_fileSafe(data.itemCode)}.pdf";
 //
@@ -150,12 +152,11 @@
 //
 //       await Printing.layoutPdf(
 //         name: fileName,
-//         onLayout: (PdfPageFormat format) async {
-//           log(
-//             "INV-C15 PRINT: onLayout format => ${format.width} x ${format.height}",
-//           );
-//           return bytes;
-//         },
+//         format: _pageFormat,
+//         dynamicLayout: false,
+//         usePrinterSettings: false,
+//         forceCustomPrintPaper: true,
+//         onLayout: (_) async => bytes,
 //       );
 //
 //       log("INV-C15 PRINT: layoutPdf finished");
@@ -163,7 +164,6 @@
 //       log("INV-C15 PRINT ERROR => $e", stackTrace: st);
 //       debugPrint("INV-C15 PRINT ERROR => $e");
 //
-//       // ✅ fallback: at least share/download dialog open হবে
 //       try {
 //         final bytes = await createInvC15Pdf(data);
 //         await Printing.sharePdf(bytes: bytes, filename: fileName);
@@ -176,6 +176,17 @@
 // }
 //
 //
+//
+//
+//
+
+
+
+
+
+
+
+
 
 
 
@@ -213,7 +224,7 @@ class InvC15PdfService {
 
     debugPrint("++++++++++ INV-C15 PDF DATA ++++++ ${data.toJson()} ++++++++++");
 
-    const double qrSize = 80;
+    const double qrSize = 74;
 
     pdf.addPage(
       pw.Page(
@@ -222,15 +233,15 @@ class InvC15PdfService {
         build: (pw.Context context) {
           return pw.Container(
             padding: const pw.EdgeInsets.only(
-              right: 9,
-              left: 9,
-              top: 7,
+              right: 8,
+              left: 8,
+              top: 6,
               bottom: 3,
             ),
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                // ===== Left info box =====
+                /// ===== Left info box =====
                 pw.Expanded(
                   child: pw.Container(
                     height: qrSize,
@@ -247,30 +258,68 @@ class InvC15PdfService {
                     ),
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
                         pw.Text(
                           "${_safe(data.itemCode)} - ${_safe(data.itemName)}",
                           style: pw.TextStyle(
-                            fontSize: 7,
+                            fontSize: 6.6,
                             fontWeight: pw.FontWeight.bold,
                             color: PdfColors.black,
                           ),
                           maxLines: 2,
                         ),
-                        _kv("Price", data.perUnitPrice),
-                        _kv("UOM", data.uom),
-                        _kv("Weight", data.weight),
-                        _kv("FOB", data.fob),
-                        _kv("CVM/Dim", data.dimension),
+                        pw.SizedBox(height: 2),
+                        pw.Container(
+                          height: 0.6,
+                          color: PdfColors.grey700,
+                        ),
+                        pw.SizedBox(height: 2),
+
+                        pw.Expanded(
+                          child: pw.Row(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [
+                              pw.Expanded(
+                                child: pw.Column(
+                                  mainAxisAlignment:
+                                  pw.MainAxisAlignment.spaceBetween,
+                                  crossAxisAlignment:
+                                  pw.CrossAxisAlignment.start,
+                                  children: [
+                                    _kv("Price", data.perUnitPrice),
+                                    _kv("UOM", data.uom),
+                                    _kv("Weight", data.weight),
+                                    _kv("FOB", data.fob),
+                                    _kv("CBM", data.cvm),
+                                  ],
+                                ),
+                              ),
+                              pw.SizedBox(width: 5),
+                              pw.Expanded(
+                                child: pw.Column(
+                                  mainAxisAlignment:
+                                  pw.MainAxisAlignment.spaceBetween,
+                                  crossAxisAlignment:
+                                  pw.CrossAxisAlignment.start,
+                                  children: [
+                                    _kv("Color", data.color),
+                                    _kv("Upper", data.ftUpper),
+                                    _kv("Linning", data.linning),
+                                    _kv("Sole", data.sole),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
 
-                pw.SizedBox(width: 7),
+                pw.SizedBox(width: 6),
 
-                // ===== QR =====
+                /// ===== QR =====
                 pw.Container(
                   height: qrSize,
                   width: qrSize,
@@ -312,16 +361,17 @@ class InvC15PdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.SizedBox(
-          width: 30,
+          width: 24,
           child: pw.Text(
             "$k:",
-            style: const pw.TextStyle(fontSize: 6.5),
+            style: const pw.TextStyle(fontSize: 5.4),
+            maxLines: 1,
           ),
         ),
         pw.Expanded(
           child: pw.Text(
             value,
-            style: const pw.TextStyle(fontSize: 6.5),
+            style: const pw.TextStyle(fontSize: 5.4),
             maxLines: 1,
           ),
         ),
@@ -362,8 +412,3 @@ class InvC15PdfService {
     }
   }
 }
-
-
-
-
-
