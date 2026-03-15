@@ -1308,18 +1308,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "picture_base64": pictureDataUri,
       };
 
-      // final labelData = InvC15LabelData(
-      //   itemCode: itemCode,
-      //   itemName: itemName,
-      //   perUnitPrice: perUnitPriceController.text.trim(),
-      //   uom: uom,
-      //   weight:
-      //   "${weightController.text.trim()} ${_selectedWeightUnit ?? ''}".trim(),
-      //   cvm:
-      //   "${cvmController.text.trim()} ${_selectedDimensionUnit ?? ''}".trim(),
-      //   fob: fobController.text.trim(),
-      //   pictureBytes: _pictureBytes,
-      // );
 
       final labelData = InvC15LabelData(
         itemCode: itemCode,
