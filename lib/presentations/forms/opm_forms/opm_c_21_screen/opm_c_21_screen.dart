@@ -878,14 +878,12 @@ class _ReceivedMessageContentState extends State<ReceivedMessageContent> {
                         fontWeight: FontWeight.w600,
                       ),
                     );
-                    // return Text(
-                    //   state.typedText,
-                    //   textAlign: TextAlign.left,
-                    //   style: textTheme.bodySmall!.copyWith(
-                    //     fontWeight: FontWeight.w600,
-                    //     fontSize: 18,
-                    //   ),
-                    // );
+
+
+
+
+
+
                   },
                 ),
               ),
