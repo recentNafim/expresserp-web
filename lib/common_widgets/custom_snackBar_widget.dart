@@ -24,6 +24,8 @@ class CustomSnackBar {
   static SnackBar errorSnackber({
     required String message,
   }) {
+
+    debugPrint('************$message********************');
     return SnackBar(
       content: Container(
         padding: const EdgeInsets.all(10),
