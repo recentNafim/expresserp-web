@@ -311,9 +311,7 @@ class _BuyerCard extends StatelessWidget {
 
 
 
-/* -----------------------
-   MODELS
------------------------- */
+
 
 
 
