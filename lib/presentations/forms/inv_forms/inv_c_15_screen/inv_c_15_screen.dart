@@ -26,218 +26,24 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/rack_qr_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_11_screen/bloc/grn_rcv_bloc.dart';
+import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_15_screen/widgets/dispaly_room_service.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_15_screen/widgets/inv_c15_pdf_service.dart';
 
 import 'blocks/buyer_bucket_bloc.dart';
+import 'blocks/display_room_bloc.dart';
 import 'models/buyer_bucket_item.dart';
+import 'models/display_room.dart';
 import 'models/inv_c15_label_data.dart';
-
-/// =======================================================
-///  DISPLAY ROOM MODEL + SERVICE + BLOC
-/// =======================================================
-
-class DisplayRoom {
-  final String roomNo;
-  final String roomName;
-  final String? assignee;
-
-  const DisplayRoom({
-    required this.roomNo,
-    required this.roomName,
-    this.assignee,
-  });
-
-  factory DisplayRoom.fromJson(Map<String, dynamic> j) {
-    return DisplayRoom(
-      roomNo: '${j['ROOM_NO'] ?? ''}'.trim(),
-      roomName: '${j['ROOM_NAME'] ?? ''}'.trim(),
-      assignee: j['ASSIGNEE']?.toString(),
-    );
-  }
-
-  @override
-  String toString() => '$roomNo - $roomName';
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is DisplayRoom && roomNo == other.roomNo;
-
-  @override
-  int get hashCode => roomNo.hashCode;
-}
-
-class DisplayRoomService {
-  static const String roomUrl =
-      'https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/order';
-
-  Future<List<DisplayRoom>> fetchRooms() async {
-    final uri = Uri.parse(roomUrl);
-
-    final resp = await http.get(
-      uri,
-      headers: const {
-        "Accept": "application/json",
-        "Content-Type": "application/json",
-      },
-    ).timeout(const Duration(seconds: 60));
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw Exception("Display_Room2/order failed: HTTP ${resp.statusCode}");
-    }
-
-    final body = resp.body.trim();
-    if (body.startsWith('<')) {
-      throw Exception("Display_Room2/order returned HTML (ORDS error page).");
-    }
-
-    final decoded = jsonDecode(body);
-    List<dynamic> rows = [];
-
-    if (decoded is Map && decoded['data'] is List) {
-      rows = decoded['data'];
-    } else if (decoded is List) {
-      rows = decoded;
-    }
-
-    return rows
-        .whereType<Map>()
-        .map((e) => DisplayRoom.fromJson(e.cast<String, dynamic>()))
-        .where((r) => r.roomNo.isNotEmpty)
-        .toList();
-  }
-}
-
-abstract class DisplayRoomEvent {}
-
-class DisplayRoomFetch extends DisplayRoomEvent {}
-
-class DisplayRoomSelect extends DisplayRoomEvent {
-  final DisplayRoom value;
-  DisplayRoomSelect({required this.value});
-}
-
-class DisplayRoomState {
-  final bool isLoading;
-  final bool isSuccess;
-  final String? error;
-  final List<DisplayRoom> rooms;
-  final DisplayRoom? selected;
-
-  const DisplayRoomState({
-    this.isLoading = false,
-    this.isSuccess = false,
-    this.error,
-    this.rooms = const [],
-    this.selected,
-  });
-
-  DisplayRoomState copyWith({
-    bool? isLoading,
-    bool? isSuccess,
-    String? error,
-    List<DisplayRoom>? rooms,
-    DisplayRoom? selected,
-    bool clearError = false,
-  }) {
-    return DisplayRoomState(
-      isLoading: isLoading ?? this.isLoading,
-      isSuccess: isSuccess ?? this.isSuccess,
-      error: clearError ? null : (error ?? this.error),
-      rooms: rooms ?? this.rooms,
-      selected: selected ?? this.selected,
-    );
-  }
-}
-
-class DisplayRoomBloc extends Bloc<DisplayRoomEvent, DisplayRoomState> {
-  final DisplayRoomService service;
-
-  DisplayRoomBloc(this.service) : super(const DisplayRoomState()) {
-    on<DisplayRoomFetch>(_onFetch);
-    on<DisplayRoomSelect>(_onSelect);
-  }
-
-  Future<void> _onFetch(
-      DisplayRoomFetch event,
-      Emitter<DisplayRoomState> emit,
-      ) async {
-    emit(state.copyWith(
-      isLoading: true,
-      isSuccess: false,
-      clearError: true,
-    ));
-    try {
-      final list = await service.fetchRooms();
-      emit(state.copyWith(
-        isLoading: false,
-        isSuccess: true,
-        rooms: list,
-      ));
-    } catch (e) {
-      emit(state.copyWith(
-        isLoading: false,
-        isSuccess: false,
-        error: e.toString(),
-      ));
-    }
-  }
-
-  void _onSelect(DisplayRoomSelect event, Emitter<DisplayRoomState> emit) {
-    emit(state.copyWith(selected: event.value));
-  }
-}
+import 'models/item_option.dart';
 
 
-class ItemOption {
-  final BuyerBucketItem? item;
-  final bool isCustom;
 
-  const ItemOption.item(this.item) : isCustom = false;
 
-  const ItemOption.custom()
-      : item = null,
-        isCustom = true;
 
-  String get label {
-    if (isCustom) return "Custom / New Item";
 
-    final itemName = (item?.description ?? "").trim();
-    final itemCode = (item?.itemCode ?? "").trim();
 
-    if (itemCode.isNotEmpty && itemName.isNotEmpty) {
-      return "$itemCode - $itemName";
-    }
-    if (itemName.isNotEmpty) return itemName;
-    if (itemCode.isNotEmpty) return itemCode;
-    return "Unnamed Item";
-  }
 
-  @override
-  String toString() => label;
 
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    if (other is! ItemOption) return false;
-
-    if (isCustom && other.isCustom) return true;
-
-    return isCustom == other.isCustom &&
-        (item?.inventoryItemId == other.item?.inventoryItemId) &&
-        ((item?.itemCode ?? "") == (other.item?.itemCode ?? ""));
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    isCustom,
-    item?.inventoryItemId,
-    item?.itemCode ?? "",
-  );
-}
-
-/// =======================================================
-///  IMAGE COMPRESS WORKER
-/// =======================================================
 
 Uint8List _compressImageToMaxBytesWorker(Map<String, dynamic> args) {
   final Uint8List bytes = args['bytes'] as Uint8List;
@@ -285,9 +91,10 @@ Uint8List _compressImageToMaxBytesWorker(Map<String, dynamic> args) {
   return best;
 }
 
-/// =======================================================
-///  SCREEN
-/// =======================================================
+
+
+
+
 
 class InvC15Screen extends StatelessWidget {
   const InvC15Screen({super.key, required this.fromName});
@@ -372,14 +179,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   static const double _fieldHeight = 40;
 
   static const List<String> _uomItems = [
-    "Bag",
-    "Barrel",
-    "Bi-Weekly",
-    "Book",
-    "Bottle",
-    "Box",
-    "Bundle",
-    "Can",
+    "Bag", "Barrel", "Bi-Weekly", "Book", "Bottle", "Box", "Bundle", "Can",
     "Carton",
     "Coil",
     "Column Inch",
