@@ -1,4 +1,5 @@
 //
+//
 // import 'dart:developer';
 // import 'dart:typed_data';
 //
@@ -25,7 +26,7 @@
 //
 //     debugPrint("++++++++++ INV-C15 PDF DATA ++++++ ${data.toJson()} ++++++++++");
 //
-//     const double qrSize = 80;
+//     const double qrSize = 74;
 //
 //     pdf.addPage(
 //       pw.Page(
@@ -34,15 +35,15 @@
 //         build: (pw.Context context) {
 //           return pw.Container(
 //             padding: const pw.EdgeInsets.only(
-//               right: 9,
-//               left: 9,
-//               top: 7,
+//               right: 8,
+//               left: 8,
+//               top: 6,
 //               bottom: 3,
 //             ),
 //             child: pw.Row(
 //               crossAxisAlignment: pw.CrossAxisAlignment.start,
 //               children: [
-//                 // ===== Left info box =====
+//                 /// ===== Left info box =====
 //                 pw.Expanded(
 //                   child: pw.Container(
 //                     height: qrSize,
@@ -59,30 +60,68 @@
 //                     ),
 //                     child: pw.Column(
 //                       crossAxisAlignment: pw.CrossAxisAlignment.start,
-//                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
 //                       children: [
 //                         pw.Text(
 //                           "${_safe(data.itemCode)} - ${_safe(data.itemName)}",
 //                           style: pw.TextStyle(
-//                             fontSize: 7,
+//                             fontSize: 6.6,
 //                             fontWeight: pw.FontWeight.bold,
 //                             color: PdfColors.black,
 //                           ),
 //                           maxLines: 2,
 //                         ),
-//                         _kv("Price", data.perUnitPrice),
-//                         _kv("UOM", data.uom),
-//                         _kv("Weight", data.weight),
-//                         _kv("FOB", data.fob),
-//                         _kv("CVM/Dim", data.dimension),
+//                         pw.SizedBox(height: 2),
+//                         pw.Container(
+//                           height: 0.6,
+//                           color: PdfColors.grey700,
+//                         ),
+//                         pw.SizedBox(height: 2),
+//
+//                         pw.Expanded(
+//                           child: pw.Row(
+//                             crossAxisAlignment: pw.CrossAxisAlignment.start,
+//                             children: [
+//                               pw.Expanded(
+//                                 child: pw.Column(
+//                                   mainAxisAlignment:
+//                                   pw.MainAxisAlignment.spaceBetween,
+//                                   crossAxisAlignment:
+//                                   pw.CrossAxisAlignment.start,
+//                                   children: [
+//                                     _kv("Price", data.perUnitPrice),
+//                                     _kv("UOM", data.uom),
+//                                     _kv("Weight", data.weight),
+//                                     _kv("FOB", data.fob),
+//                                     _kv("CBM", data.cvm),
+//                                   ],
+//                                 ),
+//                               ),
+//                               pw.SizedBox(width: 5),
+//                               pw.Expanded(
+//                                 child: pw.Column(
+//                                   mainAxisAlignment:
+//                                   pw.MainAxisAlignment.spaceBetween,
+//                                   crossAxisAlignment:
+//                                   pw.CrossAxisAlignment.start,
+//                                   children: [
+//                                     _kv("Color", data.color),
+//                                     _kv("Upper", data.ftUpper),
+//                                     _kv("Linning", data.linning),
+//                                     _kv("Sole", data.sole),
+//                                   ],
+//                                 ),
+//                               ),
+//                             ],
+//                           ),
+//                         ),
 //                       ],
 //                     ),
 //                   ),
 //                 ),
 //
-//                 pw.SizedBox(width: 7),
+//                 pw.SizedBox(width: 6),
 //
-//                 // ===== QR =====
+//                 /// ===== QR =====
 //                 pw.Container(
 //                   height: qrSize,
 //                   width: qrSize,
@@ -124,16 +163,17 @@
 //       crossAxisAlignment: pw.CrossAxisAlignment.start,
 //       children: [
 //         pw.SizedBox(
-//           width: 30,
+//           width: 24,
 //           child: pw.Text(
 //             "$k:",
-//             style: const pw.TextStyle(fontSize: 6.5),
+//             style: const pw.TextStyle(fontSize: 5.4),
+//             maxLines: 1,
 //           ),
 //         ),
 //         pw.Expanded(
 //           child: pw.Text(
 //             value,
-//             style: const pw.TextStyle(fontSize: 6.5),
+//             style: const pw.TextStyle(fontSize: 5.4),
 //             maxLines: 1,
 //           ),
 //         ),
@@ -174,18 +214,6 @@
 //     }
 //   }
 // }
-//
-//
-//
-//
-//
-
-
-
-
-
-
-
 
 
 
@@ -226,6 +254,23 @@ class InvC15PdfService {
 
     const double qrSize = 74;
 
+    final leftItems = <pw.Widget?>[
+      _kvOrEmpty("Price", data.perUnitPrice),
+      _kvOrEmpty("UOM", data.uom),
+      _kvOrEmpty("Weight", data.weight),
+      _kvOrEmpty("FOB", data.fob),
+      _kvOrEmpty("CBM", data.cvm),
+    ].whereType<pw.Widget>().toList();
+
+    final rightItems = <pw.Widget?>[
+      _kvOrEmpty("Color", data.color),
+      _kvOrEmpty("Upper", data.ftUpper),
+      _kvOrEmpty("Linning", data.linning),
+      _kvOrEmpty("Sole", data.sole),
+    ].whereType<pw.Widget>().toList();
+
+    final titleText = _buildTitle(data.itemCode, data.itemName);
+
     pdf.addPage(
       pw.Page(
         orientation: pw.PageOrientation.landscape,
@@ -259,21 +304,23 @@ class InvC15PdfService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
-                        pw.Text(
-                          "${_safe(data.itemCode)} - ${_safe(data.itemName)}",
-                          style: pw.TextStyle(
-                            fontSize: 6.6,
-                            fontWeight: pw.FontWeight.bold,
-                            color: PdfColors.black,
+                        if (titleText.isNotEmpty)
+                          pw.Text(
+                            titleText,
+                            style: pw.TextStyle(
+                              fontSize: 6.6,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.black,
+                            ),
+                            maxLines: 2,
                           ),
-                          maxLines: 2,
-                        ),
-                        pw.SizedBox(height: 2),
-                        pw.Container(
-                          height: 0.6,
-                          color: PdfColors.grey700,
-                        ),
-                        pw.SizedBox(height: 2),
+                        if (titleText.isNotEmpty) pw.SizedBox(height: 2),
+                        if (titleText.isNotEmpty)
+                          pw.Container(
+                            height: 0.6,
+                            color: PdfColors.grey700,
+                          ),
+                        if (titleText.isNotEmpty) pw.SizedBox(height: 2),
 
                         pw.Expanded(
                           child: pw.Row(
@@ -281,32 +328,18 @@ class InvC15PdfService {
                             children: [
                               pw.Expanded(
                                 child: pw.Column(
-                                  mainAxisAlignment:
-                                  pw.MainAxisAlignment.spaceBetween,
                                   crossAxisAlignment:
                                   pw.CrossAxisAlignment.start,
-                                  children: [
-                                    _kv("Price", data.perUnitPrice),
-                                    _kv("UOM", data.uom),
-                                    _kv("Weight", data.weight),
-                                    _kv("FOB", data.fob),
-                                    _kv("CBM", data.cvm),
-                                  ],
+                                  children: _withSpacing(leftItems, 1.5),
                                 ),
                               ),
-                              pw.SizedBox(width: 5),
+                              if (leftItems.isNotEmpty && rightItems.isNotEmpty)
+                                pw.SizedBox(width: 5),
                               pw.Expanded(
                                 child: pw.Column(
-                                  mainAxisAlignment:
-                                  pw.MainAxisAlignment.spaceBetween,
                                   crossAxisAlignment:
                                   pw.CrossAxisAlignment.start,
-                                  children: [
-                                    _kv("Color", data.color),
-                                    _kv("Upper", data.ftUpper),
-                                    _kv("Linning", data.linning),
-                                    _kv("Sole", data.sole),
-                                  ],
+                                  children: _withSpacing(rightItems, 1.5),
                                 ),
                               ),
                             ],
@@ -344,9 +377,35 @@ class InvC15PdfService {
     return bytes;
   }
 
-  static String _safe(String v) {
-    final s = v.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return s.isEmpty ? "-" : s;
+  static String _normalize(String v) {
+    return v.trim().replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  static bool _isBlank(String? v) {
+    return v == null || _normalize(v).isEmpty;
+  }
+
+  static String _buildTitle(String itemCode, String itemName) {
+    final code = _normalize(itemCode);
+    final name = _normalize(itemName);
+
+    if (code.isNotEmpty && name.isNotEmpty) {
+      return "$code - $name";
+    }
+    if (code.isNotEmpty) return code;
+    if (name.isNotEmpty) return name;
+    return "";
+  }
+
+  static List<pw.Widget> _withSpacing(List<pw.Widget> items, double gap) {
+    final result = <pw.Widget>[];
+    for (int i = 0; i < items.length; i++) {
+      result.add(items[i]);
+      if (i != items.length - 1) {
+        result.add(pw.SizedBox(height: gap));
+      }
+    }
+    return result;
   }
 
   static String _fileSafe(String v) {
@@ -355,8 +414,11 @@ class InvC15PdfService {
     return s.replaceAll(RegExp(r'[^a-zA-Z0-9_\-]+'), "_");
   }
 
-  static pw.Widget _kv(String k, String v) {
-    final value = _safe(v);
+  static pw.Widget? _kvOrEmpty(String k, String? v) {
+    if (_isBlank(v)) return null;
+
+    final value = _normalize(v!);
+
     return pw.Row(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -412,3 +474,7 @@ class InvC15PdfService {
     }
   }
 }
+
+
+
+
