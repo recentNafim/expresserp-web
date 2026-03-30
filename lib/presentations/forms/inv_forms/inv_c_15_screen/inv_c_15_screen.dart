@@ -962,6 +962,9 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     );
   }
 
+
+
+
   Widget _dimensionUnitField() {
     return SizedBox(
       height: _fieldHeight,
@@ -1000,11 +1003,17 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
           ),
           suffixIcon: const Icon(Icons.arrow_drop_down),
         ),
-        validator: (v) =>
-        (v == null || v.trim().isEmpty) ? "Dim unit required" : null,
+        validator: (_) => null, // optional
       ),
     );
   }
+
+
+
+
+
+
+
 
   Widget _weightUnitField() {
     return SizedBox(
@@ -1583,7 +1592,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                       child: CommonTextFieldWidget(
                         controller: perUnitPriceController,
                         labelText: "Unit Price",
-                        hintText: "e.g. 12.50",
+                        hintText: "e.g. 12.50 BDT",
                         keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
@@ -1616,29 +1625,34 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                   children: [
                     Expanded(
                       flex: 3,
-                      child: CommonTextFieldWidget(
+                      child:
+
+                      CommonTextFieldWidget(
                         controller: cvmController,
                         labelText: "CBM / Dimension",
                         hintText: "e.g. 12x34x15 or 0.34",
                         inputFormatters: [LengthLimitingTextInputFormatter(30)],
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return "CBM/Dimension required";
-                          }
-                          final cbm = _cbmForApi(v);
-                          if (cbm == 0 && v.trim() != "0") {
-                            final cleaned =
-                            v.trim().toLowerCase().replaceAll(' ', '');
+                          final value = v?.trim() ?? '';
+
+                          /// optional field
+                          if (value.isEmpty) return null;
+
+                          final cbm = _cbmForApi(value);
+                          if (cbm == 0 && value != "0") {
+                            final cleaned = value.toLowerCase().replaceAll(' ', '');
                             final parts = cleaned.split(RegExp(r'[x×*]'));
-                            final direct =
-                            num.tryParse(cleaned.replaceAll(',', '.'));
+                            final direct = num.tryParse(cleaned.replaceAll(',', '.'));
+
                             if (direct == null && parts.length != 3) {
                               return "Enter number or format 12x34x15";
                             }
                           }
                           return null;
                         },
-                      ),
+                      )
+
+
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -1696,7 +1710,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                       child: CommonTextFieldWidget(
                         controller: fobController,
                         labelText: "FOB (Optional)",
-                        hintText: "e.g. 10",
+                        hintText: "e.g. 10 \$",
                         keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
