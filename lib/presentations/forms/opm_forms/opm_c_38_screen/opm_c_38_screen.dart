@@ -69,7 +69,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
   int? _scannedDetailId;
   String _scannedRawText = '';
 
-  static const String _baseUrl =
+  static const String sampleTransfarURL =
       'https://ego.rflgroupbd.com:8077/ords/rpro/opm/batch/SmplTnsfDtl';
 
   @override
@@ -213,7 +213,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
     });
 
     try {
-      final uri = Uri.parse(_baseUrl).replace(
+      final uri = Uri.parse(sampleTransfarURL).replace(
         queryParameters: {
           'P_DTL_ID': _scannedDetailId.toString(),
           'P_REQUESTED_BY': loggedUser.userId.toString(),
