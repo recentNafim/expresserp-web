@@ -2044,6 +2044,17 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   static const int _maxImageBytes = 250 * 1024;
   static const double _fieldHeight = 40;
 
+  String _generateUniqueItemCode() {
+    final now = DateTime.now();
+    return '0${now.year}'
+        '${now.month.toString().padLeft(2, '0')}'
+        '${now.day.toString().padLeft(2, '0')}'
+        '${now.hour.toString().padLeft(2, '0')}'
+        '${now.minute.toString().padLeft(2, '0')}'
+        '${now.second.toString().padLeft(2, '0')}'
+        '${now.millisecond.toString().padLeft(3, '0')}';
+  }
+
   static const List<String> _uomItems = [
     "Bag",
     "Barrel",
@@ -3260,10 +3271,16 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       final subInv = "MAIN";
       final qty = 1;
 
+      // final itemCode = useManualItem
+      //     ? _generateUniqueItemCode()//"CUSTOM"
+      //     : ((selectedItem?.itemCode ?? "").trim().isEmpty
+      //     ? _generateUniqueItemCode()//"CUSTOM"
+      //     : selectedItem!.itemCode.trim());
+
       final itemCode = useManualItem
-          ? "CUSTOM"
+          ? _generateUniqueItemCode()
           : ((selectedItem?.itemCode ?? "").trim().isEmpty
-          ? "CUSTOM"
+          ? _generateUniqueItemCode()
           : selectedItem!.itemCode.trim());
 
       final unitPrice = _numOrZero(perUnitPriceController.text);
