@@ -8,6 +8,7 @@ import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import '../widgets/energy_c2_pdf_service.dart';
+import 'models/energy_C2_label_data.dart';
 
 
 

@@ -279,18 +279,23 @@ class InvC15PdfService {
     marginTop: 0.05 * PdfPageFormat.cm,
   );
 
+
+
+
+
   // static Future<Uint8List> createInvC15Pdf(InvC15LabelData data) async {
   //   final pdf = pw.Document();
   //
   //   debugPrint("++++++++++ INV-C15 PDF DATA ++++++ ${data.toJson()} ++++++++++");
   //
-  //   const double qrSize = 74;
+  //   const double qrSize = 64;
+  //   const double oldQrGap = 80; // old QR er জায়গা খালি রাখার জন্য
   //
   //   final allItems = <pw.Widget?>[
-  //     _kvOrEmpty("Price", data.perUnitPrice),
+  //     // _kvOrEmpty("Price", data.perUnitPrice),
   //     _kvOrEmpty("UOM", data.uom),
   //     _kvOrEmpty("Weight", data.weight),
-  //     _kvOrEmpty("FOB", data.fob),
+  //     // _kvOrEmpty("FOB", data.fob),
   //     _kvOrEmpty("CBM", data.cvm),
   //     _kvOrEmpty("Color", data.color),
   //     _kvOrEmpty("Upper", data.ftUpper),
@@ -315,7 +320,7 @@ class InvC15PdfService {
   //           child: pw.Row(
   //             crossAxisAlignment: pw.CrossAxisAlignment.start,
   //             children: [
-  //               /// ===== Left info box =====
+  //               /// ===== Left bordered table only =====
   //               pw.Expanded(
   //                 child: pw.Container(
   //                   padding: const pw.EdgeInsets.symmetric(
@@ -329,49 +334,63 @@ class InvC15PdfService {
   //                     ),
   //                     color: PdfColors.white,
   //                   ),
-  //                   child: pw.Column(
-  //                     mainAxisSize: pw.MainAxisSize.min,
-  //                     crossAxisAlignment: pw.CrossAxisAlignment.start,
+  //                   child: pw.Stack(
   //                     children: [
-  //                       if (titleText.isNotEmpty)
-  //                         pw.Text(
-  //                           titleText,
-  //                           style: pw.TextStyle(
-  //                             fontSize: 6.6,
-  //                             fontWeight: pw.FontWeight.bold,
-  //                             color: PdfColors.black,
-  //                           ),
-  //                           maxLines: 2,
-  //                         ),
-  //                       if (titleText.isNotEmpty) pw.SizedBox(height: 2),
-  //                       if (titleText.isNotEmpty)
-  //                         pw.Container(
-  //                           height: 0.6,
-  //                           color: PdfColors.grey700,
-  //                         ),
-  //                       if (titleText.isNotEmpty) pw.SizedBox(height: 2),
+  //                       /// Main text content
+  //                       pw.Padding(
+  //                         /// QR now inside box, so reserve space inside the box
+  //                         padding: const pw.EdgeInsets.only(right: 120),
+  //                         child: pw.Column(
+  //                           mainAxisSize: pw.MainAxisSize.min,
+  //                           crossAxisAlignment: pw.CrossAxisAlignment.start,
+  //                           children: [
+  //                             if (titleText.isNotEmpty)
+  //                               pw.Text(
+  //                                 titleText,
+  //                                 style: pw.TextStyle(
+  //                                   fontSize: 6.6,
+  //                                   fontWeight: pw.FontWeight.bold,
+  //                                   color: PdfColors.black,
+  //                                 ),
+  //                                 maxLines: 2,
+  //                               ),
+  //                             if (titleText.isNotEmpty) pw.SizedBox(height: 2),
+  //                             if (titleText.isNotEmpty)
+  //                               pw.Container(
+  //                                 height: 0.6,
+  //                                 color: PdfColors.grey700,
+  //                               ),
+  //                             if (titleText.isNotEmpty) pw.SizedBox(height: 2),
   //
-  //                       ..._withSpacing(allItems, 1.5),
+  //                             ..._withSpacing(allItems, 1.5),
+  //                           ],
+  //                         ),
+  //                       ),
+  //
+  //                       /// ===== QR moved inside bordered box =====
+  //                       pw.Positioned(
+  //                         top: 16,
+  //                         right: 12,
+  //                         child: pw.Container(
+  //                           height: qrSize,
+  //                           width: qrSize,
+  //                           alignment: pw.Alignment.center,
+  //                           child: pw.BarcodeWidget(
+  //                             color: PdfColors.black,
+  //                             barcode: pw.Barcode.qrCode(),
+  //                             width: qrSize,
+  //                             height: qrSize,
+  //                             data: data.toQrPayload(),
+  //                           ),
+  //                         ),
+  //                       ),
   //                     ],
   //                   ),
   //                 ),
   //               ),
   //
-  //               pw.SizedBox(width: 6),
-  //
-  //               /// ===== QR =====
-  //               pw.Container(
-  //                 height: qrSize,
-  //                 width: qrSize,
-  //                 alignment: pw.Alignment.topCenter,
-  //                 child: pw.BarcodeWidget(
-  //                   color: PdfColors.black,
-  //                   barcode: pw.Barcode.qrCode(),
-  //                   width: qrSize,
-  //                   height: qrSize,
-  //                   data: data.toQrPayload(),
-  //                 ),
-  //               ),
+  //               /// ===== Old QR জায়গা খালি থাকবে =====
+  //               pw.SizedBox(width: oldQrGap),
   //             ],
   //           ),
   //         );
@@ -386,19 +405,24 @@ class InvC15PdfService {
 
 
 
+
+
   static Future<Uint8List> createInvC15Pdf(InvC15LabelData data) async {
     final pdf = pw.Document();
 
     debugPrint("++++++++++ INV-C15 PDF DATA ++++++ ${data.toJson()} ++++++++++");
 
     const double qrSize = 64;
-    const double oldQrGap = 80; // old QR er জায়গা খালি রাখার জন্য
+    const double oldQrGap = 80;
+
+    // QR যাতে কখনও কাটে না
+    const double qrTop = 16;
+    const double qrBottomSafe = 8;
+    final double minTableHeight = qrTop + qrSize + qrBottomSafe;
 
     final allItems = <pw.Widget?>[
-      _kvOrEmpty("Price", data.perUnitPrice),
       _kvOrEmpty("UOM", data.uom),
       _kvOrEmpty("Weight", data.weight),
-      _kvOrEmpty("FOB", data.fob),
       _kvOrEmpty("CBM", data.cvm),
       _kvOrEmpty("Color", data.color),
       _kvOrEmpty("Upper", data.ftUpper),
@@ -423,9 +447,11 @@ class InvC15PdfService {
             child: pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                /// ===== Left bordered table only =====
                 pw.Expanded(
                   child: pw.Container(
+                    constraints: pw.BoxConstraints(
+                      minHeight: minTableHeight,
+                    ),
                     padding: const pw.EdgeInsets.symmetric(
                       horizontal: 5,
                       vertical: 4,
@@ -439,9 +465,7 @@ class InvC15PdfService {
                     ),
                     child: pw.Stack(
                       children: [
-                        /// Main text content
                         pw.Padding(
-                          /// QR now inside box, so reserve space inside the box
                           padding: const pw.EdgeInsets.only(right: 120),
                           child: pw.Column(
                             mainAxisSize: pw.MainAxisSize.min,
@@ -464,15 +488,13 @@ class InvC15PdfService {
                                   color: PdfColors.grey700,
                                 ),
                               if (titleText.isNotEmpty) pw.SizedBox(height: 2),
-
                               ..._withSpacing(allItems, 1.5),
                             ],
                           ),
                         ),
 
-                        /// ===== QR moved inside bordered box =====
                         pw.Positioned(
-                          top: 16,
+                          top: qrTop,
                           right: 12,
                           child: pw.Container(
                             height: qrSize,
@@ -492,7 +514,6 @@ class InvC15PdfService {
                   ),
                 ),
 
-                /// ===== Old QR জায়গা খালি থাকবে =====
                 pw.SizedBox(width: oldQrGap),
               ],
             ),
@@ -505,7 +526,6 @@ class InvC15PdfService {
     log("INV-C15 createInvC15Pdf() => ${bytes.length} bytes");
     return bytes;
   }
-
 
 
 

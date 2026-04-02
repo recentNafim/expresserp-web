@@ -1,3 +1,6 @@
+
+
+
 import 'dart:developer';
 import 'dart:typed_data';
 
@@ -6,59 +9,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
-class EnergyC2LabelData {
-  final String machineName;
-  final String machineNo;
-  final String type;
-  final String capacity;
-  final String unit;
-  final String isApiEnabled;
-  final String apiUrl;
-  final String entryBy;
-  final String printDate;
-
-  const EnergyC2LabelData({
-    required this.machineName,
-    required this.machineNo,
-    required this.type,
-    required this.capacity,
-    required this.unit,
-    required this.isApiEnabled,
-    required this.apiUrl,
-    required this.entryBy,
-    required this.printDate,
-  });
-
-  Map<String, dynamic> toJson() => {
-    "machineName": machineName,
-    "machineNo": machineNo,
-    "type": type,
-    "capacity": capacity,
-    "unit": unit,
-    "isApiEnabled": isApiEnabled,
-    "apiUrl": apiUrl,
-    "entryBy": entryBy,
-    "printDate": printDate,
-  };
-
-  String toQrPayload() {
-    return [
-      _qrSafe(machineNo),
-      _qrSafe(machineName),
-      _qrSafe(type),
-      _qrSafe(capacity),
-      _qrSafe(unit),
-      _qrSafe(isApiEnabled),
-      _qrSafe(entryBy),
-      _qrSafe(printDate),
-    ].join('|');
-  }
-
-  static String _qrSafe(String v) => v.trim().replaceAll('|', '/');
-}
+import '../energy_c_2_screen/models/energy_C2_label_data.dart';
 
 class EnergyC2PdfService {
-  /// same label size
   static PdfPageFormat get _pageFormat => PdfPageFormat.standard.copyWith(
     height: 5.6 * PdfPageFormat.cm,
     width: 10.41 * PdfPageFormat.cm,
@@ -71,7 +24,9 @@ class EnergyC2PdfService {
   static Future<Uint8List> createEnergyC2Pdf(EnergyC2LabelData data) async {
     final pdf = pw.Document();
 
-    debugPrint("++++++++++ ENERGY-C2 PDF DATA ++++++ ${data.toJson()} ++++++++++");
+    debugPrint(
+      "++++++++++ ENERGY-C2 PDF DATA ++++++ ${data.toJson()} ++++++++++",
+    );
 
     const double qrSize = 80;
 
@@ -125,7 +80,10 @@ class EnergyC2PdfService {
                           color: PdfColors.black,
                           height: 4,
                         ),
-                        _kv("Capacity", "${_safe(data.capacity)} ${_safe(data.unit)}"),
+                        _kv(
+                          "Capacity",
+                          "${_safe(data.capacity)} ${_safe(data.unit)}",
+                        ),
                         pw.Divider(
                           color: PdfColors.black,
                           height: 4,
