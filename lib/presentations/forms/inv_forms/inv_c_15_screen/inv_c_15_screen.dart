@@ -208,6 +208,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     "Gram",
     "Gross",
     "Half Yearly",
+    "Handle",
     "Hours",
     "Inches",
     "Jar",
@@ -1417,7 +1418,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "currency": currency,
         "item_code": itemCode,
         "unit_price": unitPrice,
-        "cbm": cbmValue,
+        "cbm": dimensionText,//cbmValue,
         "description": itemName,
         "color": color,
         "ft_upper": ftUpper,
@@ -1960,7 +1961,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
                     Navigator.pop(dialogContext, value);
                   },
-                  child: const Text("Save"),
+                  child: const Text("Save",style: TextStyle(color: Colors.white),),
                 ),
               ],
             );

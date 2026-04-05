@@ -26,7 +26,156 @@ class InvC15PdfService {
 
 
 
+  static String? _buildWeightForPdf(String? rawWeight) {
+    if (_isBlank(rawWeight)) return null;
 
+    final grams = _weightToGram(rawWeight!);
+    if (grams == null) return _normalize(rawWeight);
+
+    final pounds = grams / 453.59237;
+
+    final gramText = _formatWeightNumber(grams, isGram: true);
+    final lbText = _formatWeightNumber(pounds, isGram: false);
+
+    // no extra spaces -> one row te fit korar chance beshi
+    return "${gramText}GM/${lbText}lb";
+  }
+
+  static String _formatWeightNumber(num value, {required bool isGram}) {
+    if (isGram) {
+      if (value == value.roundToDouble()) {
+        return value.toInt().toString();
+      }
+      return value.toStringAsFixed(1).replaceFirst(RegExp(r'\.?0+$'), '');
+    }
+
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+
+
+  static String? _buildCbmForPdf(String? rawCvm) {
+    if (_isBlank(rawCvm)) return null;
+
+    final parsed = _parseDimensionWithUnit(rawCvm!);
+    if (parsed == null) return _normalize(rawCvm);
+
+    final values = parsed.$1;
+    final unit = parsed.$2;
+
+    final cmValues = values.map((e) => _toCm(e, unit)).toList();
+    final inchValues = cmValues.map((e) => e / 2.54).toList();
+
+    final cmText = cmValues.map(_formatDimNumber).join('x');
+    final inchText = inchValues.map(_formatDimNumber).join('x');
+
+    return "${cmText}CM/\n${inchText}\\\"";
+  }
+
+  static (List<double>, String)? _parseDimensionWithUnit(String raw) {
+    final cleaned = raw
+        .trim()
+        .toUpperCase()
+        .replaceAll('×', 'X')
+        .replaceAll('*', 'X')
+        .replaceAll(' ', '');
+
+    String unit = '';
+
+    for (final u in ['INCH', 'IN', 'CM', 'MM', 'FT', 'M']) {
+      if (cleaned.endsWith(u)) {
+        unit = u;
+        break;
+      }
+    }
+
+    if (unit.isEmpty) return null;
+
+    final dimensionPart = cleaned.substring(0, cleaned.length - unit.length);
+    final parts = dimensionPart.split('X');
+    if (parts.length != 3) return null;
+
+    final values = parts
+        .map((e) => double.tryParse(e.replaceAll(',', '.')))
+        .toList();
+
+    if (values.any((e) => e == null)) return null;
+
+    return (values.cast<double>(), unit);
+  }
+
+  static double _toCm(double value, String unit) {
+    switch (unit) {
+      case 'CM':
+        return value;
+      case 'MM':
+        return value / 10;
+      case 'M':
+        return value * 100;
+      case 'IN':
+      case 'INCH':
+        return value * 2.54;
+      case 'FT':
+        return value * 30.48;
+      default:
+        return value;
+    }
+  }
+
+  static String _formatDimNumber(num value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+
+
+  static double? _weightToGram(String raw) {
+    final cleaned = raw.trim().replaceAll(',', '.');
+    if (cleaned.isEmpty) return null;
+
+    final match = RegExp(
+      r'^\s*([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)?\s*$',
+    ).firstMatch(cleaned);
+
+    if (match == null) return null;
+
+    final value = double.tryParse(match.group(1) ?? '');
+    if (value == null) return null;
+
+    final unit = (match.group(2) ?? 'GM').trim().toUpperCase();
+
+    switch (unit) {
+      case 'GM':
+      case 'G':
+      case 'GRAM':
+      case 'GRAMS':
+        return value;
+
+      case 'KG':
+      case 'KGS':
+      case 'KILOGRAM':
+      case 'KILOGRAMS':
+        return value * 1000;
+
+      case 'LB':
+      case 'LBS':
+      case 'POUND':
+      case 'POUNDS':
+        return value * 453.59237;
+
+      default:
+        return null;
+    }
+  }
+
+  // static String _formatWeightNumber(num value) {
+  //   if (value == value.roundToDouble()) {
+  //     return value.toInt().toString();
+  //   }
+  //   return value.toStringAsFixed(3);
+  // }
 
 
 
@@ -46,8 +195,10 @@ class InvC15PdfService {
 
     final allItems = <pw.Widget?>[
       _kvOrEmpty("UOM", data.uom),
-      _kvOrEmpty("Weight", data.weight),
-      _kvOrEmpty("CBM", data.cvm),
+      // _kvOrEmpty("Weight", data.weight),
+      _kvOrEmpty("Weight", _buildWeightForPdf(data.weight)),
+      // _kvOrEmpty("CBM", data.cvm),
+      _kvOrEmpty("CBM", _buildCbmForPdf(data.cvm)),
       _kvOrEmpty("Color", data.color),
       _kvOrEmpty("Upper", data.ftUpper),
       _kvOrEmpty("Linning", data.linning),
@@ -63,7 +214,7 @@ class InvC15PdfService {
         build: (pw.Context context) {
           return pw.Container(
             padding: const pw.EdgeInsets.only(
-              right: 8,
+              right: 5,
               left: 8,
               top: 6,
               bottom: 3,
@@ -213,14 +364,15 @@ class InvC15PdfService {
           child: pw.Text(
             value,
             style: const pw.TextStyle(fontSize: 5.4),
-            maxLines: 1,
+            maxLines: 2,
           ),
         ),
       ],
     );
   }
 
-  /// ✅ OpmC26 er same print settings
+
+
   static Future<void> previewAndPrint(InvC15LabelData data) async {
     final fileName = "INV-C15-${_fileSafe(data.itemCode)}.pdf";
 
@@ -231,25 +383,20 @@ class InvC15PdfService {
 
       await Printing.layoutPdf(
         name: fileName,
-        format: _pageFormat,
-        dynamicLayout: false,
-        usePrinterSettings: false,
-        forceCustomPrintPaper: true,
-        onLayout: (_) async => bytes,
+        dynamicLayout: true,
+        usePrinterSettings: true,
+        forceCustomPrintPaper: false,
+        onLayout: (format) async => bytes,
       );
 
       log("INV-C15 PRINT: layoutPdf finished");
     } catch (e, st) {
       log("INV-C15 PRINT ERROR => $e", stackTrace: st);
       debugPrint("INV-C15 PRINT ERROR => $e");
-
-      try {
-        final bytes = await createInvC15Pdf(data);
-        await Printing.sharePdf(bytes: bytes, filename: fileName);
-        log("INV-C15 PRINT: fallback sharePdf opened");
-      } catch (e2, st2) {
-        log("INV-C15 SHARE fallback failed => $e2", stackTrace: st2);
-      }
+      rethrow;
     }
   }
+
+
+
 }
