@@ -1448,6 +1448,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         linning: linningController.text.trim(),
         sole: soleController.text.trim(),
         pictureBytes: _pictureBytes,
+        url: 'https://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=${itemCode}',
       );
 
       log(

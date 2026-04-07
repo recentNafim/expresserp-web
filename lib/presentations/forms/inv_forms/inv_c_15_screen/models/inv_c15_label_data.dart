@@ -83,6 +83,7 @@ class InvC15LabelData {
   final String ftUpper;
   final String linning;
   final String sole;
+  final String url;
 
   final Uint8List? pictureBytes;
 
@@ -98,6 +99,7 @@ class InvC15LabelData {
     required this.ftUpper,
     required this.linning,
     required this.sole,
+    required this.url,
     this.pictureBytes,
   });
 
@@ -113,6 +115,7 @@ class InvC15LabelData {
     "ftUpper": ftUpper,
     "linning": linning,
     "sole": sole,
+    "url": url,
   };
 
   String toQrPayload() => jsonEncode(toJson());

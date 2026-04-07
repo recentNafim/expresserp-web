@@ -1,18 +1,22 @@
 
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
+
+
 import '../widgets/energy_c2_pdf_service.dart';
+import 'bloc/energy_bloc.dart';
 import 'models/energy_C2_label_data.dart';
 
-
-
-class EnergyC2Screen extends StatefulWidget {
+class EnergyC2Screen extends StatelessWidget {
   const EnergyC2Screen({super.key, required this.fromName});
 
   static const String routeName = "ENERGY-C-2-SCREEN";
@@ -21,10 +25,31 @@ class EnergyC2Screen extends StatefulWidget {
   final String fromName;
 
   @override
-  State<EnergyC2Screen> createState() => _EnergyC2Screen();
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<EnergyMachineBloc>(
+          create: (context) => EnergyMachineBloc()..add(GetEnergyMachines()),
+        ),
+        BlocProvider<VariableStateHandlerCubit<EnergyMachine>>(
+          create: (context) => VariableStateHandlerCubit<EnergyMachine>(),
+        ),
+      ],
+      child: _EnergyC2Body(fromName: fromName),
+    );
+  }
 }
 
-class _EnergyC2Screen extends State<EnergyC2Screen> {
+class _EnergyC2Body extends StatefulWidget {
+  const _EnergyC2Body({required this.fromName});
+
+  final String fromName;
+
+  @override
+  State<_EnergyC2Body> createState() => _EnergyC2BodyState();
+}
+
+class _EnergyC2BodyState extends State<_EnergyC2Body> {
   late UserInfoModel loggedUser;
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
@@ -38,6 +63,14 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
   bool _isApiEnabled = false;
   bool _isSubmitting = false;
   String _capacityUnit = 'KW';
+
+  final List<String> _unitOptions = [
+    'KW',
+    'HP',
+    'Ton',
+    'Kg',
+    'Litre',
+  ];
 
   @override
   void initState() {
@@ -101,6 +134,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
     required String hint,
     TextInputType keyboardType = TextInputType.text,
     String? Function(String?)? validator,
+    bool readOnly = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,6 +146,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
             controller: controller,
             keyboardType: keyboardType,
             validator: validator,
+            readOnly: readOnly,
             textAlignVertical: TextAlignVertical.center,
             style: const TextStyle(
               fontSize: 13,
@@ -132,20 +167,21 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
         SizedBox(
           height: 40,
           child: DropdownButtonFormField<String>(
-            value: _capacityUnit,
+            value: _unitOptions.contains(_capacityUnit) ? _capacityUnit : null,
             isDense: true,
             style: const TextStyle(
               fontSize: 13,
               color: Colors.black,
             ),
             decoration: _inputDecoration(hint: "Unit"),
-            items: const [
-              DropdownMenuItem(value: 'KW', child: Text('KW')),
-              DropdownMenuItem(value: 'HP', child: Text('HP')),
-              DropdownMenuItem(value: 'Ton', child: Text('Ton')),
-              DropdownMenuItem(value: 'Kg', child: Text('Kg')),
-              DropdownMenuItem(value: 'Litre', child: Text('Litre')),
-            ],
+            items: _unitOptions
+                .map(
+                  (e) => DropdownMenuItem<String>(
+                value: e,
+                child: Text(e),
+              ),
+            )
+                .toList(),
             onChanged: (value) {
               if (value == null) return;
               setState(() {
@@ -156,6 +192,110 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
         ),
       ],
     );
+  }
+
+  Widget _buildMachineDropdown() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildFieldLabel("Machine Name"),
+        BlocBuilder<EnergyMachineBloc, EnergyMachineState>(
+          builder: (context, state) {
+            final selectedMachine =
+                context.watch<VariableStateHandlerCubit<EnergyMachine>>().state;
+
+            final items = state is EnergyMachineSuccess ? state.machines : <EnergyMachine>[];
+            final enabled = state is EnergyMachineSuccess ? state.machines.isNotEmpty : false;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (state is EnergyMachineLoading)
+                  Container(
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade400),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else
+                  CustomDropdownSearch<EnergyMachine>(
+                    hintText: "Select Machine",
+                    value: selectedMachine,
+                    items: items,
+                    enabled: enabled,
+                    onChanged: (value) {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      if (value != null) {
+                        context
+                            .read<VariableStateHandlerCubit<EnergyMachine>>()
+                            .update(value);
+                        _applyMachine(value);
+                      }
+                    },
+                  ),
+                if (state is EnergyMachineFailure) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    state.message,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Colors.red,
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  String _normalizeUnit(String raw) {
+    final value = raw.trim();
+    final upper = value.toUpperCase();
+
+    switch (upper) {
+      case 'KW':
+      case 'KWH':
+      case 'KILOWATT HOUR':
+        return 'KW';
+      case 'HP':
+        return 'HP';
+      case 'TON':
+        return 'Ton';
+      case 'KG':
+        return 'Kg';
+      case 'LITER':
+      case 'LITRE':
+        return 'Litre';
+      default:
+        return value;
+    }
+  }
+
+  void _applyMachine(EnergyMachine machine) {
+    _machineNameController.text = machine.machineName;
+    _machineNoController.text = machine.machineNo;
+    _typeController.text = machine.machineType;
+
+    final normalizedUnit = _normalizeUnit(machine.outputUnit);
+
+    setState(() {
+      if (normalizedUnit.isNotEmpty) {
+        if (!_unitOptions.contains(normalizedUnit)) {
+          _unitOptions.add(normalizedUnit);
+        }
+        _capacityUnit = normalizedUnit;
+      }
+    });
   }
 
   String? _requiredValidator(String? value, String fieldName) {
@@ -195,6 +335,19 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
 
   Future<void> _submitForm() async {
     FocusScope.of(context).unfocus();
+
+    final selectedMachine =
+        context.read<VariableStateHandlerCubit<EnergyMachine>>().state;
+
+    if (selectedMachine == null || _machineNameController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please select machine"),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
     if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -302,13 +455,7 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                       ),
                       const SizedBox(height: 16),
 
-                      _buildTextField(
-                        controller: _machineNameController,
-                        label: "Machine Name",
-                        hint: "Enter machine name",
-                        validator: (v) =>
-                            _requiredValidator(v, "Machine Name"),
-                      ),
+                      _buildMachineDropdown(),
                       const SizedBox(height: 12),
 
                       Row(
@@ -318,7 +465,8 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                             child: _buildTextField(
                               controller: _machineNoController,
                               label: "Machine No",
-                              hint: "Enter machine no",
+                              hint: "Auto from machine",
+                              readOnly: true,
                               validator: (v) =>
                                   _requiredValidator(v, "Machine No"),
                             ),
@@ -328,7 +476,8 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
                             child: _buildTextField(
                               controller: _typeController,
                               label: "Type",
-                              hint: "Enter type",
+                              hint: "Auto from machine",
+                              readOnly: true,
                               validator: (v) => _requiredValidator(v, "Type"),
                             ),
                           ),
@@ -452,6 +601,3 @@ class _EnergyC2Screen extends State<EnergyC2Screen> {
     );
   }
 }
-
-
-
