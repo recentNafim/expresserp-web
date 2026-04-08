@@ -1426,6 +1426,14 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "sole": sole,
         "fob": fob,
         "weight": weight,
+
+        "cbm_unit":"",
+        "con_cbm":"",
+        "con_cbm_unit":"",
+        "weight_unit":"",
+        "con_weight":"",
+        "con_weight_unit":"",
+
         "picture_base64": pictureDataUri,
       };
 

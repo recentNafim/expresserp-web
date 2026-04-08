@@ -106,15 +106,15 @@ class InvC15LabelData {
   Map<String, dynamic> toJson() => {
     "itemCode": itemCode,
     "itemName": itemName,
-    "perUnitPrice": perUnitPrice,
+    // "perUnitPrice": perUnitPrice,
     "uom": uom,
     "weight": weight,
     "cvm": cvm,
-    "fob": fob,
+    // "fob": fob,
     "color": color,
-    "ftUpper": ftUpper,
-    "linning": linning,
-    "sole": sole,
+    // "ftUpper": ftUpper,
+    // "linning": linning,
+    // "sole": sole,
     "url": url,
   };
 
