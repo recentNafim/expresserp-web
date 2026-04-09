@@ -553,6 +553,88 @@ Future<Uint8List> buildIsoShipmentPdf(
 /// ---------------------------
 /// PAGE: A4/POS selector + Preview + Print/Share
 /// ---------------------------
+// class IsoShipmentPdfPage extends StatefulWidget {
+//   const IsoShipmentPdfPage({
+//     super.key,
+//     required this.report,
+//     this.initialTarget = PrintTarget.a4,
+//   });
+//
+//   final ShipmentReport report;
+//   final PrintTarget initialTarget;
+//
+//   @override
+//   State<IsoShipmentPdfPage> createState() => _IsoShipmentPdfPageState();
+// }
+//
+// class _IsoShipmentPdfPageState extends State<IsoShipmentPdfPage> {
+//   late PrintTarget _target = widget.initialTarget;
+//
+//   Future<Uint8List> _bytes() {
+//     return buildIsoShipmentPdf(widget.report, target: _target);
+//   }
+//
+//   String get _targetLabel =>
+//       _target == PrintTarget.a4 ? "A4" : "POS (Safe Width + QR)";
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       appBar: AppBar(
+//         title: Text("ISO Shipment PDF - $_targetLabel"),
+//         actions: [
+//           PopupMenuButton<PrintTarget>(
+//             tooltip: "Select Print Type",
+//             icon: const Icon(Icons.tune),
+//             onSelected: (v) => setState(() => _target = v),
+//             itemBuilder: (ctx) => const [
+//               PopupMenuItem(value: PrintTarget.a4, child: Text("A4 Page")),
+//               PopupMenuItem(
+//                 value: PrintTarget.pos80,
+//                 child: Text("POS 80mm (Safe Width + QR)"),
+//               ),
+//             ],
+//           ),
+//           IconButton(
+//             tooltip: "Print",
+//             icon: const Icon(Icons.print),
+//             onPressed: () async {
+//               final bytes = await _bytes();
+//               await Printing.layoutPdf(onLayout: (_) async => bytes);
+//             },
+//           ),
+//           IconButton(
+//             tooltip: "Share",
+//             icon: const Icon(Icons.share),
+//             onPressed: () async {
+//               final bytes = await _bytes();
+//               await Printing.sharePdf(
+//                 bytes: bytes,
+//                 filename: _target == PrintTarget.a4
+//                     ? "iso_shipment_a4_qr.pdf"
+//                     : "iso_shipment_pos80_qr.pdf",
+//               );
+//             },
+//           ),
+//         ],
+//       ),
+//       body: PdfPreview(
+//         build: (_) async => _bytes(),
+//         canChangePageFormat: _target == PrintTarget.a4,
+//         canChangeOrientation: false,
+//         allowPrinting: true,
+//         allowSharing: true,
+//       ),
+//     );
+//   }
+// }
+
+
+
+
+
+
+
 class IsoShipmentPdfPage extends StatefulWidget {
   const IsoShipmentPdfPage({
     super.key,
@@ -568,10 +650,42 @@ class IsoShipmentPdfPage extends StatefulWidget {
 }
 
 class _IsoShipmentPdfPageState extends State<IsoShipmentPdfPage> {
-  late PrintTarget _target = widget.initialTarget;
+  late PrintTarget _target;
+  late Future<Uint8List> _pdfFuture;
 
-  Future<Uint8List> _bytes() {
-    return buildIsoShipmentPdf(widget.report, target: _target);
+  @override
+  void initState() {
+    super.initState();
+    _target = widget.initialTarget;
+    _pdfFuture = _generatePdf();
+  }
+
+  Future<Uint8List> _generatePdf() async {
+    try {
+      debugPrint("PDF generate start => target=$_target");
+      debugPrint("PDF items count => ${widget.report.items.length}");
+      debugPrint("PDF delNo => ${widget.report.delNo}");
+      debugPrint("PDF org => ${widget.report.org}");
+      debugPrint("PDF customer => ${widget.report.customer}");
+
+      final bytes = await buildIsoShipmentPdf(
+        widget.report,
+        target: _target,
+      );
+
+      debugPrint("PDF generate success => bytes=${bytes.length}");
+      return bytes;
+    } catch (e, st) {
+      debugPrint("PDF generate error => $e");
+      debugPrint("$st");
+      rethrow;
+    }
+  }
+
+  void _reloadPdf() {
+    setState(() {
+      _pdfFuture = _generatePdf();
+    });
   }
 
   String get _targetLabel =>
@@ -586,9 +700,17 @@ class _IsoShipmentPdfPageState extends State<IsoShipmentPdfPage> {
           PopupMenuButton<PrintTarget>(
             tooltip: "Select Print Type",
             icon: const Icon(Icons.tune),
-            onSelected: (v) => setState(() => _target = v),
+            onSelected: (v) {
+              setState(() {
+                _target = v;
+                _pdfFuture = _generatePdf();
+              });
+            },
             itemBuilder: (ctx) => const [
-              PopupMenuItem(value: PrintTarget.a4, child: Text("A4 Page")),
+              PopupMenuItem(
+                value: PrintTarget.a4,
+                child: Text("A4 Page"),
+              ),
               PopupMenuItem(
                 value: PrintTarget.pos80,
                 child: Text("POS 80mm (Safe Width + QR)"),
@@ -596,34 +718,74 @@ class _IsoShipmentPdfPageState extends State<IsoShipmentPdfPage> {
             ],
           ),
           IconButton(
-            tooltip: "Print",
-            icon: const Icon(Icons.print),
-            onPressed: () async {
-              final bytes = await _bytes();
-              await Printing.layoutPdf(onLayout: (_) async => bytes);
-            },
-          ),
-          IconButton(
-            tooltip: "Share",
-            icon: const Icon(Icons.share),
-            onPressed: () async {
-              final bytes = await _bytes();
-              await Printing.sharePdf(
-                bytes: bytes,
-                filename: _target == PrintTarget.a4
-                    ? "iso_shipment_a4_qr.pdf"
-                    : "iso_shipment_pos80_qr.pdf",
-              );
-            },
+            tooltip: "Reload",
+            icon: const Icon(Icons.refresh),
+            onPressed: _reloadPdf,
           ),
         ],
       ),
-      body: PdfPreview(
-        build: (_) async => _bytes(),
-        canChangePageFormat: _target == PrintTarget.a4,
-        canChangeOrientation: false,
-        allowPrinting: true,
-        allowSharing: true,
+      body: FutureBuilder<Uint8List>(
+        future: _pdfFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  "PDF generate failed:\n${snapshot.error}",
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final bytes = snapshot.data!;
+          return PdfPreview(
+            build: (format) async => bytes,
+            canChangePageFormat: _target == PrintTarget.a4,
+            canChangeOrientation: false,
+            allowPrinting: true,
+            allowSharing: true,
+            onPrinted: (context) {
+              debugPrint("PDF printed");
+            },
+            onShared: (context) {
+              debugPrint("PDF shared");
+            },
+            actions: [
+              PdfPreviewAction(
+                icon: const Icon(Icons.print),
+                onPressed: (context, build, pageFormat) async {
+                  await Printing.layoutPdf(
+                    onLayout: (_) async => bytes,
+                  );
+                },
+              ),
+              PdfPreviewAction(
+                icon: const Icon(Icons.share),
+                onPressed: (context, build, pageFormat) async {
+                  await Printing.sharePdf(
+                    bytes: bytes,
+                    filename: _target == PrintTarget.a4
+                        ? "iso_shipment_a4_qr.pdf"
+                        : "iso_shipment_pos80_qr.pdf",
+                  );
+                },
+              ),
+            ],
+          );
+        },
       ),
     );
   }

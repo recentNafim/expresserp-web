@@ -1305,6 +1305,278 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     );
   }
 
+
+
+  String _formatNum(num value, {int fraction = 4}) {
+    final s = value.toStringAsFixed(fraction);
+    return s.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  num? _tryParseNum(String value) {
+    final v = value.trim().replaceAll(',', '.');
+    return num.tryParse(v);
+  }
+
+  num? _convertDimensionToInch(num value, String unit) {
+    switch (unit.trim().toUpperCase()) {
+      case 'CM':
+        return value / 2.54;
+      case 'MM':
+        return value / 25.4;
+      case 'M':
+        return value * 39.3700787402;
+      case 'INCH':
+        return value;
+      case 'FT':
+        return value * 12;
+      default:
+        return null;
+    }
+  }
+
+  String _buildConvertedDimensionInchText() {
+    final unit = (_selectedDimensionUnit ?? '').trim();
+    if (unit.isEmpty) return '';
+
+    final h = _tryParseNum(
+      _cbmPartValue(_selectedCbmHeight, _cbmHeightCustomController),
+    );
+    final w = _tryParseNum(
+      _cbmPartValue(_selectedCbmWidth, _cbmWidthCustomController),
+    );
+    final l = _tryParseNum(
+      _cbmPartValue(_selectedCbmLength, _cbmLengthCustomController),
+    );
+
+    if (h == null || w == null || l == null) return '';
+
+    final hInch = _convertDimensionToInch(h, unit);
+    final wInch = _convertDimensionToInch(w, unit);
+    final lInch = _convertDimensionToInch(l, unit);
+
+    if (hInch == null || wInch == null || lInch == null) return '';
+
+    return "${_formatNum(hInch)} x ${_formatNum(wInch)} x ${_formatNum(lInch)}";
+  }
+
+  num? _convertWeightToPound(num value, String unit) {
+    switch (unit.trim().toUpperCase()) {
+      case 'GRAM':
+        return value / 453.59237;
+      case 'KILOGRAM':
+        return value * 2.2046226218;
+      case 'POUND':
+        return value;
+      case 'OUNZE':
+      case 'OUNCE':
+        return value / 16;
+      case 'MND':
+        return value * 82.28634;
+      case 'METRIC TON':
+        return value * 2204.6226218;
+      default:
+        return null;
+    }
+  }
+
+
+
+
+  // Future<void> _submit() async {
+  //   if (_isSubmitting) return;
+  //
+  //   final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+  //   if (selectedOrg == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(
+  //         content: Text("Please select Organization"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //     return;
+  //   }
+  //   final organizationId = selectedOrg.organizationId ?? 0;
+  //
+  //   final roomState = context.read<DisplayRoomBloc>().state;
+  //   final selectedRoom = roomState.selected;
+  //   if (selectedRoom == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(
+  //         content: Text("Please select Display Room"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final selectedItem = _selectedItemOption?.item;
+  //
+  //   final isValid = _formKey.currentState?.validate() ?? false;
+  //   if (!isValid) return;
+  //
+  //   final typedItemName = itemNameController.text.trim();
+  //   final bool customSelected = _selectedItemOption?.isCustom == true;
+  //   final selectedItemName = (selectedItem?.description ?? "").trim();
+  //
+  //   final bool useManualItem = customSelected ||
+  //       selectedItem == null ||
+  //       (typedItemName.isNotEmpty && typedItemName != selectedItemName);
+  //
+  //   final String itemName = useManualItem
+  //       ? typedItemName
+  //       : (selectedItemName.isNotEmpty ? selectedItemName : typedItemName);
+  //
+  //   if (itemName.isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(
+  //         content: Text("Please select item or enter custom item"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //     return;
+  //   }
+  //
+  //   if (_pictureBytes == null) {
+  //     setState(() => _pictureError = true);
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(
+  //         content: Text("Please select a picture"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //     return;
+  //   }
+  //
+  //   setState(() => _isSubmitting = true);
+  //
+  //   try {
+  //     final createdBy = '${loggedUser.userId}';
+  //     final roomNo = selectedRoom.roomNo;
+  //     final roomName = selectedRoom.roomName;
+  //
+  //     final invItemId = useManualItem ? 0 : (selectedItem?.inventoryItemId ?? 0);
+  //     final locatorId = 0;
+  //     final subInv = "MAIN";
+  //     final qty = 1;
+  //
+  //     final itemCode = useManualItem
+  //         ? _generateUniqueItemCode()
+  //         : ((selectedItem?.itemCode ?? "").trim().isEmpty
+  //         ? _generateUniqueItemCode()
+  //         : selectedItem!.itemCode.trim());
+  //
+  //     final unitPrice = _numOrZero(perUnitPriceController.text);
+  //     final currency = currencyController.text.trim();
+  //     final uom = uomController.text.trim();
+  //     final materialSpecification = materialSpecificationController.text.trim();
+  //     final fob = _numOrZero(fobController.text);
+  //     final weight = _numOrZero(weightController.text);
+  //
+  //     final dimensionText = _buildDimensionText();
+  //     final cbmValue = _cbmFromDropdownValues();
+  //     cvmController.text = dimensionText;
+  //
+  //     final color = colorController.text.trim();
+  //     final ftUpper = ftUpperController.text.trim();
+  //     final linning = linningController.text.trim();
+  //     final sole = soleController.text.trim();
+  //
+  //     final pictureDataUri =
+  //         "data:image/jpeg;base64,${base64Encode(_pictureBytes!)}";
+  //
+  //     final detail = <String, dynamic>{
+  //       "inventory_item_id": invItemId,
+  //       "sub_inventory_code": subInv,
+  //       "locator_id": locatorId,
+  //       "material_specification":
+  //       materialSpecification.isEmpty ? null : materialSpecification,
+  //       "uom": uom,
+  //       "quantity": qty,
+  //       "currency": currency,
+  //       "item_code": itemCode,
+  //       "unit_price": unitPrice,
+  //       "cbm": dimensionText,//cbmValue,
+  //       "description": itemName,
+  //       "color": color,
+  //       "ft_upper": ftUpper,
+  //       "linning": linning,
+  //       "sole": sole,
+  //       "fob": fob,
+  //       "weight": weight,
+  //
+  //       "cbm_unit":"",
+  //       "con_cbm":"",
+  //       "con_cbm_unit":"",
+  //       "weight_unit":"",
+  //       "con_weight":"",
+  //       "con_weight_unit":"",
+  //
+  //       "picture_base64": pictureDataUri,
+  //     };
+  //
+  //     final priceWithCurrency = [
+  //       perUnitPriceController.text.trim(),
+  //       currencyController.text.trim(),
+  //     ].where((e) => e.isNotEmpty).join(' ');
+  //
+  //     final labelData = InvC15LabelData(
+  //       itemCode: itemCode,
+  //       itemName: itemName,
+  //       perUnitPrice: priceWithCurrency,
+  //       uom: uom,
+  //       weight:
+  //       "${weightController.text.trim()} ${_selectedWeightUnit ?? ''}".trim(),
+  //       cvm: "$dimensionText ${_selectedDimensionUnit ?? ''}".trim(),
+  //       fob: fobController.text.trim(),
+  //       color: colorController.text.trim(),
+  //       ftUpper: ftUpperController.text.trim(),
+  //       linning: linningController.text.trim(),
+  //       sole: soleController.text.trim(),
+  //       pictureBytes: _pictureBytes,
+  //       url: 'https://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=${itemCode}',
+  //     );
+  //
+  //     log(
+  //       "INV-C-15 => ORG=$organizationId, ROOM=$roomNo, ITEM=$itemCode, CREATED_BY=$createdBy",
+  //     );
+  //     log("INV-C-15 DETAIL => ${jsonEncode(detail)}");
+  //
+  //     await _postToDisplayRoom2(
+  //       organizationId: organizationId,
+  //       displayRoomNo: roomNo,
+  //       displayRoomName: roomName,
+  //       createdBy: createdBy,
+  //       detail: detail,
+  //     );
+  //
+  //     if (!mounted) return;
+  //
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: const Text("Data saved successfully ✅"),
+  //         backgroundColor: appTheme.primary,
+  //       ),
+  //     );
+  //
+  //     _resetAfterSubmit();
+  //     await InvC15PdfService.previewAndPrint(labelData);
+  //   } catch (e, st) {
+  //     log("INV-C-15 SUBMIT ERROR => $e", stackTrace: st);
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text("Submit Failed: $e"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //   } finally {
+  //     if (mounted) setState(() => _isSubmitting = false);
+  //   }
+  // }
+
+
+
+
   Future<void> _submit() async {
     if (_isSubmitting) return;
 
@@ -1396,7 +1668,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       final weight = _numOrZero(weightController.text);
 
       final dimensionText = _buildDimensionText();
-      final cbmValue = _cbmFromDropdownValues();
       cvmController.text = dimensionText;
 
       final color = colorController.text.trim();
@@ -1406,6 +1677,14 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
       final pictureDataUri =
           "data:image/jpeg;base64,${base64Encode(_pictureBytes!)}";
+
+      final cbmUnit = (_selectedDimensionUnit ?? '').trim();
+      final weightUnit = (_selectedWeightUnit ?? '').trim();
+
+      final convertedCbmText = _buildConvertedDimensionInchText();
+      final convertedWeightPound = weightUnit.isEmpty
+          ? null
+          : _convertWeightToPound(weight, weightUnit);
 
       final detail = <String, dynamic>{
         "inventory_item_id": invItemId,
@@ -1418,7 +1697,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "currency": currency,
         "item_code": itemCode,
         "unit_price": unitPrice,
-        "cbm": dimensionText,//cbmValue,
+        "cbm": dimensionText,
         "description": itemName,
         "color": color,
         "ft_upper": ftUpper,
@@ -1427,12 +1706,13 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "fob": fob,
         "weight": weight,
 
-        "cbm_unit":"",
-        "con_cbm":"",
-        "con_cbm_unit":"",
-        "weight_unit":"",
-        "con_weight":"",
-        "con_weight_unit":"",
+        "cbm_unit": cbmUnit,
+        "con_cbm": convertedCbmText,
+        "con_cbm_unit": convertedCbmText.isEmpty ? "" : "inch",
+        "weight_unit": weightUnit,
+        "con_weight":
+        convertedWeightPound == null ? "" : _formatNum(convertedWeightPound),
+        "con_weight_unit": convertedWeightPound == null ? "" : "pound",
 
         "picture_base64": pictureDataUri,
       };
@@ -1456,7 +1736,8 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         linning: linningController.text.trim(),
         sole: soleController.text.trim(),
         pictureBytes: _pictureBytes,
-        url: 'https://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=${itemCode}',
+        url:
+        'https://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=$itemCode',
       );
 
       log(
@@ -1496,7 +1777,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
-
 
 
 
@@ -1782,7 +2062,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
             SizedBox(
               height: 40,
               child: _cbmSingleDropdown(
-                label: title,
+                label: title[0],
                 value: value,
                 customController: controller,
                 onChanged: onChanged,

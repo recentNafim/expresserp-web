@@ -72,6 +72,7 @@ import 'package:pran_rfl_erp/presentations/user_profile/user_profile_update_scre
 
 import '../../presentations/company_switch/company_select_login_screen.dart';
 import '../../presentations/forms/energy/energy_c_3_screen/energy_c_3_screen.dart';
+import '../../presentations/forms/energy/energy_c_4_screen/energy_c_4_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_15_screen/inv_c_15_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_16_screen/inv_c_16_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_18_screen/inv_c_18_screen.dart';
@@ -426,6 +427,15 @@ class AppNavigation {
         name: EnergyC3Screen.routeName,
         builder: (context, state) {
           return EnergyC3Screen(fromName: state.extra as String);
+        },
+      ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: EnergyC4Screen.routePath,
+        name: EnergyC4Screen.routeName,
+        builder: (context, state) {
+          return EnergyC4Screen(fromName: state.extra as String);
         },
       ),
 

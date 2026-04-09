@@ -69,7 +69,7 @@ class InvC15PdfService {
     final cmText = cmValues.map(_formatDimNumber).join('x');
     final inchText = inchValues.map(_formatDimNumber).join('x');
 
-    return "${cmText}CM/\n${inchText}\\\"";
+    return "${cmText}CM/\n${inchText}\"";
   }
 
   static (List<double>, String)? _parseDimensionWithUnit(String raw) {
