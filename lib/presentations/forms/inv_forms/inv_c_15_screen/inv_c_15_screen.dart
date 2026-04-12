@@ -269,6 +269,25 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   String? _selectedDimensionUnit;
   String? _selectedCurrency;
 
+
+
+  Widget _factorField() {
+    return TextFormField(
+      controller: factorController,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+        LengthLimitingTextInputFormatter(12),
+      ],
+      validator: (_) => null,
+      style: const TextStyle(fontSize: 14),
+      decoration: _commonFieldDecoration(
+        labelText: "Factor (Optional)",
+        hintText: "e.g. 5",
+      ),
+    );
+  }
+
   @override
   void initState() {
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
@@ -304,6 +323,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     _cbmHeightCustomController.dispose();
     _cbmWidthCustomController.dispose();
     _cbmLengthCustomController.dispose();
+    factorController.dispose();
 
 
 
@@ -332,6 +352,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       _cbmWidthCustomController.clear();
       _cbmLengthCustomController.clear();
       cvmController.clear();
+      factorController.clear();
 
 
 
@@ -1654,6 +1675,11 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
       final subInv = "MAIN";
       final qty = 1;
 
+      final factorText = factorController.text.trim();
+      final factor = factorText.isEmpty
+          ? null
+          : num.tryParse(factorText.replaceAll(',', '.'));
+
       final itemCode = useManualItem
           ? _generateUniqueItemCode()
           : ((selectedItem?.itemCode ?? "").trim().isEmpty
@@ -1713,7 +1739,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         "con_weight":
         convertedWeightPound == null ? "" : _formatNum(convertedWeightPound),
         "con_weight_unit": convertedWeightPound == null ? "" : "pound",
-
+        "factor":factor,
         "picture_base64": pictureDataUri,
       };
 
@@ -1790,6 +1816,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   final TextEditingController _cbmHeightCustomController = TextEditingController();
   final TextEditingController _cbmWidthCustomController = TextEditingController();
   final TextEditingController _cbmLengthCustomController = TextEditingController();
+  final TextEditingController factorController = TextEditingController();
 
   String? _selectedCbmHeight;
   String? _selectedCbmWidth;
@@ -2583,6 +2610,45 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
                 const SizedBox(height: 12),
 
+                // Row(
+                //   crossAxisAlignment: CrossAxisAlignment.start,
+                //   children: [
+                //     Expanded(
+                //       flex: 3,
+                //       child: _appTextField(
+                //         controller: weightController,
+                //         labelText: "Weight",
+                //         hintText: "e.g. 1.23",
+                //         keyboardType:
+                //         const TextInputType.numberWithOptions(decimal: true),
+                //         inputFormatters: [
+                //           FilteringTextInputFormatter.allow(
+                //             RegExp(r'^\d*\.?\d{0,4}'),
+                //           ),
+                //           LengthLimitingTextInputFormatter(12),
+                //         ],
+                //         validator: (v) {
+                //           if (v == null || v.trim().isEmpty) {
+                //             return "Weight required";
+                //           }
+                //           final d =
+                //           double.tryParse(v.trim().replaceAll(',', '.'));
+                //           if (d == null || d <= 0) {
+                //             return "Enter valid weight";
+                //           }
+                //           return null;
+                //         },
+                //       ),
+                //     ),
+                //     const SizedBox(width: 12),
+                //     Expanded(
+                //       flex: 2,
+                //       child: _weightUnitField(),
+                //     ),
+                //   ],
+                // ),
+
+
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2592,8 +2658,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                         controller: weightController,
                         labelText: "Weight",
                         hintText: "e.g. 1.23",
-                        keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
                             RegExp(r'^\d*\.?\d{0,4}'),
@@ -2604,8 +2669,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                           if (v == null || v.trim().isEmpty) {
                             return "Weight required";
                           }
-                          final d =
-                          double.tryParse(v.trim().replaceAll(',', '.'));
+                          final d = double.tryParse(v.trim().replaceAll(',', '.'));
                           if (d == null || d <= 0) {
                             return "Enter valid weight";
                           }
@@ -2618,8 +2682,16 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
                       flex: 2,
                       child: _weightUnitField(),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: _factorField(),
+                    ),
                   ],
                 ),
+
+
+
 
                 const SizedBox(height: 12),
 
