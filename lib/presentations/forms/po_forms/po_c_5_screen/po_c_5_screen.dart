@@ -177,9 +177,7 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
     if (data == null) return [];
 
     if (data is List) {
-      return data
-          .map((e) => e.toString().trim())
-          .toList();
+      return data.map((e) => e.toString().trim()).toList();
     }
 
     final raw = data.toString().trim();
@@ -281,16 +279,8 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
           ),
           const SizedBox(height: 10),
           _infoRow("Lot", qr["lot"] ?? ""),
-          _infoRow("Org Id", qr["organizationId"] ?? ""),
           _infoRow("Qty", qr["qty"] ?? ""),
-          _infoRow("Inventory Item Id", qr["inventoryItemId"] ?? ""),
           _infoRow("Item/Desc", qr["itemDesc"] ?? ""),
-          _infoRow("Sub Inventory", qr["subInventoryCode"] ?? ""),
-          _infoRow("Locator Desc", qr["locatorDesc"] ?? ""),
-          _infoRow("Locator Id", qr["locatorId"] ?? ""),
-          _infoRow("PO Header Id", qr["poHeaderId"] ?? ""),
-          _infoRow("PO Line Id", qr["poLineId"] ?? ""),
-          _infoRow("PO Distribution Id", qr["poDistributionId"] ?? ""),
         ],
       ),
     );
