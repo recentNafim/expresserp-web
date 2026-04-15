@@ -83,6 +83,8 @@ import '../../presentations/forms/opm_forms/opm_c_31_screen/opm_c_31_screen.dart
 import '../../presentations/forms/opm_forms/opm_c_35_screen/opm_c_35_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_37_screen/opm_c_37_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_38_screen/opm_c_38_screen.dart';
+import '../../presentations/forms/po_forms/po_c_5_screen/po_c_5_screen.dart';
+import '../../presentations/forms/po_forms/po_c_6_screen/po_c_6_screen.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -739,6 +741,29 @@ class AppNavigation {
           return PoC4Screen(fromName: state.extra as String);
         },
       ),
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: PoC5Screen.routePath,
+        name: PoC5Screen.routeName,
+        builder: (context, state) {
+          return PoC5Screen(fromName: state.extra as String);
+        },
+      ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: PoC6Screen.routePath,
+        name: PoC6Screen.routeName,
+        builder: (context, state) {
+          return PoC6Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: ProjectC7Screen.routePath,

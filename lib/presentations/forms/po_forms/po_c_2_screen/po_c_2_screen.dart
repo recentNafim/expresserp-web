@@ -123,7 +123,7 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "PO2"+widget.fromName),
       body: BlocListener<GrnQrSaveBloc, GrnQrSaveState>(
 
 
