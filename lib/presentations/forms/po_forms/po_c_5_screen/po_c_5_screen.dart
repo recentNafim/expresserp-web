@@ -1,13 +1,18 @@
 
-
+import 'dart:convert';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/read_qr_widget.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/healper_functions.dart';
+
+import '../../../../app_data/models/user_info_model.dart';
+import '../../../../global_blocs/cubit/logged_user_info_cubit.dart';
 
 class PoC5Screen extends StatelessWidget {
   const PoC5Screen({super.key, required this.fromName});
@@ -36,6 +41,15 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
   final MobileScannerController controller = MobileScannerController();
 
   List<String> itemQrData = [];
+  bool _isReceiving = false;
+
+  late UserInfoModel loggedUser;
+
+  @override
+  void initState() {
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    super.initState();
+  }
 
   @override
   void dispose() {
@@ -93,6 +107,19 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
     } catch (e) {
       log("Item QR Scan Error: $e");
     }
+  }
+
+  void _showSnack(String message, {bool isError = false}) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError ? Colors.red : null,
+        ),
+      );
   }
 
   Widget _infoRow(String title, String value) {
@@ -156,14 +183,101 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
     );
   }
 
-  void _onReceived() {
+  Future<void> _onReceived() async {
+    if (_isReceiving) return;
+
     final qr = _parseGrnQr(itemQrData);
 
-    log("Received clicked => $qr");
+    final poHeaderId = (qr["poHeaderId"] ?? "").trim();
+    final organizationId = (qr["organizationId"] ?? "").trim();
+    final lotNumber = (qr["lot"] ?? "").trim();
+    final qty = (qr["qty"] ?? "").trim();
+    final userName = loggedUser.userId.toString().trim();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Received clicked")),
+    if (poHeaderId.isEmpty ||
+        organizationId.isEmpty ||
+        lotNumber.isEmpty ||
+        qty.isEmpty ||
+        userName.isEmpty) {
+      _showSnack(
+        "Required QR/User data missing. Please scan valid QR first.",
+        isError: true,
+      );
+      return;
+    }
+
+    final uri = Uri.parse(
+      "https://ego.rflgroupbd.com:8077/ords/rpro/po/GRN",
+    ).replace(
+      queryParameters: {
+        "p_po_header_id": poHeaderId,
+        "p_organization_id": organizationId,
+        "p_lot_number": lotNumber,
+        "p_user_name": userName,
+        "p_qty": qty,
+      },
     );
+
+    log("GRN API URI => $uri");
+    log("GRN API PARAMS => "
+        "poHeaderId=$poHeaderId, "
+        "organizationId=$organizationId, "
+        "lotNumber=$lotNumber, "
+        "userName=$userName, "
+        "qty=$qty");
+
+    setState(() {
+      _isReceiving = true;
+    });
+
+    try {
+      final response = await http.get(
+        uri,
+        headers: const {
+          "Accept": "application/json",
+        },
+      );
+
+      log("GRN STATUS => ${response.statusCode}");
+      log("GRN BODY => ${response.body}");
+
+      String message = "Received successfully";
+
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final msg = decoded["message"] ??
+              decoded["msg"] ??
+              decoded["errmsg"] ??
+              decoded["error"] ??
+              decoded["status"];
+          if (msg != null && msg.toString().trim().isNotEmpty) {
+            message = msg.toString();
+          }
+        }
+      } catch (_) {
+        if (response.body.trim().isNotEmpty) {
+          message = response.body.trim();
+        }
+      }
+
+      if (!mounted) return;
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        _showSnack(message);
+      } else {
+        _showSnack(message, isError: true);
+      }
+    } catch (e) {
+      log("GRN API ERROR => $e");
+      _showSnack("Failed to hit GRN API: $e", isError: true);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isReceiving = false;
+        });
+      }
+    }
   }
 
   @override
@@ -193,15 +307,26 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
                   width: double.infinity,
                   height: 48,
                   child: ElevatedButton(
-                    onPressed: _onReceived,
+                    onPressed: _isReceiving ? null : _onReceived,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: appTheme.primary,
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: appTheme.primary.withOpacity(0.5),
+                      disabledForegroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Text(
+                    child: _isReceiving
+                        ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Text(
                       "Received",
                       style: TextStyle(
                         fontSize: 15,
@@ -219,9 +344,3 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
     );
   }
 }
-
-
-
-
-
-
