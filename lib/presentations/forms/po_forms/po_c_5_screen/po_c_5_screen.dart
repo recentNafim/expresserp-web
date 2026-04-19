@@ -207,7 +207,7 @@ class _POC5ScreenBodyState extends State<POC5ScreenBody> {
     }
 
     final uri = Uri.parse(
-      "https://ego.rflgroupbd.com:8077/ords/rpro/po/GRN",
+      "https://ego.rflgroupbd.com:8077/ords/rpro/po/PO_GRN_STEP_BY_STEP",
     ).replace(
       queryParameters: {
         "p_po_header_id": poHeaderId,
