@@ -1665,11 +1665,26 @@ class DataRepoImpl implements DataRepo {
     return decoderRes.grnJoList ?? [];
   }
 
+
+  ////////////////////Select Po list////////////////////////////////////////////////////////////
+  // @override
+  // Future<List<GrnPO>> getGrnPOList({required String jobOrderNo}) async {
+  //   var response = await httpService.getCall(
+  //     endPoint: ApiEndPoints.getGrnPOList,
+  //     parameters: {"jobOrderNo": jobOrderNo},
+  //   );
+  //   var decoderRes = GrnPoListResponse.fromJson(response);
+  //   if (decoderRes.statusCode != 200) {
+  //     throw ApiDataException(decoderRes.message);
+  //   }
+  //   return decoderRes.poList ?? [];
+  // }
+
   @override
-  Future<List<GrnPO>> getGrnPOList({required String jobOrderNo}) async {
+  Future<List<GrnPO>> getGrnPOList({required String Ou, required String P_ORGANIZATION_ID}) async {
     var response = await httpService.getCall(
       endPoint: ApiEndPoints.getGrnPOList,
-      parameters: {"jobOrderNo": jobOrderNo},
+      parameters: {"orgId": Ou,"P_ORGANIZATION_ID":P_ORGANIZATION_ID},
     );
     var decoderRes = GrnPoListResponse.fromJson(response);
     if (decoderRes.statusCode != 200) {
@@ -1718,6 +1733,11 @@ class DataRepoImpl implements DataRepo {
     required String locId,
     required String subInv,
   }) async {
+
+
+
+
+
     var response = await httpService.putCall(
       endPoint: ApiEndPoints.getGrnQrSave,
       parameters: {
@@ -1727,9 +1747,13 @@ class DataRepoImpl implements DataRepo {
         "locId": locId,
         "qty": qty,
         "userId": userId,
+
         'qtype': "STOCK_QR",
       },
     );
+
+
+
     var decoderRes = GenericResponse.fromJson(response);
     if (decoderRes.statusCode != 200) {
       throw ApiDataException(decoderRes.errorMessage);
@@ -1744,6 +1768,16 @@ class DataRepoImpl implements DataRepo {
     required num qty,
     required int poHeaderId,
   }) async {
+
+
+    debugPrint("++++++++++ orgId: $orgId++++++++++++++++++++++++++");
+    debugPrint("++++++++++ itemId: $itemId++++++++++++++++++++++++++");
+    debugPrint("++++++++++qty : $qty++++++++++++++++++++++++++");
+    debugPrint("++++++++++userId : $userId++++++++++++++++++++++++++");
+    debugPrint("++++++++++poHeaderId : $poHeaderId++++++++++++++++++++++++++");
+
+
+
     var response = await httpService.putCall(
       endPoint: ApiEndPoints.getGrnQrSave,
       parameters: {
@@ -1755,6 +1789,8 @@ class DataRepoImpl implements DataRepo {
         'qtype': "GRN_QR",
       },
     );
+
+    debugPrint("++++++++++Response : $response++++++++++++++++++++++++++");
     var decoderRes = GenericResponse.fromJson(response);
     if (decoderRes.statusCode != 200) {
       throw ApiDataException(decoderRes.errorMessage);
@@ -1900,10 +1936,10 @@ class DataRepoImpl implements DataRepo {
   }
 
   @override
-  Future<List<UserOrg>> getGrnOrgList({required int ouId}) async {
+  Future<List<UserOrg>> getGrnOrgList({required int ouId,required String userid}) async {
     var response = await httpService.getCall(
       endPoint: ApiEndPoints.getGrnOrgList,
-      parameters: {"ouid": ouId},
+      parameters: {"ouid": ouId,"userid":userid},
     );
     var decoderRes = GrnOrgListResponse.fromJson(response);
     if (decoderRes.statusCode != 200) {

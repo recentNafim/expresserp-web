@@ -411,7 +411,7 @@ abstract class DataRepo {
     required int ordId,
   });
   Future<List<GrnJO>> getGrnJOList({required String reqNo});
-  Future<List<GrnPO>> getGrnPOList({required String jobOrderNo});
+  Future<List<GrnPO>> getGrnPOList({required String Ou,required String P_ORGANIZATION_ID});
   Future<List<GrnQr>> getGrnQrList({
     required String userId,
     required String qrType,
@@ -459,7 +459,7 @@ abstract class DataRepo {
     required String? pQty,
   });
   Future<GrnQrOnhandQty> getGrnQrOnHandQty({required String lotNo});
-  Future<List<UserOrg>> getGrnOrgList({required int ouId});
+  Future<List<UserOrg>> getGrnOrgList({required int ouId,required String userid});
   Future<List<MOReqTask>> getMOReqList({required String userId});
   Future<void> moReqSave({required String taskStatus, required int taskId});
   Future<List<Customer>> getCustomerList({required String searchV});

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -30,6 +31,7 @@ class PoC2Screen extends StatelessWidget {
   static const String routeName = "PO-C-2-SCREEN";
   static const String routePath = "/PO-C-2-SCREEN";
   final String fromName;
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
@@ -39,9 +41,8 @@ class PoC2Screen extends StatelessWidget {
         BlocProvider(create: (context) => GrnPurchaseReqListBloc(getService())),
         BlocProvider(create: (context) => GrnJobOrderListBloc(getService())),
         BlocProvider(create: (context) => GrnPOListBloc(getService())),
-        BlocProvider(create: (context) => GrnQrListBloc(getService())), // ✅ only once
+        BlocProvider(create: (context) => GrnQrListBloc(getService())),
         BlocProvider(create: (context) => GrnQrSaveBloc(getService())),
-
         BlocProvider(create: (context) => VariableStateHandlerCubit<OperationUnit>()),
         BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
         BlocProvider(create: (context) => VariableStateHandlerCubit<GrnPurchaseReqNumber>()),
@@ -50,63 +51,52 @@ class PoC2Screen extends StatelessWidget {
       ],
       child: POC2ScreenBody(fromName: fromName),
     );
-
-
-
-
-
-
-    //   MultiBlocProvider(
-    //   providers: [
-    //     BlocProvider(create: (context) => OperationUnitBloc(getService())),
-    //     BlocProvider(create: (context) => GrnOrgListBloc(getService())),
-    //     BlocProvider(create: (context) => GrnPurchaseReqListBloc(getService())),
-    //     BlocProvider(create: (context) => GrnJobOrderListBloc(getService())),
-    //     BlocProvider(create: (context) => GrnPOListBloc(getService())),
-    //     BlocProvider(create: (context) => GrnQrListBloc(getService())),
-    //     BlocProvider(create: (context) => GrnQrSaveBloc(getService())),
-    //     BlocProvider(create: (context) => GrnQrListBloc(getService())),
-    //     BlocProvider(
-    //       create: (context) => VariableStateHandlerCubit<OperationUnit>(),
-    //     ),
-    //     BlocProvider(create: (context) => VariableStateHandlerCubit<UserOrg>()),
-    //     BlocProvider(
-    //       create: (context) =>
-    //           VariableStateHandlerCubit<GrnPurchaseReqNumber>(),
-    //     ),
-    //     BlocProvider(create: (context) => VariableStateHandlerCubit<GrnJO>()),
-    //     BlocProvider(create: (context) => VariableStateHandlerCubit<GrnPO>()),
-    //   ],
-    //   child: POC2ScreenBody(fromName: fromName),
-    // );
   }
 }
 
 class POC2ScreenBody extends StatefulWidget {
   const POC2ScreenBody({super.key, required this.fromName});
   final String fromName;
+
   @override
   State<POC2ScreenBody> createState() => _POC2ScreenBodyState();
 }
 
 class _POC2ScreenBodyState extends State<POC2ScreenBody> {
-  final GlobalKey<FormState> _fromKey = GlobalKey();
+  final GlobalKey<FormState> _fromKey = GlobalKey<FormState>();
   late UserInfoModel loggedUser;
-  TextEditingController quantityTextController = TextEditingController();
-  FocusNode quantityFocusNode = FocusNode();
-  TextEditingController goodQtyTextController = TextEditingController();
-  FocusNode goodQtyFocusNode = FocusNode();
-  TextEditingController badQtyTextController = TextEditingController();
-  FocusNode badQtyFocusNode = FocusNode();
+
+  final TextEditingController quantityTextController = TextEditingController();
+  final FocusNode quantityFocusNode = FocusNode();
+
+  final TextEditingController goodQtyTextController = TextEditingController();
+  final FocusNode goodQtyFocusNode = FocusNode();
+
+  final TextEditingController badQtyTextController = TextEditingController();
+  final FocusNode badQtyFocusNode = FocusNode();
+
+  String _wholeNumberText(dynamic value) {
+    if (value == null) return "0";
+    if (value is num) return value.toInt().toString();
+    return (num.tryParse(value.toString())?.toInt() ?? 0).toString();
+  }
+
+  int _safeInt(String? value) {
+    return num.tryParse((value ?? '').trim())?.toInt() ?? 0;
+  }
+
   @override
   void initState() {
+    super.initState();
     context.read<OperationUnitBloc>().add(OperationUnitGet());
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     context.read<GrnQrListBloc>().add(
-      GrnQrListGet(userId: loggedUser.userId.toString(), qrType: "GRN_QR"),
+      GrnQrListGet(
+        userId: loggedUser.userId.toString(),
+        qrType: "GRN_QR",
+      ),
     );
-    super.initState();
   }
 
   @override
@@ -120,49 +110,23 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
     super.dispose();
   }
 
+  int P_org=0;
+  int selectedOrg=0;
+
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "PO2"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: "PO2${widget.fromName}"),
       body: BlocListener<GrnQrSaveBloc, GrnQrSaveState>(
-
-
-        // listener: (context, state) {
-        //   if (state.isSuccess) {
-        //     context
-        //         .read<VariableStateHandlerCubit<GrnPurchaseReqNumber>>()
-        //         .reset();
-        //     context.read<VariableStateHandlerCubit<GrnJO>>().reset();
-        //     context.read<VariableStateHandlerCubit<GrnPO>>().reset();
-        //     goodQtyTextController.clear();
-        //     badQtyTextController.clear();
-        //     quantityTextController.clear();
-        //     ScaffoldMessenger.of(context).showSnackBar(
-        //       SnackBar(
-        //         content: const Text("Save Successful"),
-        //         backgroundColor: appTheme.primary,
-        //       ),
-        //     );
-        //   }
-        //   if (state.error != null) {
-        //     ScaffoldMessenger.of(context).showSnackBar(
-        //       SnackBar(
-        //         content: Text(state.error.toString()),
-        //         backgroundColor: Colors.red,
-        //       ),
-        //     );
-        //   }
-        // },
-
-
         listenWhen: (prev, curr) =>
         prev.isSuccess != curr.isSuccess || prev.error != curr.error,
         listener: (context, state) {
           if (state.isSuccess) {
-            // existing resets
             context.read<VariableStateHandlerCubit<GrnPurchaseReqNumber>>().reset();
             context.read<VariableStateHandlerCubit<GrnJO>>().reset();
             context.read<VariableStateHandlerCubit<GrnPO>>().reset();
+
             goodQtyTextController.clear();
             badQtyTextController.clear();
             quantityTextController.clear();
@@ -174,7 +138,6 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
               ),
             );
 
-            // ✅ IMPORTANT: Refresh list from API
             context.read<GrnQrListBloc>().add(
               GrnQrListGet(
                 userId: loggedUser.userId.toString(),
@@ -192,8 +155,6 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
             );
           }
         },
-
-
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Column(
@@ -206,60 +167,54 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                     Row(
                       children: [
                         Expanded(
-                          child:
-                              BlocBuilder<
-                                OperationUnitBloc,
-                                OperationUnitState
-                              >(
-                                builder: (context, state) {
-                                  return CustomDropdownSearch<OperationUnit>(
-                                    hintText: "Select OU",
-                                    enabled: state is OperationUnitSuccess
-                                        ? true
-                                        : false,
-                                    value: context
-                                        .watch<
-                                          VariableStateHandlerCubit<
-                                            OperationUnit
-                                          >
-                                        >()
-                                        .state,
-                                    items: state is OperationUnitSuccess
-                                        ? state.operationUnit
-                                        : [],
-                                    onChanged: (value) {
-                                      if (value != null) {
-                                        context
-                                            .read<
-                                              VariableStateHandlerCubit<
-                                                OperationUnit
-                                              >
-                                            >()
-                                            .update(value);
-                                        context
-                                            .read<GrnPurchaseReqListBloc>()
-                                            .add(
-                                              GrnPurchaseReqListGet(
-                                                orgId:
-                                                    value.organizationId ?? 0,
-                                              ),
-                                            );
-                                        context.read<GrnOrgListBloc>().add(
-                                          GrnOrgListGet(
-                                            ouId: value.organizationId ?? 0,
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    validator: (value) {
-                                      if (value == null) {
-                                        return "Please Select OU";
-                                      }
-                                      return null;
-                                    },
-                                  );
+                          child: BlocBuilder<OperationUnitBloc, OperationUnitState>(
+                            builder: (context, state) {
+                              return CustomDropdownSearch<OperationUnit>(
+                                hintText: "Select OU",
+                                enabled: state is OperationUnitSuccess,
+                                value: context
+                                    .watch<VariableStateHandlerCubit<OperationUnit>>()
+                                    .state,
+                                items: state is OperationUnitSuccess
+                                    ? state.operationUnit
+                                    : [],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    context
+                                        .read<VariableStateHandlerCubit<OperationUnit>>()
+                                        .update(value);
+
+                                    context.read<GrnPurchaseReqListBloc>().add(
+                                      GrnPurchaseReqListGet(
+                                        orgId: value.organizationId ?? 0,
+                                      ),
+                                    );
+
+                                    context.read<GrnOrgListBloc>().add(
+                                      GrnOrgListGet(
+                                        ouId: value.organizationId ?? 0,
+                                        userId: loggedUser.userId.toString(),
+                                      ),
+                                    );
+
+                                    P_org= value.organizationId ?? 0;
+
+                                    // context.read<GrnPOListBloc>().add(
+                                    //   GrnPOListGet(
+                                    //     orgId: value.organizationId ?? 0,
+                                    //   ),
+                                    // );
+                                  }
                                 },
-                              ),
+                                validator: (value) {
+                                  if (value == null) {
+                                    return "Please Select OU";
+                                  }
+                                  return null;
+                                },
+                              );
+                            },
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -267,9 +222,7 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                             builder: (context, state) {
                               return CustomDropdownSearch<UserOrg>(
                                 hintText: "Select Org",
-                                enabled: state is GrnOrgListSuccess
-                                    ? true
-                                    : false,
+                                enabled: state is GrnOrgListSuccess,
                                 value: context
                                     .watch<VariableStateHandlerCubit<UserOrg>>()
                                     .state,
@@ -279,22 +232,24 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 onChanged: (value) {
                                   if (value != null) {
                                     context
-                                        .read<
-                                          VariableStateHandlerCubit<UserOrg>
-                                        >()
+                                        .read<VariableStateHandlerCubit<UserOrg>>()
                                         .update(value);
                                     context.read<GrnQrListBloc>().add(
                                       GrnQrListGet(
-                                        userId: loggedUser.userId,
+                                        userId: loggedUser.userId.toString(),
                                         qrType: "GRN_QR",
+                                      ),
+                                    );
+
+                                    context.read<GrnPOListBloc>().add(
+                                      GrnPOListGet(
+                                        orgId: P_org,//value.organizationId ?? 0,
+                                        P_ORGANIZATION_ID: value.organizationId??0,
                                       ),
                                     );
                                   }
                                 },
                                 validator: (value) {
-                                  if (value == null) {
-                                    return "Please Select Org";
-                                  }
                                   return null;
                                 },
                               );
@@ -307,110 +262,74 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                     Row(
                       children: [
                         Expanded(
-                          child:
-                              BlocBuilder<
-                                GrnPurchaseReqListBloc,
-                                GrnPurchaseReqListState
-                              >(
-                                builder: (context, state) {
-                                  return CustomDropdownSearch<
-                                    GrnPurchaseReqNumber
-                                  >(
-                                    hintText: "Select PR",
-                                    enabled: state is GrnPurchaseReqListSuccess
-                                        ? true
-                                        : false,
-                                    value: context
-                                        .watch<
-                                          VariableStateHandlerCubit<
-                                            GrnPurchaseReqNumber
-                                          >
-                                        >()
-                                        .state,
-                                    items: state is GrnPurchaseReqListSuccess
-                                        ? state.purchaseReqNumber
-                                        : [],
-                                    onChanged: (value) {
-                                      if (value != null) {
-                                        context
-                                            .read<
-                                              VariableStateHandlerCubit<GrnJO>
-                                            >()
-                                            .reset();
-                                        context
-                                            .read<
-                                              VariableStateHandlerCubit<
-                                                GrnPurchaseReqNumber
-                                              >
-                                            >()
-                                            .update(value);
-                                        context.read<GrnJobOrderListBloc>().add(
-                                          GrnJobOrderListGet(
-                                            reqNo:
-                                                value.purchaseReqNumber ?? "",
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    validator: (value) {
-                                      if (value == null) {
-                                        return "Please Select PR";
-                                      }
-                                      return null;
-                                    },
-                                  );
+                          child: BlocBuilder<GrnPurchaseReqListBloc, GrnPurchaseReqListState>(
+                            builder: (context, state) {
+                              return CustomDropdownSearch<GrnPurchaseReqNumber>(
+                                hintText: "Select PR",
+                                enabled: state is GrnPurchaseReqListSuccess,
+                                value: context
+                                    .watch<
+                                    VariableStateHandlerCubit<
+                                        GrnPurchaseReqNumber>>()
+                                    .state,
+                                items: state is GrnPurchaseReqListSuccess
+                                    ? state.purchaseReqNumber
+                                    : [],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    context
+                                        .read<VariableStateHandlerCubit<GrnJO>>()
+                                        .reset();
+
+                                    context
+                                        .read<
+                                        VariableStateHandlerCubit<
+                                            GrnPurchaseReqNumber>>()
+                                        .update(value);
+
+                                    context.read<GrnJobOrderListBloc>().add(
+                                      GrnJobOrderListGet(
+                                        reqNo: value.purchaseReqNumber ?? "",
+                                      ),
+                                    );
+                                  }
                                 },
-                              ),
+                                validator: (value) {
+                                  return null;
+                                },
+                              );
+                            },
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child:
-                              BlocBuilder<
-                                GrnJobOrderListBloc,
-                                GrnJobOrderListState
-                              >(
-                                builder: (context, state) {
-                                  return CustomDropdownSearch<GrnJO>(
-                                    hintText: "Select JO",
-                                    enabled: state is GrnJobOrderListSuccess
-                                        ? true
-                                        : false,
-                                    items: state is GrnJobOrderListSuccess
-                                        ? state.grnJOList
-                                        : [],
-                                    value: context
-                                        .watch<
-                                          VariableStateHandlerCubit<GrnJO>
-                                        >()
-                                        .state,
-                                    onChanged: (value) {
-                                      if (value != null) {
-                                        context
-                                            .read<
-                                              VariableStateHandlerCubit<GrnPO>
-                                            >()
-                                            .reset();
-                                        context
-                                            .read<
-                                              VariableStateHandlerCubit<GrnJO>
-                                            >()
-                                            .update(value);
-                                        context.read<GrnPOListBloc>().add(
-                                          GrnPOListGet(
-                                            jobOrderNo: value.jobOrderNo ?? "",
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    validator: (value) {
-                                      if (value == null) {
-                                        return "Please Select JO";
-                                      }
-                                      return null;
-                                    },
-                                  );
+                          child: BlocBuilder<GrnJobOrderListBloc, GrnJobOrderListState>(
+                            builder: (context, state) {
+                              return CustomDropdownSearch<GrnJO>(
+                                hintText: "Select JO",
+                                enabled: state is GrnJobOrderListSuccess,
+                                items: state is GrnJobOrderListSuccess
+                                    ? state.grnJOList
+                                    : [],
+                                value: context
+                                    .watch<VariableStateHandlerCubit<GrnJO>>()
+                                    .state,
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    context
+                                        .read<VariableStateHandlerCubit<GrnPO>>()
+                                        .reset();
+                                    context
+                                        .read<VariableStateHandlerCubit<GrnJO>>()
+                                        .update(value);
+                                  }
                                 },
-                              ),
+                                validator: (value) {
+                                  return null;
+                                },
+                              );
+                            },
+                          ),
                         ),
                       ],
                     ),
@@ -422,9 +341,7 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                             builder: (context, state) {
                               return CustomDropdownSearch<GrnPO>(
                                 hintText: "Select PO",
-                                enabled: state is GrnPOListSuccess
-                                    ? true
-                                    : false,
+                                enabled: state is GrnPOListSuccess,
                                 items: state is GrnPOListSuccess
                                     ? state.grnPOList
                                     : [],
@@ -434,15 +351,13 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 onChanged: (value) {
                                   if (value != null) {
                                     context
-                                        .read<
-                                          VariableStateHandlerCubit<GrnPO>
-                                        >()
+                                        .read<VariableStateHandlerCubit<GrnPO>>()
                                         .update(value);
-                                    goodQtyTextController.text =
-                                        value.quantity?.toString() ?? "0";
+
+                                    final qtyText = _wholeNumberText(value.quantity);
+                                    goodQtyTextController.text = qtyText;
                                     badQtyTextController.text = '0';
-                                    quantityTextController.text =
-                                        value.quantity?.toString() ?? "0";
+                                    quantityTextController.text = qtyText;
                                   }
                                 },
                                 validator: (value) {
@@ -478,24 +393,14 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 ),
                               ],
                               validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return "Please Enter Good Quantity";
-                                }
-                                if (int.parse(value) <= 0) {
-                                  return "Can't Be Zero";
-                                }
                                 return null;
                               },
                               onChanged: (value) {
-                                var goodQty = value.isEmpty
-                                    ? 0
-                                    : int.parse(value);
+                                final goodQty = _safeInt(value);
                                 badQtyTextController.text = "0";
-                                var badQty = badQtyTextController.text.isEmpty
-                                    ? 0
-                                    : int.parse(badQtyTextController.text);
-                                quantityTextController.text = (goodQty + badQty)
-                                    .toString();
+                                final badQty = _safeInt(badQtyTextController.text);
+                                quantityTextController.text =
+                                    (goodQty + badQty).toString();
                               },
                             ),
                             const SizedBox(height: 10),
@@ -512,20 +417,13 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 FilteringTextInputFormatter.digitsOnly,
                               ],
                               validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return "Please Enter Bad Quantity";
-                                }
                                 return null;
                               },
                               onChanged: (value) {
-                                var badQty = value.isEmpty
-                                    ? 0
-                                    : int.parse(value);
-                                var goodQty = goodQtyTextController.text.isEmpty
-                                    ? 0
-                                    : int.parse(goodQtyTextController.text);
-                                quantityTextController.text = (goodQty + badQty)
-                                    .toString();
+                                final badQty = _safeInt(value);
+                                final goodQty = _safeInt(goodQtyTextController.text);
+                                quantityTextController.text =
+                                    (goodQty + badQty).toString();
                               },
                             ),
                             const SizedBox(height: 10),
@@ -539,9 +437,6 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 FilteringTextInputFormatter.digitsOnly,
                               ],
                               validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return "Please Enter Quantity";
-                                }
                                 return null;
                               },
                               onChanged: (value) {},
@@ -557,29 +452,86 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
               BlocBuilder<GrnQrSaveBloc, GrnQrSaveState>(
                 builder: (context, state) {
                   return ElevatedButton(
+                    // onPressed: () {
+                    //   if (_fromKey.currentState!.validate()) {
+                    //     final selectedOu = context
+                    //         .read<VariableStateHandlerCubit<OperationUnit>>()
+                    //         .state;
+                    //
+                    //     final grnPo = context
+                    //         .read<VariableStateHandlerCubit<GrnPO>>()
+                    //         .state;
+                    //
+                    //     if (selectedOu == null || grnPo == null) {
+                    //       ScaffoldMessenger.of(context).showSnackBar(
+                    //         const SnackBar(
+                    //           content: Text("Please select OU and PO"),
+                    //           backgroundColor: Colors.red,
+                    //         ),
+                    //       );
+                    //       return;
+                    //     }
+                    //
+                    //     final qty =
+                    //         num.tryParse(goodQtyTextController.text.trim()) ??
+                    //             num.tryParse(quantityTextController.text.trim()) ??
+                    //             (grnPo.quantity ?? 0);
+                    //
+                    //     context.read<GrnQrSaveBloc>().add(
+                    //       GrnQrSave(
+                    //         userId: loggedUser.userId,
+                    //         orgId: selectedOu.organizationId ?? 0,
+                    //         itemId: grnPo.itemId ?? 0,
+                    //         poHeaderId: grnPo.poHeaderId ?? 0,
+                    //         qty: qty,
+                    //       ),
+                    //     );
+                    //   }
+                    // },
+
+
                     onPressed: () {
                       if (_fromKey.currentState!.validate()) {
-                        var orgId =
-                            context
-                                .read<VariableStateHandlerCubit<UserOrg>>()
-                                .state!
-                                .organizationId ??
-                            0;
-                        var grnPo = context
+                        final selectedOu = context
+                            .read<VariableStateHandlerCubit<OperationUnit>>()
+                            .state;
+
+                        final selectedOrg = context
+                            .read<VariableStateHandlerCubit<UserOrg>>()
+                            .state;
+
+                        final grnPo = context
                             .read<VariableStateHandlerCubit<GrnPO>>()
-                            .state!;
+                            .state;
+
+                        if (selectedOu == null || selectedOrg == null || grnPo == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Please select OU, Org and PO"),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
+                        final qty =
+                            num.tryParse(goodQtyTextController.text.trim()) ??
+                                num.tryParse(quantityTextController.text.trim()) ??
+                                (grnPo.quantity ?? 0);
 
                         context.read<GrnQrSaveBloc>().add(
                           GrnQrSave(
                             userId: loggedUser.userId,
-                            orgId: orgId,
+                            orgId: selectedOrg.organizationId ?? 0,
                             itemId: grnPo.itemId ?? 0,
                             poHeaderId: grnPo.poHeaderId ?? 0,
-                            qty: num.parse(goodQtyTextController.text),
+                            qty: qty,
                           ),
                         );
                       }
                     },
+
+
                     child: Text(
                       state.isLoading ? "Saving.." : "Save",
                       style: textTheme.bodyMedium!.copyWith(
@@ -589,6 +541,10 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                   );
                 },
               ),
+
+
+
+
               Expanded(
                 child: BlocBuilder<GrnQrListBloc, GrnQrListState>(
                   builder: (context, state) {
@@ -598,7 +554,7 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                     if (state.isSuccess) {
                       return ListView.separated(
                         itemBuilder: (context, index) {
-                          var data = state.grnQrList[index];
+                          final data = state.grnQrList[index];
                           return Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
@@ -610,11 +566,11 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                               children: [
                                 Row(
                                   mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                  MainAxisAlignment.spaceBetween,
                                   children: [
                                     Column(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                      CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           "Item Name",
@@ -633,37 +589,15 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                         ),
                                       ],
                                     ),
-                                    // const SizedBox(width: 10),
-                                    // Column(
-                                    //   crossAxisAlignment:
-                                    //       CrossAxisAlignment.start,
-                                    //   children: [
-                                    //     Text(
-                                    //       "Pr No",
-                                    //       style: textTheme.bodyMedium!.copyWith(
-                                    //         fontSize: 15,
-                                    //         color: appTheme.primary,
-                                    //       ),
-                                    //     ),
-                                    //     Text(
-                                    //       data. ?? "",
-                                    //       style: textTheme.bodySmall!.copyWith(
-                                    //         fontSize: 10,
-                                    //         fontWeight: FontWeight.bold,
-                                    //         color: appTheme.primary,
-                                    //       ),
-                                    //     ),
-                                    //   ],
-                                    // ),
                                   ],
                                 ),
                                 Row(
                                   mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                  MainAxisAlignment.spaceBetween,
                                   children: [
                                     Column(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                      CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           "Job Order",
@@ -685,7 +619,7 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                     const SizedBox(width: 10),
                                     Column(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.end,
+                                      CrossAxisAlignment.end,
                                       children: [
                                         Text(
                                           "Organization",
@@ -708,11 +642,11 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 ),
                                 Row(
                                   mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                  MainAxisAlignment.spaceBetween,
                                   children: [
                                     Column(
                                       crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                      CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           "Trn Id",
@@ -732,26 +666,22 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                       ],
                                     ),
                                     ElevatedButton(
-                                      style: ElevatedButton.styleFrom()
-                                          .copyWith(
-                                            padding:
-                                                const WidgetStatePropertyAll<
-                                                  EdgeInsetsGeometry
-                                                >(
-                                                  EdgeInsets.symmetric(
-                                                    horizontal: 10,
-                                                    vertical: 5,
-                                                  ),
-                                                ),
-                                            minimumSize:
-                                                WidgetStateProperty.all<Size>(
-                                                  const Size(80, 30),
-                                                ),
-                                            backgroundColor:
-                                                WidgetStatePropertyAll(
-                                                  appTheme.tertiary,
-                                                ),
+                                      style: ElevatedButton.styleFrom().copyWith(
+                                        padding:
+                                        const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+                                          EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
                                           ),
+                                        ),
+                                        minimumSize: WidgetStateProperty.all<Size>(
+                                          const Size(80, 30),
+                                        ),
+                                        backgroundColor:
+                                        WidgetStatePropertyAll(
+                                          appTheme.tertiary,
+                                        ),
+                                      ),
                                       onPressed: () {
                                         context.pushNamed(
                                           PrintGrnQrScreen.routeName,
@@ -767,9 +697,9 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                             "Print ",
                                             style: textTheme.bodyMedium!
                                                 .copyWith(
-                                                  fontSize: 14,
-                                                  color: appTheme.white,
-                                                ),
+                                              fontSize: 14,
+                                              color: appTheme.white,
+                                            ),
                                           ),
                                           Icon(
                                             Icons.qr_code,
@@ -802,3 +732,4 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
     );
   }
 }
+
