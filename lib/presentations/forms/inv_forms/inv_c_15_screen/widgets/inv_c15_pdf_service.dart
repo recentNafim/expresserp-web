@@ -356,14 +356,14 @@ class InvC15PdfService {
           width: 24,
           child: pw.Text(
             "$k:",
-            style: const pw.TextStyle(fontSize: 5.4),
+            style: const pw.TextStyle(fontSize: 6.4),
             maxLines: 1,
           ),
         ),
         pw.Expanded(
           child: pw.Text(
             value,
-            style: const pw.TextStyle(fontSize: 5.4),
+            style: const pw.TextStyle(fontSize: 6.4),
             maxLines: 2,
           ),
         ),

@@ -648,14 +648,76 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     );
   }
 
+  // Future<void> _pickProductImages() async {
+  //   try {
+  //     final files = await _picker.pickMultiImage();
+  //     if (files.isNotEmpty) setState(() => _productImages.addAll(files));
+  //   } catch (e) {
+  //     _showError("Image pick failed: $e");
+  //   }
+  // }
+
+
+
+
+
   Future<void> _pickProductImages() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library),
+                title: const Text("Gallery"),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt),
+                title: const Text("Camera"),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (source == null) return;
+
     try {
-      final files = await _picker.pickMultiImage();
-      if (files.isNotEmpty) setState(() => _productImages.addAll(files));
+      if (source == ImageSource.gallery) {
+        final files = await _picker.pickMultiImage(
+          imageQuality: 85,
+        );
+
+        if (files.isNotEmpty && mounted) {
+          setState(() => _productImages.addAll(files));
+        }
+      } else {
+        final file = await _picker.pickImage(
+          source: ImageSource.camera,
+          imageQuality: 85,
+        );
+
+        if (file != null && mounted) {
+          setState(() => _productImages.add(file));
+        }
+      }
     } catch (e) {
       _showError("Image pick failed: $e");
     }
   }
+
+
+
+
+
+
+
+
 
   Future<void> _pickPackagingImage() async {
     try {
@@ -1374,7 +1436,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "opm26"+widget.fromName),
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -1569,6 +1631,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               thumbWidth: 110,
                               thumbHeight: 68,
                             ),
+
+
                             const SizedBox(height: 10),
                             Row(
                               children: [
