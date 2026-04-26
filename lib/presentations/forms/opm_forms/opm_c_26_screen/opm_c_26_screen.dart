@@ -658,11 +658,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   // }
 
 
-
-
-
-  Future<void> _pickProductImages() async {
-    final source = await showModalBottomSheet<ImageSource>(
+  Future<ImageSource?> _showImageSourceSheet() async {
+    return showModalBottomSheet<ImageSource>(
       context: context,
       builder: (ctx) {
         return SafeArea(
@@ -684,7 +681,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         );
       },
     );
+  }
 
+  Future<void> _pickProductImages() async {
+    final source = await _showImageSourceSheet();
     if (source == null) return;
 
     try {
@@ -707,35 +707,121 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
         }
       }
     } catch (e) {
-      _showError("Image pick failed: $e");
+      _showError("Product image pick failed: $e");
     }
   }
 
-
-
-
-
-
-
-
-
   Future<void> _pickPackagingImage() async {
+    final source = await _showImageSourceSheet();
+    if (source == null) return;
+
     try {
-      final x = await _picker.pickImage(source: ImageSource.gallery);
-      if (x != null) setState(() => _packagingImage = x);
+      final x = await _picker.pickImage(
+        source: source,
+        imageQuality: 85,
+      );
+
+      if (x != null && mounted) {
+        setState(() => _packagingImage = x);
+      }
     } catch (e) {
       _showError("Packaging image pick failed: $e");
     }
   }
 
   Future<void> _pickTrackingMarkImage() async {
+    final source = await _showImageSourceSheet();
+    if (source == null) return;
+
     try {
-      final x = await _picker.pickImage(source: ImageSource.gallery);
-      if (x != null) setState(() => _trackingMarkImage = x);
+      final x = await _picker.pickImage(
+        source: source,
+        imageQuality: 85,
+      );
+
+      if (x != null && mounted) {
+        setState(() => _trackingMarkImage = x);
+      }
     } catch (e) {
       _showError("Tracking mark image pick failed: $e");
     }
   }
+
+
+  // Future<void> _pickProductImages() async {
+  //   final source = await showModalBottomSheet<ImageSource>(
+  //     context: context,
+  //     builder: (ctx) {
+  //       return SafeArea(
+  //         child: Column(
+  //           mainAxisSize: MainAxisSize.min,
+  //           children: [
+  //             ListTile(
+  //               leading: const Icon(Icons.photo_library),
+  //               title: const Text("Gallery"),
+  //               onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+  //             ),
+  //             ListTile(
+  //               leading: const Icon(Icons.camera_alt),
+  //               title: const Text("Camera"),
+  //               onTap: () => Navigator.pop(ctx, ImageSource.camera),
+  //             ),
+  //           ],
+  //         ),
+  //       );
+  //     },
+  //   );
+  //
+  //   if (source == null) return;
+  //
+  //   try {
+  //     if (source == ImageSource.gallery) {
+  //       final files = await _picker.pickMultiImage(
+  //         imageQuality: 85,
+  //       );
+  //
+  //       if (files.isNotEmpty && mounted) {
+  //         setState(() => _productImages.addAll(files));
+  //       }
+  //     } else {
+  //       final file = await _picker.pickImage(
+  //         source: ImageSource.camera,
+  //         imageQuality: 85,
+  //       );
+  //
+  //       if (file != null && mounted) {
+  //         setState(() => _productImages.add(file));
+  //       }
+  //     }
+  //   } catch (e) {
+  //     _showError("Image pick failed: $e");
+  //   }
+  // }
+  //
+  // Future<void> _pickPackagingImage() async {
+  //   try {
+  //     final x = await _picker.pickImage(source: ImageSource.gallery);
+  //     if (x != null) setState(() => _packagingImage = x);
+  //   } catch (e) {
+  //     _showError("Packaging image pick failed: $e");
+  //   }
+  // }
+  //
+  // Future<void> _pickTrackingMarkImage() async {
+  //   try {
+  //     final x = await _picker.pickImage(source: ImageSource.gallery);
+  //     if (x != null) setState(() => _trackingMarkImage = x);
+  //   } catch (e) {
+  //     _showError("Tracking mark image pick failed: $e");
+  //   }
+  // }
+
+
+
+
+
+
+
 
   Future<void> _pickReceivedDate() async {
     final picked = await showDatePicker(
@@ -1774,6 +1860,176 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                         ),
                       ),
 
+                      // SectionCard(
+                      //   title: "Packaging & Label",
+                      //   child: Column(
+                      //     children: [
+                      //       CheckboxListTile(
+                      //         contentPadding: EdgeInsets.zero,
+                      //         value: _hasPackagingLabel,
+                      //         onChanged: (v) {
+                      //           setState(() {
+                      //             _hasPackagingLabel = v ?? false;
+                      //             if (!_hasPackagingLabel) {
+                      //               _clearPackagingSelection();
+                      //             }
+                      //           });
+                      //         },
+                      //         title: const Text(
+                      //           "Packaging and Label",
+                      //           style: TextStyle(fontSize: 15),
+                      //         ),
+                      //         controlAffinity: ListTileControlAffinity.leading,
+                      //       ),
+                      //       if (_hasPackagingLabel) ...[
+                      //         Row(
+                      //           crossAxisAlignment: CrossAxisAlignment.start,
+                      //           children: [
+                      //             Expanded(
+                      //               child: FormField<List<String>>(
+                      //                 key: _packagingFieldKey,
+                      //                 initialValue: _selectedPackagings,
+                      //                 validator: (values) {
+                      //                   if (_hasPackagingLabel &&
+                      //                       (values == null || values.isEmpty)) {
+                      //                     return "Select packaging type";
+                      //                   }
+                      //                   if (_hasPackagingLabel &&
+                      //                       (values ?? const [])
+                      //                           .contains("Other")) {
+                      //                     return 'Tap "Add" to create/select type';
+                      //                   }
+                      //                   return null;
+                      //                 },
+                      //                 builder: (field) {
+                      //                   return Column(
+                      //                     crossAxisAlignment:
+                      //                     CrossAxisAlignment.start,
+                      //                     children: [
+                      //                       InputDecorator(
+                      //                         decoration: InputDecoration(
+                      //                           labelText: "Packaging Type *",
+                      //                           border: OutlineInputBorder(
+                      //                             borderRadius:
+                      //                             BorderRadius.circular(12),
+                      //                           ),
+                      //                           errorText: field.errorText,
+                      //                           contentPadding:
+                      //                           const EdgeInsets.symmetric(
+                      //                             horizontal: 12,
+                      //                             vertical: 12,
+                      //                           ),
+                      //                         ),
+                      //                         child: Wrap(
+                      //                           spacing: 8,
+                      //                           runSpacing: 8,
+                      //                           children:
+                      //                           _packagingOptions.map((opt) {
+                      //                             final selected =
+                      //                             _selectedPackagings
+                      //                                 .contains(opt);
+                      //
+                      //                             return InkWell(
+                      //                               borderRadius:
+                      //                               BorderRadius.circular(
+                      //                                   10),
+                      //                               onTap: () {
+                      //                                 setState(() {
+                      //                                   if (selected) {
+                      //                                     _selectedPackagings
+                      //                                         .remove(opt);
+                      //                                   } else {
+                      //                                     _selectedPackagings
+                      //                                         .add(opt);
+                      //                                   }
+                      //                                 });
+                      //                                 field.didChange(
+                      //                                   List<String>.from(
+                      //                                       _selectedPackagings),
+                      //                                 );
+                      //                               },
+                      //                               child: Container(
+                      //                                 padding: const EdgeInsets
+                      //                                     .symmetric(
+                      //                                   horizontal: 8,
+                      //                                   vertical: 6,
+                      //                                 ),
+                      //                                 decoration: BoxDecoration(
+                      //                                   borderRadius:
+                      //                                   BorderRadius
+                      //                                       .circular(10),
+                      //                                   border: Border.all(
+                      //                                       color:
+                      //                                       Colors.black12),
+                      //                                 ),
+                      //                                 child: Row(
+                      //                                   mainAxisSize:
+                      //                                   MainAxisSize.min,
+                      //                                   children: [
+                      //                                     Checkbox(
+                      //                                       value: selected,
+                      //                                       onChanged: (v) {
+                      //                                         setState(() {
+                      //                                           if (v == true) {
+                      //                                             _selectedPackagings
+                      //                                                 .add(opt);
+                      //                                           } else {
+                      //                                             _selectedPackagings
+                      //                                                 .remove(
+                      //                                                 opt);
+                      //                                           }
+                      //                                         });
+                      //                                         field.didChange(
+                      //                                           List<String>.from(
+                      //                                             _selectedPackagings,
+                      //                                           ),
+                      //                                         );
+                      //                                       },
+                      //                                     ),
+                      //                                     Text(opt),
+                      //                                   ],
+                      //                                 ),
+                      //                               ),
+                      //                             );
+                      //                           }).toList(),
+                      //                         ),
+                      //                       ),
+                      //                     ],
+                      //                   );
+                      //                 },
+                      //               ),
+                      //             ),
+                      //             const SizedBox(width: 10),
+                      //             TapImagePicker(
+                      //               file: _packagingImage,
+                      //               onTap: _pickPackagingImage,
+                      //               width: 90,
+                      //               height: 56,
+                      //             ),
+                      //           ],
+                      //         ),
+                      //         if (_selectedPackagings.contains("Other")) ...[
+                      //           const SizedBox(height: 8),
+                      //           SizedBox(
+                      //             height: 56,
+                      //             child: ElevatedButton.icon(
+                      //               onPressed: _openAddPackagingDialog,
+                      //               icon: const Icon(Icons.add,
+                      //                   color: Colors.white, size: 18),
+                      //               label: const Text(
+                      //                 "Add",
+                      //                 style: TextStyle(color: Colors.white),
+                      //               ),
+                      //             ),
+                      //           ),
+                      //         ],
+                      //       ],
+                      //     ],
+                      //   ),
+                      // ),
+
+
+
                       SectionCard(
                         title: "Packaging & Label",
                         child: Column(
@@ -1795,6 +2051,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                               ),
                               controlAffinity: ListTileControlAffinity.leading,
                             ),
+
                             if (_hasPackagingLabel) ...[
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1808,28 +2065,26 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                             (values == null || values.isEmpty)) {
                                           return "Select packaging type";
                                         }
+
                                         if (_hasPackagingLabel &&
-                                            (values ?? const [])
-                                                .contains("Other")) {
+                                            (values ?? const []).contains("Other")) {
                                           return 'Tap "Add" to create/select type';
                                         }
+
                                         return null;
                                       },
                                       builder: (field) {
                                         return Column(
-                                          crossAxisAlignment:
-                                          CrossAxisAlignment.start,
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             InputDecorator(
                                               decoration: InputDecoration(
                                                 labelText: "Packaging Type *",
                                                 border: OutlineInputBorder(
-                                                  borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  borderRadius: BorderRadius.circular(12),
                                                 ),
                                                 errorText: field.errorText,
-                                                contentPadding:
-                                                const EdgeInsets.symmetric(
+                                                contentPadding: const EdgeInsets.symmetric(
                                                   horizontal: 12,
                                                   vertical: 12,
                                                 ),
@@ -1837,71 +2092,84 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                               child: Wrap(
                                                 spacing: 8,
                                                 runSpacing: 8,
-                                                children:
-                                                _packagingOptions.map((opt) {
+                                                children: _packagingOptions.map((opt) {
                                                   final selected =
-                                                  _selectedPackagings
-                                                      .contains(opt);
+                                                  _selectedPackagings.contains(opt);
 
                                                   return InkWell(
-                                                    borderRadius:
-                                                    BorderRadius.circular(
-                                                        10),
+                                                    borderRadius: BorderRadius.circular(10),
                                                     onTap: () {
                                                       setState(() {
                                                         if (selected) {
-                                                          _selectedPackagings
-                                                              .remove(opt);
+                                                          _selectedPackagings.remove(opt);
                                                         } else {
-                                                          _selectedPackagings
-                                                              .add(opt);
+                                                          if (!_selectedPackagings.contains(opt)) {
+                                                            _selectedPackagings.add(opt);
+                                                          }
                                                         }
                                                       });
+
                                                       field.didChange(
-                                                        List<String>.from(
-                                                            _selectedPackagings),
+                                                        List<String>.from(_selectedPackagings),
                                                       );
                                                     },
                                                     child: Container(
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 6,
+                                                      padding: const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 4,
                                                       ),
                                                       decoration: BoxDecoration(
-                                                        borderRadius:
-                                                        BorderRadius
-                                                            .circular(10),
+                                                        borderRadius: BorderRadius.circular(10),
                                                         border: Border.all(
-                                                            color:
-                                                            Colors.black12),
+                                                          color: Colors.black12,
+                                                        ),
                                                       ),
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                        MainAxisSize.min,
-                                                        children: [
-                                                          Checkbox(
-                                                            value: selected,
-                                                            onChanged: (v) {
-                                                              setState(() {
-                                                                if (v == true) {
-                                                                  _selectedPackagings
-                                                                      .add(opt);
-                                                                } else {
-                                                                  _selectedPackagings
-                                                                      .remove(
-                                                                      opt);
-                                                                }
-                                                              });
-                                                              field.didChange(
-                                                                List<String>.from(
-                                                                  _selectedPackagings,
+
+                                                      // ✅ RenderFlex overflow fix
+                                                      child: ConstrainedBox(
+                                                        constraints: BoxConstraints(
+                                                          maxWidth:
+                                                          MediaQuery.of(context).size.width *
+                                                              0.62,
+                                                        ),
+                                                        child: Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            Checkbox(
+                                                              visualDensity: VisualDensity.compact,
+                                                              value: selected,
+                                                              onChanged: (v) {
+                                                                setState(() {
+                                                                  if (v == true) {
+                                                                    if (!_selectedPackagings
+                                                                        .contains(opt)) {
+                                                                      _selectedPackagings.add(opt);
+                                                                    }
+                                                                  } else {
+                                                                    _selectedPackagings.remove(opt);
+                                                                  }
+                                                                });
+
+                                                                field.didChange(
+                                                                  List<String>.from(
+                                                                    _selectedPackagings,
+                                                                  ),
+                                                                );
+                                                              },
+                                                            ),
+                                                            Flexible(
+                                                              child: Text(
+                                                                opt,
+                                                                maxLines: 2,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                softWrap: true,
+                                                                style: const TextStyle(
+                                                                  fontSize: 13,
                                                                 ),
-                                                              );
-                                                            },
-                                                          ),
-                                                          Text(opt),
-                                                        ],
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
                                                       ),
                                                     ),
                                                   );
@@ -1913,7 +2181,9 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                       },
                                     ),
                                   ),
+
                                   const SizedBox(width: 10),
+
                                   TapImagePicker(
                                     file: _packagingImage,
                                     onTap: _pickPackagingImage,
@@ -1922,14 +2192,18 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
                                   ),
                                 ],
                               ),
+
                               if (_selectedPackagings.contains("Other")) ...[
                                 const SizedBox(height: 8),
                                 SizedBox(
                                   height: 56,
                                   child: ElevatedButton.icon(
                                     onPressed: _openAddPackagingDialog,
-                                    icon: const Icon(Icons.add,
-                                        color: Colors.white, size: 18),
+                                    icon: const Icon(
+                                      Icons.add,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
                                     label: const Text(
                                       "Add",
                                       style: TextStyle(color: Colors.white),
