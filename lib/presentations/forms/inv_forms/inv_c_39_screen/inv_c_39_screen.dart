@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:http/http.dart' as http;
@@ -55,6 +56,7 @@ class _InvC39ScreenState extends State<InvC39Screen> {
 
   @override
   void dispose() {
+    _disposeQtyControllers();
     controller.dispose();
     super.dispose();
   }
@@ -67,6 +69,7 @@ class _InvC39ScreenState extends State<InvC39Screen> {
 
       final parsedDelNo = _extractDelNo(data);
       final parsedCustomer = _extractCustomer(data);
+      _disposeQtyControllers();
 
       setState(() {
         rawQrText = data;
@@ -109,6 +112,8 @@ class _InvC39ScreenState extends State<InvC39Screen> {
     required String organizationCode,
     required String shipmentNumber,
   }) async {
+
+    _disposeQtyControllers();
     setState(() {
       isLoading = true;
       errorMessage = "";
@@ -272,6 +277,26 @@ class _InvC39ScreenState extends State<InvC39Screen> {
     final locatorId = locatorByItemKey[key]?.trim() ?? "";
     final lotNo = lotNoByItemKey[key]?.trim() ?? "";
 
+
+    final receiveQty = _getReceiveQty(item);
+
+    if (receiveQty <= 0) {
+      _showSnack(
+        message: "Qty 0 er beshi dite hobe",
+        color: Colors.red,
+      );
+      return;
+    }
+
+    if (receiveQty > item.quantity) {
+      _showSnack(
+        message:
+        "Qty ${_formatQty(item.quantity)} ${item.uomCode} er beshi hote parbe na",
+        color: Colors.red,
+      );
+      return;
+    }
+
     if (item.toOrganizationId <= 0) {
       _showSnack(message: "Receiving Org ID missing", color: Colors.red);
       return;
@@ -314,7 +339,7 @@ class _InvC39ScreenState extends State<InvC39Screen> {
         "p_locator_id": locatorId,
         "p_user_name": loggedUser.userId.toString(),
         "p_inventory_item_id": item.inventoryItemId.toString(),
-        "p_qty": _formatQty(item.quantity),
+        "p_qty": _formatQty(receiveQty),//_formatQty(item.quantity),
 
         /// PL/SQL side e empty/null handle korbe
         "p_receipt_source_code": "",
@@ -393,6 +418,14 @@ class _InvC39ScreenState extends State<InvC39Screen> {
         message: message,
         color: apiSuccess ? Colors.green : Colors.red,
       );
+
+      if (apiSuccess) {
+        await _getIntransitReceiveData(
+          organizationCode: customer.isNotEmpty ? customer : item.toOrg,
+          shipmentNumber: item.shipmentNumber,
+        );
+      }
+
     } catch (e, stackTrace) {
       _debugPrintLong("========== INTRANSIT RECEIVE POST ERROR ==========");
       _debugPrintLong("ERROR: $e");
@@ -955,6 +988,142 @@ class _InvC39ScreenState extends State<InvC39Screen> {
     return true;
   }
 
+
+
+  TextEditingController _qtyControllerForItem(IntransitShipmentItem item) {
+    final key = _itemKey(item);
+
+    return qtyControllerByItemKey.putIfAbsent(
+      key,
+          () => TextEditingController(text: _formatQty(item.quantity)),
+    );
+  }
+
+  void _disposeQtyControllers() {
+    for (final controller in qtyControllerByItemKey.values) {
+      controller.dispose();
+    }
+    qtyControllerByItemKey.clear();
+  }
+
+  double _getReceiveQty(IntransitShipmentItem item) {
+    final controller = _qtyControllerForItem(item);
+    return double.tryParse(controller.text.trim()) ?? 0;
+  }
+
+  void _onQtyChanged(IntransitShipmentItem item, String value) {
+    final key = _itemKey(item);
+    final controller = qtyControllerByItemKey[key];
+
+    final enteredQty = double.tryParse(value.trim());
+
+    setState(() {
+      receiveMessageByItemKey.remove(key);
+      receivedItemKeys.remove(key);
+    });
+
+    if (value.trim().isEmpty || enteredQty == null) return;
+
+    if (enteredQty > item.quantity) {
+      final maxQtyText = _formatQty(item.quantity);
+
+      controller?.value = TextEditingValue(
+        text: maxQtyText,
+        selection: TextSelection.collapsed(offset: maxQtyText.length),
+      );
+
+      _showSnack(
+        message:
+        "Qty ${_formatQty(item.quantity)} ${item.uomCode} er beshi hote parbe na",
+        color: Colors.red,
+      );
+    }
+  }
+
+
+  final Map<String, TextEditingController> qtyControllerByItemKey = {};
+
+  Widget _editableQtyRow({
+    required IntransitShipmentItem item,
+    required bool enabled,
+  }) {
+    final qtyController = _qtyControllerForItem(item);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 95,
+          child: Text(
+            "Qty:",
+            style: textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 110,
+          height: 40,
+          child: TextFormField(
+            controller: qtyController,
+            enabled: enabled,
+            keyboardType: const TextInputType.numberWithOptions(
+              decimal: true,
+            ),
+            inputFormatters: [
+              TextInputFormatter.withFunction(
+                    (oldValue, newValue) {
+                  final text = newValue.text.trim();
+
+                  if (text.isEmpty) return newValue;
+
+                  final validNumber = RegExp(r'^\d*\.?\d*$').hasMatch(text);
+
+                  if (!validNumber) return oldValue;
+
+                  return newValue;
+                },
+              ),
+            ],
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 8,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            onChanged: (value) => _onQtyChanged(item, value),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          item.uomCode.isEmpty ? "-" : item.uomCode,
+          style: textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            "Max: ${_formatQty(item.quantity)} ${item.uomCode}",
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(
+              color: Colors.grey.shade700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+
+
+
+
+
   String _extractApiMessage(String body, String defaultMessage) {
     if (body.trim().isEmpty) return defaultMessage;
 
@@ -981,6 +1150,7 @@ class _InvC39ScreenState extends State<InvC39Screen> {
   }
 
   void _clearData() {
+    _disposeQtyControllers();
     setState(() {
       rawQrText = "";
       delNo = "";
@@ -1149,12 +1319,20 @@ class _InvC39ScreenState extends State<InvC39Screen> {
                           title: "Item ID",
                           value: item.inventoryItemId.toString(),
                         ),
+                        // const SizedBox(height: 6),
+                        // _infoRow(
+                        //   title: "Qty",
+                        //   value:
+                        //   "${_formatQty(item.quantity)} ${item.uomCode}",
+                        // ),
+
                         const SizedBox(height: 6),
-                        _infoRow(
-                          title: "Qty",
-                          value:
-                          "${_formatQty(item.quantity)} ${item.uomCode}",
+                        _editableQtyRow(
+                          item: item,
+                          enabled: !isReceiving && !isReceived,
                         ),
+
+
                         if (locatorScanned) ...[
                           const SizedBox(height: 8),
                           _infoRow(
