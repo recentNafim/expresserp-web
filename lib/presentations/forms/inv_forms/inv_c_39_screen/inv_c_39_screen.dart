@@ -1319,6 +1319,9 @@ class _InvC39ScreenState extends State<InvC39Screen> {
                           title: "Item ID",
                           value: item.inventoryItemId.toString(),
                         ),
+
+
+
                         // const SizedBox(height: 6),
                         // _infoRow(
                         //   title: "Qty",
