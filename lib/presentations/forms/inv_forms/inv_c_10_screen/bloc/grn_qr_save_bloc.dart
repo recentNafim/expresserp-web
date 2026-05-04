@@ -26,7 +26,8 @@ final class GrnStockQrSave extends GrnQrSaveEvent {
 final class GrnQrSave extends GrnQrSaveEvent {
   final String userId;
   final int orgId;
-  final int itemId;
+  // final int itemId;
+  final String itemId;
   final num qty;
   final int poHeaderId;
 

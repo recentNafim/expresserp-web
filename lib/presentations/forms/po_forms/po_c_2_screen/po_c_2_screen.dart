@@ -523,7 +523,7 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                           GrnQrSave(
                             userId: loggedUser.userId,
                             orgId: selectedOrg.organizationId ?? 0,
-                            itemId: grnPo.itemId ?? 0,
+                            itemId: grnPo.itemId ?? "0",
                             poHeaderId: grnPo.poHeaderId ?? 0,
                             qty: qty,
                           ),

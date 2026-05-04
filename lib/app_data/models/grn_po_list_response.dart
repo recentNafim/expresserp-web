@@ -48,7 +48,8 @@ class GrnPO {
   final int? reqLineNo;
   final String? poNo;
   final int? poHeaderId;
-  final int? itemId;
+  // final int? itemId;
+  final String? itemId;
   final String? itemDescription;
   final num? quantity;
   final String? unitMeasLookupCode;
@@ -77,7 +78,8 @@ class GrnPO {
     int? reqLineNo,
     String? poNo,
     int? poHeaderId,
-    int? itemId,
+    // int? itemId,
+    String? itemId,
     String? itemDescription,
     double? quantity,
     String? unitMeasLookupCode,

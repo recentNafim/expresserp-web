@@ -427,7 +427,8 @@ abstract class DataRepo {
   Future<void> grnQrSave({
     required String userId,
     required int orgId,
-    required int itemId,
+    // required int itemId,
+    required String itemId,
     required num qty,
     required int poHeaderId,
   });
