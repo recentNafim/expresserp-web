@@ -199,25 +199,34 @@ class GrnPoListResponse {
 
 class GrnPO {
   final int? orgId;
+  final int? inventoryOrgId;
+
   final String? operationUnit;
   final String? requisitionNumber;
   final String? jobOrderNo;
   final String? reqNo;
   final int? reqLineNo;
+
   final String? poNo;
   final int? poHeaderId;
 
-  /// API response-er ITEM_ID.
-  /// Tomar response-e eta item code/segment1, example: 81305.
+  /// Response-er ITEM_ID. Eta display item code/segment1.
+  /// Example: 81305
   final String? itemId;
 
+  /// Response-er INVENTORY_ITEM_ID. Eta GrnQRSave API-r itemId parameter-e jabe.
+  /// Example: 1644061
+  final String? inventoryItemId;
+
   final String? itemDescription;
+  final num? goodQty;
   final num? quantity;
   final String? unitMeasLookupCode;
   final String? needByDate;
 
   GrnPO({
     this.orgId,
+    this.inventoryOrgId,
     this.operationUnit,
     this.requisitionNumber,
     this.jobOrderNo,
@@ -226,39 +235,27 @@ class GrnPO {
     this.poNo,
     this.poHeaderId,
     this.itemId,
+    this.inventoryItemId,
     this.itemDescription,
+    this.goodQty,
     this.quantity,
     this.unitMeasLookupCode,
     this.needByDate,
   });
 
-  /// Display/search er jonno item code.
-  /// Example: 81305
-  String get itemCodeForDisplay {
-    return itemId ?? "0";
+  String get itemCodeForDisplay => itemId ?? "0";
+
+  String get inventoryItemIdForSave {
+    return inventoryItemId ?? itemId ?? "0";
   }
 
-  /// GRN QR Save API-r itemId parameter-er jonno.
-  /// API parameter name itemId হলেও ekhane inventory_item_id pathate hobe.
-  ///
-  /// Current backend response-e inventory_item_id nei,
-  /// tai frontend-e mapping chara upay nai.
-  String get inventoryItemIdForSave {
-    final poHeader = poHeaderId?.toString() ?? "0";
-    final itemCode = itemId ?? "0";
-
-    final key = "$poHeader|$itemCode";
-
-    const Map<String, String> inventoryItemIdMap = {
-      // poHeaderId | itemCode : inventoryItemId
-      "3528509|81305": "1644061",
-    };
-
-    return inventoryItemIdMap[key] ?? itemCode;
+  int get orgIdForSave {
+    return inventoryOrgId ?? orgId ?? 0;
   }
 
   GrnPO copyWith({
     int? orgId,
+    int? inventoryOrgId,
     String? operationUnit,
     String? requisitionNumber,
     String? jobOrderNo,
@@ -267,13 +264,16 @@ class GrnPO {
     String? poNo,
     int? poHeaderId,
     String? itemId,
+    String? inventoryItemId,
     String? itemDescription,
+    num? goodQty,
     num? quantity,
     String? unitMeasLookupCode,
     String? needByDate,
   }) {
     return GrnPO(
       orgId: orgId ?? this.orgId,
+      inventoryOrgId: inventoryOrgId ?? this.inventoryOrgId,
       operationUnit: operationUnit ?? this.operationUnit,
       requisitionNumber: requisitionNumber ?? this.requisitionNumber,
       jobOrderNo: jobOrderNo ?? this.jobOrderNo,
@@ -282,7 +282,9 @@ class GrnPO {
       poNo: poNo ?? this.poNo,
       poHeaderId: poHeaderId ?? this.poHeaderId,
       itemId: itemId ?? this.itemId,
+      inventoryItemId: inventoryItemId ?? this.inventoryItemId,
       itemDescription: itemDescription ?? this.itemDescription,
+      goodQty: goodQty ?? this.goodQty,
       quantity: quantity ?? this.quantity,
       unitMeasLookupCode: unitMeasLookupCode ?? this.unitMeasLookupCode,
       needByDate: needByDate ?? this.needByDate,
@@ -298,6 +300,7 @@ class GrnPO {
   factory GrnPO.fromMap(Map<String, dynamic> json) {
     return GrnPO(
       orgId: _toInt(json["org_id"]),
+      inventoryOrgId: _toInt(json["inventory_org_id"] ?? json["INVENTORY_ORG_ID"]),
       operationUnit: json["Operation_Unit"]?.toString(),
       requisitionNumber: json["Requisition_Number"]?.toString(),
       jobOrderNo: json["JOB_ORDER_NO"]?.toString(),
@@ -306,7 +309,9 @@ class GrnPO {
       poNo: json["po_no"]?.toString(),
       poHeaderId: _toInt(json["po_header_id"]),
       itemId: json["ITEM_ID"]?.toString(),
+      inventoryItemId: json["INVENTORY_ITEM_ID"]?.toString(),
       itemDescription: json["ITEM_DESCRIPTION"]?.toString(),
+      goodQty: _toNum(json["GOOD_QTY"]),
       quantity: _toNum(json["QUANTITY"]),
       unitMeasLookupCode: json["UNIT_MEAS_LOOKUP_CODE"]?.toString(),
       needByDate: json["NEED_BY_DATE"]?.toString(),
@@ -316,6 +321,7 @@ class GrnPO {
   Map<String, dynamic> toMap() {
     return {
       "org_id": orgId,
+      "inventory_org_id": inventoryOrgId,
       "Operation_Unit": operationUnit,
       "Requisition_Number": requisitionNumber,
       "JOB_ORDER_NO": jobOrderNo,
@@ -324,7 +330,9 @@ class GrnPO {
       "po_no": poNo,
       "po_header_id": poHeaderId,
       "ITEM_ID": itemId,
+      "INVENTORY_ITEM_ID": inventoryItemId,
       "ITEM_DESCRIPTION": itemDescription,
+      "GOOD_QTY": goodQty,
       "QUANTITY": quantity,
       "UNIT_MEAS_LOOKUP_CODE": unitMeasLookupCode,
       "NEED_BY_DATE": needByDate,
@@ -335,8 +343,9 @@ class GrnPO {
   String toString() {
     return 'PoNo: $poNo, '
         'OrgId: $orgId, '
-        'ItemCode: $itemCodeForDisplay, '
-        'SaveItemId: $inventoryItemIdForSave, '
+        'InventoryOrgId: $inventoryOrgId, '
+        'ItemCode: $itemId, '
+        'InventoryItemId: $inventoryItemId, '
         'Description: $itemDescription, '
         'Qty: $quantity';
   }

@@ -524,17 +524,30 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 num.tryParse(quantityTextController.text.trim()) ??
                                 (grnPo.quantity ?? 0);
 
-                        final saveOrgId = selectedOrg.organizationId ?? 0;
-                        final saveItemId = grnPo.inventoryItemIdForSave;
+                        if ((grnPo.inventoryItemId ?? '').trim().isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text("Inventory Item ID missing from PO list response"),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
+                        final saveOrgId = selectedOrg.organizationId ?? grnPo.inventoryOrgId ?? 0;
+                        final saveItemId = grnPo.inventoryItemId ?? "0";
                         final poHeaderId = grnPo.poHeaderId ?? 0;
 
                         debugPrint("========== FINAL GRN QR SAVE DATA ==========");
                         debugPrint("selected OU ID       : ${selectedOu.organizationId}");
                         debugPrint("selected Org ID      : ${selectedOrg.organizationId}");
                         debugPrint("PO orgId             : ${grnPo.orgId}");
-                        debugPrint("PO itemCode          : ${grnPo.itemCodeForDisplay}");
-                        debugPrint("Save inventoryItemId : $saveItemId");
+                        debugPrint("PO inventoryOrgId    : ${grnPo.inventoryOrgId}");
+                        debugPrint("PO itemCode          : ${grnPo.itemId}");
+                        debugPrint("PO inventoryItemId   : ${grnPo.inventoryItemId}");
                         debugPrint("PO poHeaderId        : $poHeaderId");
+                        debugPrint("Save orgId           : $saveOrgId");
+                        debugPrint("Save itemId          : $saveItemId");
                         debugPrint("Save qty             : $qty");
                         debugPrint("============================================");
 
