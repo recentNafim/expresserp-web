@@ -452,20 +452,26 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
               BlocBuilder<GrnQrSaveBloc, GrnQrSaveState>(
                 builder: (context, state) {
                   return ElevatedButton(
+
+
                     // onPressed: () {
                     //   if (_fromKey.currentState!.validate()) {
                     //     final selectedOu = context
                     //         .read<VariableStateHandlerCubit<OperationUnit>>()
                     //         .state;
                     //
+                    //     final selectedOrg = context
+                    //         .read<VariableStateHandlerCubit<UserOrg>>()
+                    //         .state;
+                    //
                     //     final grnPo = context
                     //         .read<VariableStateHandlerCubit<GrnPO>>()
                     //         .state;
                     //
-                    //     if (selectedOu == null || grnPo == null) {
+                    //     if (selectedOu == null || selectedOrg == null || grnPo == null) {
                     //       ScaffoldMessenger.of(context).showSnackBar(
                     //         const SnackBar(
-                    //           content: Text("Please select OU and PO"),
+                    //           content: Text("Please select OU, Org and PO"),
                     //           backgroundColor: Colors.red,
                     //         ),
                     //       );
@@ -480,15 +486,14 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                     //     context.read<GrnQrSaveBloc>().add(
                     //       GrnQrSave(
                     //         userId: loggedUser.userId,
-                    //         orgId: selectedOu.organizationId ?? 0,
-                    //         itemId: grnPo.itemId ?? 0,
+                    //         orgId: selectedOrg.organizationId ?? 0,
+                    //         itemId: grnPo.itemId ?? "0",
                     //         poHeaderId: grnPo.poHeaderId ?? 0,
                     //         qty: qty,
                     //       ),
                     //     );
                     //   }
                     // },
-
 
                     onPressed: () {
                       if (_fromKey.currentState!.validate()) {
@@ -519,12 +524,26 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                 num.tryParse(quantityTextController.text.trim()) ??
                                 (grnPo.quantity ?? 0);
 
+                        final saveOrgId = selectedOrg.organizationId ?? 0;
+                        final saveItemId = grnPo.inventoryItemIdForSave;
+                        final poHeaderId = grnPo.poHeaderId ?? 0;
+
+                        debugPrint("========== FINAL GRN QR SAVE DATA ==========");
+                        debugPrint("selected OU ID       : ${selectedOu.organizationId}");
+                        debugPrint("selected Org ID      : ${selectedOrg.organizationId}");
+                        debugPrint("PO orgId             : ${grnPo.orgId}");
+                        debugPrint("PO itemCode          : ${grnPo.itemCodeForDisplay}");
+                        debugPrint("Save inventoryItemId : $saveItemId");
+                        debugPrint("PO poHeaderId        : $poHeaderId");
+                        debugPrint("Save qty             : $qty");
+                        debugPrint("============================================");
+
                         context.read<GrnQrSaveBloc>().add(
                           GrnQrSave(
                             userId: loggedUser.userId,
-                            orgId: selectedOrg.organizationId ?? 0,
-                            itemId: grnPo.itemId ?? "0",
-                            poHeaderId: grnPo.poHeaderId ?? 0,
+                            orgId: saveOrgId,
+                            itemId: saveItemId,
+                            poHeaderId: poHeaderId,
                             qty: qty,
                           ),
                         );

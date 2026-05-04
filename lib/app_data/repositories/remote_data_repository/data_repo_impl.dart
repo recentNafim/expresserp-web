@@ -1760,39 +1760,87 @@ class DataRepoImpl implements DataRepo {
     }
   }
 
+  // @override
+  // Future<void> grnQrSave({
+  //   required String userId,
+  //   required int orgId,
+  //   // required int itemId,
+  //   required String itemId,
+  //   required num qty,
+  //   required int poHeaderId,
+  // }) async {
+  //
+  //
+  //   debugPrint("++++++++++ orgId: $orgId++++++++++++++++++++++++++");
+  //   debugPrint("++++++++++ itemId: $itemId++++++++++++++++++++++++++");
+  //   debugPrint("++++++++++qty : $qty++++++++++++++++++++++++++");
+  //   debugPrint("++++++++++userId : $userId++++++++++++++++++++++++++");
+  //   debugPrint("++++++++++poHeaderId : $poHeaderId++++++++++++++++++++++++++");
+  //
+  //
+  //
+  //   var response = await httpService.putCall(
+  //     endPoint: ApiEndPoints.getGrnQrSave,
+  //     parameters: {
+  //       "orgId": orgId,
+  //       "itemId": itemId,
+  //       "poHeaderId": poHeaderId,
+  //       "qty": qty,
+  //       "userId": userId,
+  //       'qtype': "GRN_QR",
+  //     },
+  //   );
+  //
+  //   debugPrint("++++++++++Response : $response++++++++++++++++++++++++++");
+  //   var decoderRes = GenericResponse.fromJson(response);
+  //   if (decoderRes.statusCode != 200) {
+  //     throw ApiDataException(decoderRes.errorMessage);
+  //   }
+  // }
+
+
+
+
+
   @override
   Future<void> grnQrSave({
     required String userId,
     required int orgId,
-    // required int itemId,
     required String itemId,
     required num qty,
     required int poHeaderId,
   }) async {
+    final params = {
+      "orgId": orgId.toString(),
+      "poHeaderId": poHeaderId.toString(),
+      "itemId": itemId.toString(),
+      "userId": userId.toString(),
+      "qty": qty.toString(),
+      "V_out": "null",
+      "qtype": "GRN_QR",
+    };
 
-
-    debugPrint("++++++++++ orgId: $orgId++++++++++++++++++++++++++");
-    debugPrint("++++++++++ itemId: $itemId++++++++++++++++++++++++++");
-    debugPrint("++++++++++qty : $qty++++++++++++++++++++++++++");
-    debugPrint("++++++++++userId : $userId++++++++++++++++++++++++++");
-    debugPrint("++++++++++poHeaderId : $poHeaderId++++++++++++++++++++++++++");
-
-
+    debugPrint("++++++++++ GRN QR SAVE PARAMS ++++++++++");
+    debugPrint("orgId      : ${params["orgId"]}");
+    debugPrint("poHeaderId : ${params["poHeaderId"]}");
+    debugPrint("itemId     : ${params["itemId"]}");
+    debugPrint("userId     : ${params["userId"]}");
+    debugPrint("qty        : ${params["qty"]}");
+    debugPrint("V_out      : ${params["V_out"]}");
+    debugPrint("qtype      : ${params["qtype"]}");
+    debugPrint("++++++++++++++++++++++++++++++++++++++++");
 
     var response = await httpService.putCall(
       endPoint: ApiEndPoints.getGrnQrSave,
-      parameters: {
-        "orgId": orgId,
-        "itemId": itemId,
-        "poHeaderId": poHeaderId,
-        "qty": qty,
-        "userId": userId,
-        'qtype': "GRN_QR",
-      },
+      parameters: params,
     );
 
-    debugPrint("++++++++++Response : $response++++++++++++++++++++++++++");
+    debugPrint("++++++++++ GRN QR SAVE RESPONSE ++++++++++");
+    debugPrint(response.toString());
+    debugPrint("++++++++++++++++++++++++++++++++++++++++++");
+
     var decoderRes = GenericResponse.fromJson(response);
+
     if (decoderRes.statusCode != 200) {
       throw ApiDataException(decoderRes.errorMessage);
     }
