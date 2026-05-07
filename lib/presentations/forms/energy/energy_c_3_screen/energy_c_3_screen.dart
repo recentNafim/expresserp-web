@@ -1,10 +1,10 @@
 //
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
 // import 'package:flutter_bloc/flutter_bloc.dart';
+// import 'package:http/http.dart' as http;
 // import 'package:mobile_scanner/mobile_scanner.dart';
 // import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 // import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
@@ -34,6 +34,9 @@
 //
 //   final MobileScannerController _scannerController = MobileScannerController();
 //
+//   static const String _saveApiUrl =
+//       'https://ego.rflgroupbd.com:8077/ords/rpro/energy/record';
+//
 //   bool _isSaving = false;
 //   bool _isFetchingMachine = false;
 //
@@ -42,8 +45,8 @@
 //
 //   @override
 //   void initState() {
-//     super.initState();
 //     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+//     super.initState();
 //   }
 //
 //   @override
@@ -151,21 +154,6 @@
 //     return text.isEmpty ? fallback : text;
 //   }
 //
-//   String _safeLoggedUserValue(List<String> keys, {String fallback = ""}) {
-//     try {
-//       final jsonMap = loggedUser.toJson();
-//       for (final key in keys) {
-//         final val = jsonMap[key];
-//         if (val != null && val.toString().trim().isNotEmpty) {
-//           return val.toString().trim();
-//         }
-//       }
-//       return fallback;
-//     } catch (_) {
-//       return fallback;
-//     }
-//   }
-//
 //   Future<void> _saveReading() async {
 //     if (!_formKey.currentState!.validate()) return;
 //
@@ -189,14 +177,51 @@
 //         "capacity": _value("capacity", fallback: ""),
 //         "unit": _value("unit", fallback: ""),
 //         "reading": _readingController.text.trim(),
-//         "scanned_qr_data": _rawQrData,
-//         "entry_by":
-//         _safeLoggedUserValue(["USER_ID", "userid", "user_id", "ID"]),
+//         "entry_by": loggedUser.userId.toString(),
 //       };
 //
 //       debugPrint("ENERGY C3 SAVE PAYLOAD => ${jsonEncode(payload)}");
 //
-//       // TODO: API call here
+//       final response = await http.post(
+//         Uri.parse(_saveApiUrl),
+//         headers: const {
+//           "Content-Type": "application/json",
+//           "Accept": "application/json",
+//         },
+//         body: jsonEncode(payload),
+//       );
+//
+//       debugPrint("ENERGY C3 SAVE STATUS => ${response.statusCode}");
+//       debugPrint("ENERGY C3 SAVE BODY => ${response.body}");
+//
+//       final responseBody = response.body.trim();
+//
+//       if (response.statusCode < 200 || response.statusCode >= 300) {
+//         throw Exception("HTTP ${response.statusCode}: $responseBody");
+//       }
+//
+//       if (responseBody.isEmpty) {
+//         throw Exception("Empty response from server");
+//       }
+//
+//       final lowerBody = responseBody.toLowerCase();
+//       if (lowerBody.contains('<html') || lowerBody.contains('<!doctype html')) {
+//         throw Exception("Server returned HTML instead of JSON");
+//       }
+//
+//       final decoded = jsonDecode(responseBody);
+//
+//       if (decoded is! Map<String, dynamic>) {
+//         throw Exception("Invalid response format");
+//       }
+//
+//       final statusCode = decoded["status_code"];
+//       if (statusCode != 200) {
+//         throw Exception(
+//           (decoded["error_message"] ?? decoded["message"] ?? "Save failed")
+//               .toString(),
+//         );
+//       }
 //
 //       if (!mounted) return;
 //
@@ -283,9 +308,8 @@
 //
 //     final capacity = _value("capacity");
 //     final unit = _value("unit", fallback: "");
-//     final capacityText = unit.trim().isEmpty || unit == "-"
-//         ? capacity
-//         : "$capacity $unit";
+//     final capacityText =
+//     unit.trim().isEmpty || unit == "-" ? capacity : "$capacity $unit";
 //
 //     return Card(
 //       elevation: 2,
@@ -397,7 +421,10 @@
 //                   child: CircularProgressIndicator(strokeWidth: 2),
 //                 )
 //                     : const Icon(Icons.save),
-//                 label: Text(_isSaving ? "Saving..." : "Save",style: TextStyle(color: Colors.white),),
+//                 label: Text(
+//                   _isSaving ? "Saving..." : "Save",
+//                   style: const TextStyle(color: Colors.white),
+//                 ),
 //               ),
 //             ),
 //           ],
@@ -422,8 +449,7 @@
 //                     child: ReadQrWidget(
 //                       qrType:
 //                       _isFetchingMachine ? "Fetching..." : "Machine QR",
-//                       onPressed:
-//                       _isFetchingMachine ? null : _scanMachineQr,
+//                       onPressed: _isFetchingMachine ? null : _scanMachineQr,
 //                     ),
 //                   ),
 //                 ],
@@ -442,6 +468,8 @@
 //     );
 //   }
 // }
+
+
 
 
 
@@ -482,7 +510,8 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
   late UserInfoModel loggedUser;
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _readingController = TextEditingController();
+
+  final Map<String, TextEditingController> _readingControllers = {};
 
   final MobileScannerController _scannerController = MobileScannerController();
 
@@ -495,17 +524,158 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
   String _rawQrData = "";
   Map<String, dynamic>? _machineData;
 
+  final List<_EnergyReadingField> _readingFields = [
+    _EnergyReadingField(
+      keyName: "voltage",
+      label: "Voltage",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "pf",
+      label: "P.F",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "amp",
+      label: "Amp",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "power",
+      label: "Power",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "rh",
+      label: "R/H",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "mwh",
+      label: "MWh",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "winding",
+      label: "Winding",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "bearing",
+      label: "Bearing",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "speed",
+      label: "Speed",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "coolant_temp",
+      label: "Coolant Temp",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "coolant_pressure",
+      label: "Coolant Pressure",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "exhaust",
+      label: "Exhaust",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "manifold",
+      label: "Manifold",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "oil_temp",
+      label: "Oil Temp",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "oil_pressure",
+      label: "Oil Pressure",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "fuel_valve",
+      label: "Fuel Valve",
+    ),
+    _EnergyReadingField(
+      keyName: "throttle_position",
+      label: "Throttle Position",
+    ),
+    _EnergyReadingField(
+      keyName: "ofd_pressure",
+      label: "O.F.D pressure",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "second_time",
+      label: "Time",
+      isTimePicker: true,
+    ),
+    _EnergyReadingField(
+      keyName: "battery_voltage",
+      label: "Battery voltage",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "cylinder_temperature",
+      label: "CYLINDER TEMPERATURE(°C)",
+      keyboardType: TextInputType.numberWithOptions(decimal: true),
+      isNumeric: true,
+    ),
+    _EnergyReadingField(
+      keyName: "remarks",
+      label: "Remarks",
+      isRequired: false,
+    ),
+  ];
+
   @override
   void initState() {
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     super.initState();
+
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+
+    for (final field in _readingFields) {
+      _readingControllers[field.keyName] = TextEditingController();
+    }
   }
 
   @override
   void dispose() {
-    _readingController.dispose();
+    for (final controller in _readingControllers.values) {
+      controller.dispose();
+    }
+
     _scannerController.dispose();
     super.dispose();
+  }
+
+  TextEditingController _controller(String key) {
+    return _readingControllers[key]!;
   }
 
   Future<void> _scanMachineQr() async {
@@ -547,6 +717,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
       );
     } catch (e) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text("QR scan failed: $e"),
@@ -584,8 +755,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
           "type": type,
           "capacity": capacity,
           "unit": unit,
-          "is_api_enabled":
-          (decoded["isApiEnabled"] ?? "").toString().trim(),
+          "is_api_enabled": (decoded["isApiEnabled"] ?? "").toString().trim(),
           "api_url": (decoded["apiUrl"] ?? "").toString().trim(),
           "entry_by": (decoded["entryBy"] ?? "").toString().trim(),
           "print_date": (decoded["printDate"] ?? "").toString().trim(),
@@ -602,8 +772,43 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
   String _value(String key, {String fallback = "-"}) {
     final val = _machineData?[key];
     if (val == null) return fallback;
+
     final text = val.toString().trim();
     return text.isEmpty ? fallback : text;
+  }
+
+  Future<void> _pickTime(String key) async {
+    FocusScope.of(context).unfocus();
+
+    final TimeOfDay? pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.now(),
+    );
+
+    if (pickedTime == null) return;
+
+    final hour = pickedTime.hour.toString().padLeft(2, '0');
+    final minute = pickedTime.minute.toString().padLeft(2, '0');
+
+    setState(() {
+      _controller(key).text = "$hour:$minute";
+    });
+  }
+
+  Map<String, dynamic> _buildReadingPayload() {
+    final data = <String, dynamic>{};
+
+    for (final field in _readingFields) {
+      data[field.keyName] = _controller(field.keyName).text.trim();
+    }
+
+    return data;
+  }
+
+  void _clearReadingInputs() {
+    for (final controller in _readingControllers.values) {
+      controller.clear();
+    }
   }
 
   Future<void> _saveReading() async {
@@ -628,7 +833,9 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
         "type": _value("type", fallback: ""),
         "capacity": _value("capacity", fallback: ""),
         "unit": _value("unit", fallback: ""),
-        "reading": _readingController.text.trim(),
+
+        ..._buildReadingPayload(),
+
         "entry_by": loggedUser.userId.toString(),
       };
 
@@ -668,6 +875,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
       }
 
       final statusCode = decoded["status_code"];
+
       if (statusCode != 200) {
         throw Exception(
           (decoded["error_message"] ?? decoded["message"] ?? "Save failed")
@@ -685,7 +893,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
       );
 
       setState(() {
-        _readingController.clear();
+        _clearReadingInputs();
         _rawQrData = "";
         _machineData = null;
       });
@@ -709,7 +917,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
     setState(() {
       _rawQrData = "";
       _machineData = null;
-      _readingController.clear();
+      _clearReadingInputs();
     });
   }
 
@@ -760,6 +968,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
 
     final capacity = _value("capacity");
     final unit = _value("unit", fallback: "");
+
     final capacityText =
     unit.trim().isEmpty || unit == "-" ? capacity : "$capacity $unit";
 
@@ -822,6 +1031,48 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
     );
   }
 
+  Widget _buildReadingInput(_EnergyReadingField field) {
+    return TextFormField(
+      controller: _controller(field.keyName),
+      readOnly: field.isTimePicker,
+      onTap: field.isTimePicker ? () => _pickTime(field.keyName) : null,
+      keyboardType: field.keyboardType,
+      textInputAction: TextInputAction.next,
+      decoration: InputDecoration(
+        labelText: field.label,
+        hintText:
+        field.isTimePicker ? "Select ${field.label}" : "Enter ${field.label}",
+        prefixIcon: Icon(
+          field.isTimePicker ? Icons.access_time : Icons.edit_note,
+          size: 20,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+      ),
+      validator: (value) {
+        final v = (value ?? '').trim();
+
+        if (field.isRequired && v.isEmpty) {
+          return "${field.label} is required";
+        }
+
+        if (v.isEmpty) return null;
+
+        if (field.isNumeric && double.tryParse(v) == null) {
+          return "Enter valid ${field.label}";
+        }
+
+        return null;
+      },
+    );
+  }
+
   Widget _buildReadingSection() {
     return Card(
       elevation: 2,
@@ -834,30 +1085,24 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "Enter Machine Reading",
+              "Enter Generator Reading",
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _readingController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: "Machine Reading",
-                hintText: "Enter current reading",
-                prefixIcon: const Icon(Icons.edit_note),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _readingFields.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 12,
+                childAspectRatio: 2.8,
               ),
-              validator: (value) {
-                final v = (value ?? '').trim();
-                if (v.isEmpty) return "Reading is required";
-                final reading = double.tryParse(v);
-                if (reading == null) return "Enter valid numeric reading";
-                if (reading < 0) return "Reading cannot be negative";
-                return null;
+              itemBuilder: (context, index) {
+                return _buildReadingInput(_readingFields[index]);
               },
             ),
             const SizedBox(height: 14),
@@ -899,8 +1144,7 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
                 children: [
                   Expanded(
                     child: ReadQrWidget(
-                      qrType:
-                      _isFetchingMachine ? "Fetching..." : "Machine QR",
+                      qrType: _isFetchingMachine ? "Fetching..." : "Machine QR",
                       onPressed: _isFetchingMachine ? null : _scanMachineQr,
                     ),
                   ),
@@ -920,3 +1164,23 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
     );
   }
 }
+
+class _EnergyReadingField {
+  final String keyName;
+  final String label;
+  final TextInputType keyboardType;
+  final bool isRequired;
+  final bool isTimePicker;
+  final bool isNumeric;
+
+  const _EnergyReadingField({
+    required this.keyName,
+    required this.label,
+    this.keyboardType = TextInputType.text,
+    this.isRequired = true,
+    this.isTimePicker = false,
+    this.isNumeric = false,
+  });
+}
+
+

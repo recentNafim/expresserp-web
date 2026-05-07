@@ -109,7 +109,7 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
                             CommonTextFieldWidget(
                               focusNode: staffIDFocusNode,
                               controller: staffIDTextController,
-                              keyboardType: TextInputType.phone,
+                              keyboardType: TextInputType.text,
                               labelText: "Staff Id",
                               validator: (value) {
                                 if (value == null || value.isEmpty) {

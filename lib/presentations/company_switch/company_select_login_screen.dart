@@ -273,7 +273,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                                         CommonTextFieldWidget(
                                           focusNode: staffIDFocusNode,
                                           controller: staffIDTextController,
-                                          keyboardType: TextInputType.phone,
+                                          keyboardType: TextInputType.text,
                                           labelText: "Staff Id",
                                           validator: (value) {
                                             final v = value?.trim() ?? "";

@@ -9,7 +9,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
-import '../energy_c_2_screen/models/energy_C2_label_data.dart';
+import '../models/energy_C2_label_data.dart';
+
+
 
 class EnergyC2PdfService {
   static PdfPageFormat get _pageFormat => PdfPageFormat.standard.copyWith(
