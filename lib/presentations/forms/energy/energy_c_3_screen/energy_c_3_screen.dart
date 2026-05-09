@@ -1042,10 +1042,10 @@ class _EnergyC3Screen extends State<EnergyC3Screen> {
         labelText: field.label,
         hintText:
         field.isTimePicker ? "Select ${field.label}" : "Enter ${field.label}",
-        prefixIcon: Icon(
-          field.isTimePicker ? Icons.access_time : Icons.edit_note,
-          size: 20,
-        ),
+        // prefixIcon: Icon(
+        //   field.isTimePicker ? Icons.access_time : Icons.edit_note,
+        //   size: 20,
+        // ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
         ),
