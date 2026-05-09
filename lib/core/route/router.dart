@@ -641,10 +641,10 @@ class AppNavigation {
 
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
-        path: InvC18Screen.routePath,
-        name: InvC18Screen.routeName,
+        path: "/INV-C-18-SCREEN",//InvC18Screen.routePath,
+        name: "INV-C-18-SCREEN",//InvC18Screen.routeName,
         builder: (context, state) {
-          return InvC18Screen(fromName: state.extra as String);
+          return OpmC19Screen(fromName: state.extra as String);
         },
       ),
 
