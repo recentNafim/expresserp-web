@@ -342,10 +342,10 @@ class GrnPO {
   @override
   String toString() {
     return 'PoNo: $poNo, '
-        'OrgId: $orgId, '
-        'InventoryOrgId: $inventoryOrgId, '
+        // 'OrgId: $orgId, '
+        // 'InventoryOrgId: $inventoryOrgId, '
         'ItemCode: $itemId, '
-        'InventoryItemId: $inventoryItemId, '
+        // 'InventoryItemId: $inventoryItemId, '
         'Description: $itemDescription, '
         'Qty: $quantity';
   }
