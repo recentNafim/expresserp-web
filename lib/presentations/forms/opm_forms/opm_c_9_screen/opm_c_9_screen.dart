@@ -101,6 +101,58 @@ class _OpmC9ScreenBodyState extends State<OpmC9ScreenBody>
   }
 }
 
+// class CompleteTab extends StatefulWidget {
+//   const CompleteTab({super.key});
+//
+//   @override
+//   State<CompleteTab> createState() => _CompleteTabState();
+// }
+//
+// class _CompleteTabState extends State<CompleteTab> {
+//   late UserInfoModel loggedUser;
+//   @override
+//   void initState() {
+//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+//     context.read<BatchCompListBloc>().add(
+//       GetBatchCompData(userId: loggedUser.userId),
+//     );
+//     super.initState();
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Column(
+//       children: [
+//         const SizedBox(height: 15),
+//         Expanded(
+//           child: BlocBuilder<BatchCompListBloc, BatchCompListState>(
+//             builder: (context, state) {
+//               if (state.fetchStatus == RequestStatus.loading) {
+//                 return const Center(child: CircularProgressIndicator());
+//               }
+//               if (state.fetchStatus == RequestStatus.success) {
+//                 return ListView.separated(
+//                   itemBuilder: (context, index) {
+//                     var data = state.batchCompData[index];
+//                     return CompleteWidget(data: data);
+//                   },
+//                   separatorBuilder: (context, index) =>
+//                       const SizedBox(height: 10),
+//                   itemCount: state.batchCompData.length,
+//                 );
+//               }
+//               return Container();
+//             },
+//           ),
+//         ),
+//       ],
+//     );
+//   }
+// }
+
+
+
+
 class CompleteTab extends StatefulWidget {
   const CompleteTab({super.key});
 
@@ -110,6 +162,10 @@ class CompleteTab extends StatefulWidget {
 
 class _CompleteTabState extends State<CompleteTab> {
   late UserInfoModel loggedUser;
+
+  final TextEditingController _searchController = TextEditingController();
+  String _searchText = "";
+
   @override
   void initState() {
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
@@ -120,27 +176,113 @@ class _CompleteTabState extends State<CompleteTab> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String _safeText(dynamic value) {
+    return (value ?? "").toString().toLowerCase().trim();
+  }
+
+  List<BatchCompData> _getFilteredList(List<BatchCompData> list) {
+    final query = _searchText.toLowerCase().trim();
+
+    if (query.isEmpty) {
+      return list;
+    }
+
+    return list.where((item) {
+      final itemName = _safeText(item.itemName);
+      final batchNo = _safeText(item.batchNo);
+      final orgCode = _safeText(item.orgCode);
+
+      return itemName.contains(query) ||
+          batchNo.contains(query) ||
+          orgCode.contains(query);
+    }).toList();
+  }
+
+  Widget _buildSearchField() {
+    return TextField(
+      controller: _searchController,
+      onChanged: (value) {
+        setState(() {
+          _searchText = value;
+        });
+      },
+      decoration: InputDecoration(
+        hintText: "Search by Item Name, Batch No, ORG Code",
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searchText.isNotEmpty
+            ? IconButton(
+          icon: const Icon(Icons.close),
+          onPressed: () {
+            _searchController.clear();
+            setState(() {
+              _searchText = "";
+            });
+          },
+        )
+            : null,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: appTheme.primary, width: 1.5),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         const SizedBox(height: 15),
+
+        _buildSearchField(),
+
+        const SizedBox(height: 10),
+
         Expanded(
           child: BlocBuilder<BatchCompListBloc, BatchCompListState>(
             builder: (context, state) {
               if (state.fetchStatus == RequestStatus.loading) {
                 return const Center(child: CircularProgressIndicator());
               }
+
               if (state.fetchStatus == RequestStatus.success) {
+                final filteredList = _getFilteredList(state.batchCompData);
+
+                if (filteredList.isEmpty) {
+                  return const Center(
+                    child: Text("No data found"),
+                  );
+                }
+
                 return ListView.separated(
                   itemBuilder: (context, index) {
-                    var data = state.batchCompData[index];
+                    var data = filteredList[index];
                     return CompleteWidget(data: data);
                   },
                   separatorBuilder: (context, index) =>
-                      const SizedBox(height: 10),
-                  itemCount: state.batchCompData.length,
+                  const SizedBox(height: 10),
+                  itemCount: filteredList.length,
                 );
               }
+
+              if (state.fetchStatus == RequestStatus.failure) {
+                return Center(
+                  child: Text(state.error.toString()),
+                );
+              }
+
               return Container();
             },
           ),

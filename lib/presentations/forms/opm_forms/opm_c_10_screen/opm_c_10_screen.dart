@@ -70,6 +70,25 @@ class _OpmC10ScreenBodyState extends State<OpmC10ScreenBody> {
           padding: const EdgeInsets.symmetric(horizontal: 15),
           child: Column(
             children: [
+
+              TextField(
+                onChanged: (value) {
+                  context.read<BatchCloseDataBloc>().add(
+                    SearchBatchCloseData(searchText: value),
+                  );
+                },
+                decoration: InputDecoration(
+                  hintText: "Search by Item Name, Batch No, ORG Code",
+                  prefixIcon: const Icon(Icons.search),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
               const SizedBox(
                 height: 15,
               ),
