@@ -1333,14 +1333,14 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                "OPM39 User Location",
-                style: t.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(height: 12),
+              // Text(
+              //   "OPM39 User Location",
+              //   style: t.titleLarge?.copyWith(
+              //     fontWeight: FontWeight.bold,
+              //   ),
+              // ),
+              //
+              // const SizedBox(height: 12),
 
               _buildCategoryDropdown(),
 
