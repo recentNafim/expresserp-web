@@ -695,7 +695,7 @@ class _IsoShipmentPdfPageState extends State<IsoShipmentPdfPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text("ISO Shipment PDF - $_targetLabel"),
+        title: Text("IoT Shipment PDF - $_targetLabel"),
         actions: [
           PopupMenuButton<PrintTarget>(
             tooltip: "Select Print Type",
