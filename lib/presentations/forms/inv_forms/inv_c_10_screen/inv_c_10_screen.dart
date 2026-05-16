@@ -159,6 +159,11 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
                       ],
                     ),
                     const SizedBox(height: 10),
+
+
+
+
+
                     Row(
                       children: [
                         Expanded(
@@ -192,6 +197,11 @@ class _InvC10ScreenBodyState extends State<InvC10ScreenBody> {
                         ),
                       ],
                     ),
+
+
+
+
+
                     BlocConsumer<ItemStockListBloc, ItemStockListState>(
                       buildWhen: (previous, current) {
                         return previous.selectedValue != current.selectedValue;

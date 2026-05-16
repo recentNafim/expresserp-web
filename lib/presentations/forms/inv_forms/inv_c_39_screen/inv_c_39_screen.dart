@@ -343,13 +343,13 @@ class _InvC39ScreenState extends State<InvC39Screen> {
       return;
     }
 
-    if (item.lotControlCode == 2 && lotNo.isEmpty) {
-      _showSnack(
-        message: "Lot QR scan required for this item",
-        color: Colors.red,
-      );
-      return;
-    }
+    // if (item.lotControlCode == 2 && lotNo.isEmpty) {
+    //   _showSnack(
+    //     message: "Lot QR scan required for this item",
+    //     color: Colors.red,
+    //   );
+    //   return;
+    // }
 
     setState(() {
       receivingItemKeys.add(key);
@@ -1168,19 +1168,36 @@ class _InvC39ScreenState extends State<InvC39Screen> {
     });
   }
 
+  // bool _isReceiveReady(IntransitShipmentItem item) {
+  //   final key = _itemKey(item);
+  //   final locatorId = locatorByItemKey[key] ?? "";
+  //   final lotNo = lotNoByItemKey[key] ?? "";
+  //
+  //   if (locatorId.isEmpty) return false;
+  //
+  //   if (item.lotControlCode == 2) {
+  //     return lotNo.isNotEmpty;
+  //   }
+  //
+  //   return true;
+  // }
+
+
+
+
   bool _isReceiveReady(IntransitShipmentItem item) {
     final key = _itemKey(item);
     final locatorId = locatorByItemKey[key] ?? "";
-    final lotNo = lotNoByItemKey[key] ?? "";
 
-    if (locatorId.isEmpty) return false;
-
-    if (item.lotControlCode == 2) {
-      return lotNo.isNotEmpty;
-    }
-
-    return true;
+    // Lot scan optional.
+    // Receive button enable hobe sudhu locator scan thaklei.
+    return locatorId.trim().isNotEmpty;
   }
+
+
+
+
+
 
   void _showSnack({
     required String message,
@@ -1339,13 +1356,28 @@ class _InvC39ScreenState extends State<InvC39Screen> {
                             value: locatorId,
                           ),
                         ],
+
+
+
+                        // if (item.lotControlCode == 2) ...[
+                        //   const SizedBox(height: 8),
+                        //   _infoRow(
+                        //     title: "Lot No",
+                        //     value: lotNo,
+                        //   ),
+                        // ],
+
                         if (item.lotControlCode == 2) ...[
                           const SizedBox(height: 8),
                           _infoRow(
-                            title: "Lot No",
+                            title: "Lot No Optional",
                             value: lotNo,
                           ),
                         ],
+
+
+
+
                         if (receiveMessage.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text(

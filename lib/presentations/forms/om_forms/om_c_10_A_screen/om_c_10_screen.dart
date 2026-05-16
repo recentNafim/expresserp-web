@@ -20,6 +20,8 @@ import '../../../../app_data/models/depot_model.dart';
 import '../../../../common_widgets/custom_dropdown_search.dart';
 import 'bloc/shipment_item_bloc.dart';
 import 'bloc/widgets/iso_shipment_print.dart';
+import 'bloc/widgets/read_qrInput_widget.dart';
+import 'bloc/widgets/safe_qr_scanner.dart';
 import 'models/in_transit_row.dart';
 import 'models/lot_trn_datum.dart';
 
@@ -301,26 +303,82 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     return null;
   }
 
+
+
+
+
+
+
+
+
+  // Future<Map<String, dynamic>> _postTransectShipment({
+  //   required int shipmentNumber,
+  //   required int toOrganizationId,
+  //   required String userId,
+  // }) async {
+  //   final uri = _u('/ords/rpro/invtran/Intransit_shipment');
+  //
+  //   final payload = {
+  //     "P_SHIPMENT_NUMBER": shipmentNumber,
+  //     "P_T_ORGANIZATION_ID": toOrganizationId,
+  //     "p_userid": userId,
+  //   };
+  //
+  //   final req = http.Request('POST', uri);
+  //   req.headers.addAll(const {
+  //     'Content-Type': 'application/json',
+  //     'Accept': 'application/json',
+  //   });
+  //   req.body = jsonEncode(payload);
+  //
+  //   req.followRedirects = true;
+  //   req.maxRedirects = 3;
+  //
+  //   final resp = await req.send();
+  //   final body = await resp.stream.bytesToString();
+  //
+  //   debugPrint("✅ TRANSECT POST => $uri");
+  //   debugPrint("✅ TRANSECT BASE URL => $_baseUrl");
+  //   debugPrint("PAYLOAD => $payload");
+  //   debugPrint(
+  //     "TRANSECT HTTP ${resp.statusCode} => "
+  //         "${body.length > 500 ? body.substring(0, 500) : body}",
+  //   );
+  //
+  //   if (resp.statusCode < 200 || resp.statusCode >= 300) {
+  //     throw Exception("Transect failed: HTTP ${resp.statusCode} => $body");
+  //   }
+  //
+  //   final decoded = _safeJsonDecode(body);
+  //   if (decoded is Map) return Map<String, dynamic>.from(decoded);
+  //   return {"raw": decoded};
+  // }
+
+
+
+
+
+
+
   Future<Map<String, dynamic>> _postTransectShipment({
     required int shipmentNumber,
     required int toOrganizationId,
     required String userId,
   }) async {
-    final uri = _u('/ords/rpro/invtran/Intransit_shipment');
-
-    final payload = {
-      "P_SHIPMENT_NUMBER": shipmentNumber,
-      "P_T_ORGANIZATION_ID": toOrganizationId,
-      "p_userid": userId,
-    };
+    final uri = _u(
+      '/ords/rpro/invtran/Intransit_shipment',
+      query: {
+        'p_userid': userId,
+        'P_T_ORGANIZATION_ID': toOrganizationId,
+        'P_SHIPMENT_NUMBER': shipmentNumber,
+      },
+    );
 
     final req = http.Request('POST', uri);
     req.headers.addAll(const {
-      'Content-Type': 'application/json',
       'Accept': 'application/json',
     });
-    req.body = jsonEncode(payload);
-
+    req.body = '';
     req.followRedirects = true;
     req.maxRedirects = 3;
 
@@ -329,20 +387,80 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
     debugPrint("✅ TRANSECT POST => $uri");
     debugPrint("✅ TRANSECT BASE URL => $_baseUrl");
-    debugPrint("PAYLOAD => $payload");
+    debugPrint("SHIPMENT NUMBER => $shipmentNumber");
+    debugPrint("TO ORG ID => $toOrganizationId");
+    debugPrint("USER ID => $userId");
     debugPrint(
       "TRANSECT HTTP ${resp.statusCode} => "
-          "${body.length > 500 ? body.substring(0, 500) : body}",
+          "${body.length > 1000 ? body.substring(0, 1000) : body}",
     );
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw Exception("Transect failed: HTTP ${resp.statusCode} => $body");
+      String errorMsg = "Transect failed: HTTP ${resp.statusCode}";
+
+      try {
+        final decoded = _safeJsonDecode(body);
+        if (decoded is Map) {
+          final map = Map<String, dynamic>.from(decoded);
+          final msg = (map['message'] ?? map['error_message'] ?? '').toString().trim();
+          if (msg.isNotEmpty) {
+            errorMsg = msg;
+          }
+        }
+      } catch (_) {
+        if (body.trim().isNotEmpty) {
+          errorMsg = "Transect failed: HTTP ${resp.statusCode} => $body";
+        }
+      }
+
+      throw Exception(errorMsg);
     }
 
     final decoded = _safeJsonDecode(body);
-    if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    return {"raw": decoded};
+
+    if (decoded is! Map) {
+      throw Exception("Invalid Transect response format.");
+    }
+
+    final map = Map<String, dynamic>.from(decoded);
+
+    debugPrint("TRANSECT DECODED RESPONSE => $map");
+    debugPrint("TRANSECT STATUS => ${map['status']}");
+    debugPrint("TRANSECT MESSAGE => ${map['message']}");
+
+    final status = (map['status'] ?? '').toString().trim().toUpperCase();
+
+    final statusCodeRaw = map['status_code'];
+    final int? statusCode = statusCodeRaw is int
+        ? statusCodeRaw
+        : int.tryParse(statusCodeRaw?.toString() ?? '');
+
+    final message = (map['message'] ?? '').toString().trim();
+    final errorMessage = (map['error_message'] ?? '').toString().trim();
+
+    final apiMessage = message.isNotEmpty
+        ? message
+        : errorMessage.isNotEmpty
+        ? errorMessage
+        : "Transect failed.";
+
+    if (status == "ERROR" || status == "FAILED" || status == "FAIL") {
+      throw Exception(apiMessage);
+    }
+
+    if (statusCode != null && statusCode != 200) {
+      throw Exception(apiMessage);
+    }
+
+    return map;
   }
+
+
+
+
+
+
+
 
   Future<String> _getOrCreateShipmentNo() async {
     if (_activeShipmentNo != null && _activeShipmentNo!.trim().isNotEmpty) {
@@ -1007,6 +1125,116 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     );
   }
 
+
+
+
+
+
+
+
+
+
+  // Future<void> _submitTransfer() async {
+  //   if (_isSubmitting) return;
+  //
+  //   if (!_isBoxReady || _chalanBox.isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text("No items found. Please add items first.")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   if (_selectedToDepot == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(content: Text("Please select To Organization.")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final snStr = _resolveShipmentNoForSubmit();
+  //   if (snStr == null || snStr.trim().isEmpty) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       const SnackBar(
+  //         content: Text("Shipment No not found. Add at least 1 item first."),
+  //       ),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final snInt = int.tryParse(snStr.trim());
+  //   if (snInt == null) {
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(content: Text("Invalid Shipment No: $snStr")),
+  //     );
+  //     return;
+  //   }
+  //
+  //   final toOrgId = _selectedToDepot!.organizationId;
+  //   final userId = loggedUser.userId.toString();
+  //
+  //   setState(() => _isSubmitting = true);
+  //
+  //   try {
+  //     await _postTransectShipment(
+  //       shipmentNumber: snInt,
+  //       toOrganizationId: toOrgId,
+  //       userId: userId,
+  //     );
+  //
+  //     final hiveItemsSnapshot =
+  //     _chalanBox.values.whereType<Map>().cast<Map>().toList();
+  //
+  //     final report = _buildReportFromHive(
+  //       shipmentNo: snInt,
+  //       hiveItems: hiveItemsSnapshot,
+  //     );
+  //
+  //     await _chalanBox.clear();
+  //     _resetShipmentNo();
+  //
+  //     if (!mounted) return;
+  //
+  //     setState(() {
+  //       _intransitRows = [];
+  //       _selectedIntransitIndex = 0;
+  //       _intransitError = null;
+  //       itemQrData = null;
+  //       _goodQtyController.clear();
+  //       _isSubmitting = false;
+  //     });
+  //
+  //     Navigator.push(
+  //       context,
+  //       MaterialPageRoute(
+  //         builder: (_) => IsoShipmentPdfPage(
+  //           report: report,
+  //           initialTarget: PrintTarget.a4,
+  //         ),
+  //       ),
+  //     );
+  //   } catch (e) {
+  //     if (!mounted) return;
+  //     setState(() => _isSubmitting = false);
+  //
+  //     ScaffoldMessenger.of(context).showSnackBar(
+  //       SnackBar(
+  //         content: Text("Transect failed: $e"),
+  //         backgroundColor: Colors.red,
+  //       ),
+  //     );
+  //   } finally {
+  //     if (mounted && _isSubmitting) {
+  //       setState(() => _isSubmitting = false);
+  //     }
+  //   }
+  // }
+
+
+
+
+
+
+
   Future<void> _submitTransfer() async {
     if (_isSubmitting) return;
 
@@ -1048,11 +1276,13 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     setState(() => _isSubmitting = true);
 
     try {
-      await _postTransectShipment(
+      final transectResponse = await _postTransectShipment(
         shipmentNumber: snInt,
         toOrganizationId: toOrgId,
         userId: userId,
       );
+
+      debugPrint("✅ TRANSECT SUCCESS RESPONSE => $transectResponse");
 
       final hiveItemsSnapshot =
       _chalanBox.values.whereType<Map>().cast<Map>().toList();
@@ -1087,20 +1317,49 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       );
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _isSubmitting = false);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Transect failed: $e"),
-          backgroundColor: Colors.red,
+      var errorMsg = e.toString().trim();
+      if (errorMsg.startsWith("Exception: ")) {
+        errorMsg = errorMsg.replaceFirst("Exception: ", "").trim();
+      }
+
+      debugPrint("❌ TRANSECT FAILED => $errorMsg");
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text("Transect Failed"),
+          content: Text(errorMsg),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text("OK"),
+            ),
+          ],
         ),
       );
+
+      // ERROR হলে:
+      // PDF open হবে না
+      // Hive clear হবে না
+      // Added item list থাকবে
     } finally {
       if (mounted && _isSubmitting) {
         setState(() => _isSubmitting = false);
       }
     }
   }
+
+
+
+
+
+
+
+
+
 
   @override
   void initState() {
@@ -1447,25 +1706,137 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                     style: const TextStyle(fontSize: 12, color: Colors.red),
                   ),
                 ),
+
+
+
+
+
+
+
+
+
+
+
+
+
+
               const SizedBox(height: 12),
 
-              ReadQrWidget(
+              // ReadQrWidget(
+              //   qrType: "Item QR",
+              //   onPressed: () async {
+              //     if (_selectedFromDepot == null || _selectedToDepot == null) {
+              //       ScaffoldMessenger.of(context).showSnackBar(
+              //         const SnackBar(
+              //           content: Text(
+              //             "Please select both From & To Depot before scanning QR.",
+              //           ),
+              //         ),
+              //       );
+              //       return;
+              //     }
+              //
+              //     final controller = MobileScannerController();
+              //     final data = await buildScanner(context, controller);
+              //     controller.dispose();
+              //
+              //     if (data.trim().isEmpty) return;
+              //
+              //     debugPrint("========== QR SCAN START ==========");
+              //     debugPrint("BASE URL => $_baseUrl");
+              //     debugPrint("RAW QR DATA => $data");
+              //     debugPrint(
+              //         "FROM ORG => ${_selectedFromDepot?.organizationId} | ${_selectedFromDepot?.organizationCode}");
+              //     debugPrint(
+              //         "TO ORG   => ${_selectedToDepot?.organizationId} | ${_selectedToDepot?.organizationCode}");
+              //     debugPrint(
+              //         "SCAN inventoryItemId => ${_extractInventoryItemIdFromScan(data)}");
+              //     debugPrint(
+              //         "SCAN locatorId       => ${_extractLocatorIdFromScan(data)}");
+              //     debugPrint("========== QR SCAN END ==========");
+              //
+              //     if (context.mounted) {
+              //       context.read<ItemQrCubit>().setItemData(itemQrData: data);
+              //     }
+              //
+              //     _scanInventoryItemId =
+              //         _extractInventoryItemIdFromScan(data);
+              //     _scanLocatorId = _extractLocatorIdFromScan(data);
+              //
+              //     await _hitIntransitApiAfterScan(data);
+              //   },
+              // ),
+
+
+
+              IndependentItemQrWidget(
                 qrType: "Item QR",
-                onPressed: () async {
+                defaultOrganizationId: _selectedFromDepot?.organizationId.toString(),
+                enabled: true,
+
+                onManualSubmit: (manualData) async {
+                  if (_selectedFromDepot == null || _selectedToDepot == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          "Please select both From & To Depot before manual entry.",
+                        ),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                    return;
+                  }
+
+                  final data = manualData.rawQrData;
+
+                  debugPrint("========== MANUAL ITEM QR START ==========");
+                  debugPrint("BASE URL => $_baseUrl");
+                  debugPrint("RAW MANUAL QR DATA => $data");
+                  debugPrint(
+                    "FROM ORG => ${_selectedFromDepot?.organizationId} | ${_selectedFromDepot?.organizationCode}",
+                  );
+                  debugPrint(
+                    "TO ORG   => ${_selectedToDepot?.organizationId} | ${_selectedToDepot?.organizationCode}",
+                  );
+                  debugPrint(
+                    "SCAN inventoryItemId => ${_extractInventoryItemIdFromScan(data)}",
+                  );
+                  debugPrint(
+                    "SCAN locatorId       => ${_extractLocatorIdFromScan(data)}",
+                  );
+                  debugPrint("========== MANUAL ITEM QR END ==========");
+
+                  if (context.mounted) {
+                    context.read<ItemQrCubit>().setItemData(itemQrData: data);
+                  }
+
+                  _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
+                  _scanLocatorId = _extractLocatorIdFromScan(data);
+
+                  await _hitIntransitApiAfterScan(data);
+                },
+
+                onScanPressed: () async {
                   if (_selectedFromDepot == null || _selectedToDepot == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text(
                           "Please select both From & To Depot before scanning QR.",
                         ),
+                        backgroundColor: Colors.red,
                       ),
                     );
                     return;
                   }
 
-                  final controller = MobileScannerController();
-                  final data = await buildScanner(context, controller);
-                  controller.dispose();
+                  // final controller = MobileScannerController();
+                  // final data = await buildScanner(context, controller);
+                  // controller.dispose();
+
+                  final data = await openSafeQrScanner(
+                    context,
+                    title: "Scan Item QR",
+                  );
 
                   if (data.trim().isEmpty) return;
 
@@ -1473,26 +1844,39 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                   debugPrint("BASE URL => $_baseUrl");
                   debugPrint("RAW QR DATA => $data");
                   debugPrint(
-                      "FROM ORG => ${_selectedFromDepot?.organizationId} | ${_selectedFromDepot?.organizationCode}");
+                    "FROM ORG => ${_selectedFromDepot?.organizationId} | ${_selectedFromDepot?.organizationCode}",
+                  );
                   debugPrint(
-                      "TO ORG   => ${_selectedToDepot?.organizationId} | ${_selectedToDepot?.organizationCode}");
+                    "TO ORG   => ${_selectedToDepot?.organizationId} | ${_selectedToDepot?.organizationCode}",
+                  );
                   debugPrint(
-                      "SCAN inventoryItemId => ${_extractInventoryItemIdFromScan(data)}");
+                    "SCAN inventoryItemId => ${_extractInventoryItemIdFromScan(data)}",
+                  );
                   debugPrint(
-                      "SCAN locatorId       => ${_extractLocatorIdFromScan(data)}");
+                    "SCAN locatorId       => ${_extractLocatorIdFromScan(data)}",
+                  );
                   debugPrint("========== QR SCAN END ==========");
 
                   if (context.mounted) {
                     context.read<ItemQrCubit>().setItemData(itemQrData: data);
                   }
 
-                  _scanInventoryItemId =
-                      _extractInventoryItemIdFromScan(data);
+                  _scanInventoryItemId = _extractInventoryItemIdFromScan(data);
                   _scanLocatorId = _extractLocatorIdFromScan(data);
 
                   await _hitIntransitApiAfterScan(data);
                 },
               ),
+
+
+
+
+
+
+
+
+
+
 
               const SizedBox(height: 12),
 
