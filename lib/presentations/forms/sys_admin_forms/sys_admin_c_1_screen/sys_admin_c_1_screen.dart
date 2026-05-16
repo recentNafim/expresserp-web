@@ -90,7 +90,7 @@ class _SysAdminC1ScreenBodyState extends State<SysAdminC1ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName), // create menu
+      appBar: CommonAppBar(appBartitle: "Admin1"+widget.fromName), // create menu
       body: MultiBlocListener(
         listeners: [
           BlocListener<SysMenuCreateBloc, SysMenuCreateState>(

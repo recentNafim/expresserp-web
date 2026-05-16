@@ -10,7 +10,7 @@ import 'package:pran_rfl_erp/app_data/repositories/remote_data_repository/data_r
 sealed class SwitchEvent {}
 
 final class SwitchLogin extends SwitchEvent {
-  final int staffId;
+  final String staffId;
   final String password;
 
   SwitchLogin({required this.staffId, required this.password});

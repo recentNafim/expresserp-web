@@ -7,7 +7,7 @@ import 'package:pran_rfl_erp/app_data/repositories/remote_data_repository/data_r
 sealed class LoginEvent {}
 
 final class Login extends LoginEvent {
-  final int staffId;
+  final String staffId;
   final String password;
 
   Login({required this.staffId, required this.password});
@@ -41,7 +41,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
       emit(LoginLoading());
       try {
         var response = await _dataService.authenticate(
-          userid: event.staffId.toString(),
+          userid: event.staffId,//.toString(),
           passw: event.password,
         );
         var user = UserInfoModel(

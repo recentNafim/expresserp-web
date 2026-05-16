@@ -621,7 +621,7 @@ class _SysAdminC2ScreenBodyState extends State<SysAdminC2ScreenBody> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "admin2"+widget.fromName),
       bottomNavigationBar: const UserDetailsWidget(),
       body: BlocListener<UserCreateBloc, UserCreateState>(
         listener: (context, state) {

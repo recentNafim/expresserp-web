@@ -165,8 +165,9 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
                               if (formKey.currentState!.validate()) {
                                 context.read<LoginBloc>().add(
                                       Login(
-                                        staffId: int.parse(
-                                            staffIDTextController.text),
+                                        staffId: staffIDTextController.text,
+                                        // int.parse(
+                                        //     staffIDTextController.text),
                                         password: passwordTextController.text,
                                       ),
                                     );

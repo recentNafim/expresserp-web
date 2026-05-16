@@ -150,7 +150,8 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
       return;
     }
 
-    final staffId = int.tryParse(staffIDTextController.text.trim());
+    // final staffId = int.tryParse(staffIDTextController.text.trim());
+    final staffId = staffIDTextController.text.trim();
     if (staffId == null) {
       _showError("Staff Id must be a number.");
       return;
@@ -278,7 +279,7 @@ class _CompanySelectLoginBodyState extends State<_CompanySelectLoginBody> {
                                           validator: (value) {
                                             final v = value?.trim() ?? "";
                                             if (v.isEmpty) return "Please Enter Your Staff ID";
-                                            if (int.tryParse(v) == null) return "Staff Id must be numeric";
+                                            // if (int.tryParse(v) == null) return "Staff Id must be numeric";
                                             return null;
                                           },
                                         ),

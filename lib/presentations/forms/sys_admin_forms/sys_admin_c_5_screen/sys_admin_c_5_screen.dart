@@ -68,7 +68,7 @@ class _SysAdminC5ScreenBodyState extends State<SysAdminC5ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName), //Org Access
+      appBar: CommonAppBar(appBartitle: "admin5"+widget.fromName), //Org Access
       body: BlocListener<OrgAccessBloc, OrgAccessState>(
         listener: (context, state) {
           if (state is OrgAccessSuccess) {
