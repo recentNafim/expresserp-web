@@ -43,11 +43,19 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
   final Map<String, TextEditingController> _dynamicControllers = {};
 
+  final TextEditingController _addLabelNameController =
+  TextEditingController();
+  final TextEditingController _addFieldNameController =
+  TextEditingController();
+  final TextEditingController _addFieldApiNameController =
+  TextEditingController();
+
   String? _selectedSurveyTypeId;
 
   bool _isLoadingSurveyType = false;
   bool _isLoadingSurveyField = false;
   bool _isSaving = false;
+  bool _isAddingField = false;
 
   String? _surveyTypeError;
   String? _surveyFieldError;
@@ -64,6 +72,11 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   @override
   void dispose() {
     _disposeDynamicControllers();
+
+    _addLabelNameController.dispose();
+    _addFieldNameController.dispose();
+    _addFieldApiNameController.dispose();
+
     super.dispose();
   }
 
@@ -194,7 +207,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     });
 
     final body = {
-      "SURVEY_TYPE_ID": surveyTypeId,
+      "SURVEY_TYPE_ID": int.tryParse(surveyTypeId) ?? surveyTypeId,
     };
 
     try {
@@ -294,6 +307,71 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
   }
 
+  Future<Map<String, dynamic>> _putSurveyTypeFieldData({
+    required String surveyTypeId,
+    required String labelName,
+    required String fieldName,
+    required String fieldType,
+    required String fieldApiName,
+    required String active,
+  }) async {
+    final body = {
+      "SURVEY_TYPE_ID": int.tryParse(surveyTypeId) ?? surveyTypeId,
+      "LABEL_NAME": labelName,
+      "FIELD_NAME": fieldName,
+      "FIELD_TYPE": fieldType,
+      "FIELD_API_NAME": fieldApiName,
+      "ACTIVE": active,
+    };
+
+    try {
+      debugPrint("========== SURVEY TYPE FIELD PUT API START ==========");
+      debugPrint("PUT URL: $_surveyTypeFieldApiUrl");
+      debugPrint("PUT Body: ${jsonEncode(body)}");
+
+      final response = await http
+          .put(
+        Uri.parse(_surveyTypeFieldApiUrl),
+        headers: const {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: jsonEncode(body),
+      )
+          .timeout(const Duration(seconds: 30));
+
+      debugPrint("PUT Status Code: ${response.statusCode}");
+      debugPrint("PUT Response Body: ${response.body}");
+      debugPrint("========== SURVEY TYPE FIELD PUT API END ==========");
+
+      if (response.body.trim().isEmpty) {
+        throw Exception("Server returned an empty response.");
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid server response format.");
+      }
+
+      final apiStatusCode = decoded["status_code"]?.toString();
+
+      if (response.statusCode != 200 || apiStatusCode != "200") {
+        throw Exception(
+          decoded["error_message"]?.toString() ??
+              decoded["message"]?.toString() ??
+              "Survey field save failed.",
+        );
+      }
+
+      return decoded;
+    } catch (e, s) {
+      debugPrint("Survey field PUT error: $e");
+      debugPrint("$s");
+      rethrow;
+    }
+  }
+
   _SurveyType? _getSelectedSurveyType() {
     if (_selectedSurveyTypeId == null) return null;
 
@@ -316,6 +394,310 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     final controller = TextEditingController();
     _dynamicControllers[field.fieldKey] = controller;
     return controller;
+  }
+
+  Future<void> _showAddFieldDialog() async {
+    final selectedSurveyType = _getSelectedSurveyType();
+
+    if (selectedSurveyType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please select survey type first."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    _addLabelNameController.clear();
+    _addFieldNameController.clear();
+    _addFieldApiNameController.clear();
+
+    final dialogFormKey = GlobalKey<FormState>();
+
+    String fieldTypeValue = "text";
+    String activeValue = "Y";
+    bool dialogIsOpen = true;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                "Add Field - ${selectedSurveyType.surveyTypeName}",
+              ),
+              content: Form(
+                key: dialogFormKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: "Selected Survey Type",
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        child: Text(
+                          "${selectedSurveyType.surveyTypeName} "
+                              "(${selectedSurveyType.surveyTypeId})",
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _addLabelNameController,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: "Label Name",
+                          hintText: "Example: Customer Name",
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return "Label name is required.";
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _addFieldNameController,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: "Field Name",
+                          hintText: "Example: customer_name",
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        validator: (value) {
+                          final text = value?.trim() ?? "";
+
+                          if (text.isEmpty) {
+                            return "Field name is required.";
+                          }
+
+                          if (text.contains(" ")) {
+                            return "Field name should not contain space.";
+                          }
+
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: fieldTypeValue,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: "Field Type",
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: "text",
+                            child: Text("text"),
+                          ),
+                          DropdownMenuItem(
+                            value: "lov",
+                            child: Text("lov"),
+                          ),
+                          DropdownMenuItem(
+                            value: "number",
+                            child: Text("number"),
+                          ),
+                          DropdownMenuItem(
+                            value: "date",
+                            child: Text("date"),
+                          ),
+                        ],
+                        onChanged: _isAddingField
+                            ? null
+                            : (value) {
+                          if (value == null) return;
+
+                          setDialogState(() {
+                            fieldTypeValue = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _addFieldApiNameController,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: "Field API Name",
+                          hintText: "Example: com_api",
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: activeValue,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: "Active",
+                          border: OutlineInputBorder(),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: "Y",
+                            child: Text("Y"),
+                          ),
+                          DropdownMenuItem(
+                            value: "N",
+                            child: Text("N"),
+                          ),
+                        ],
+                        onChanged: _isAddingField
+                            ? null
+                            : (value) {
+                          if (value == null) return;
+
+                          setDialogState(() {
+                            activeValue = value;
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: _isAddingField
+                      ? null
+                      : () {
+                    dialogIsOpen = false;
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _isAddingField
+                      ? null
+                      : () async {
+                    if (!(dialogFormKey.currentState?.validate() ??
+                        false)) {
+                      return;
+                    }
+
+                    final labelName =
+                    _addLabelNameController.text.trim();
+                    final fieldName =
+                    _addFieldNameController.text.trim();
+                    final fieldApiName =
+                    _addFieldApiNameController.text.trim();
+
+                    setState(() {
+                      _isAddingField = true;
+                    });
+
+                    setDialogState(() {});
+
+                    try {
+                      final result = await _putSurveyTypeFieldData(
+                        surveyTypeId: selectedSurveyType.surveyTypeId,
+                        labelName: labelName,
+                        fieldName: fieldName,
+                        fieldType: fieldTypeValue,
+                        fieldApiName: fieldApiName,
+                        active: activeValue,
+                      );
+
+                      final message =
+                          result["message"]?.toString() ??
+                              "Survey field saved successfully.";
+
+                      if (!mounted) return;
+
+                      dialogIsOpen = false;
+                      Navigator.pop(dialogContext);
+
+                      await _getSurveyTypeFieldList(
+                        surveyTypeId: selectedSurveyType.surveyTypeId,
+                      );
+
+                      if (!mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(message),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    } catch (e, s) {
+                      debugPrint("Add field error: $e");
+                      debugPrint("$s");
+
+                      if (!mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("Field add failed: $e"),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    } finally {
+                      if (mounted) {
+                        setState(() {
+                          _isAddingField = false;
+                        });
+                      }
+
+                      if (dialogIsOpen) {
+                        setDialogState(() {});
+                      }
+                    }
+                  },
+                  icon: _isAddingField
+                      ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      : const Icon(Icons.add),
+                  label: Text(_isAddingField ? "Adding..." : "Add"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _saveData() async {
@@ -425,7 +807,10 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   }
 
   bool get _isPageBusy {
-    return _isLoadingSurveyType || _isLoadingSurveyField || _isSaving;
+    return _isLoadingSurveyType ||
+        _isLoadingSurveyField ||
+        _isSaving ||
+        _isAddingField;
   }
 
   @override
@@ -646,25 +1031,61 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
 
     if (_surveyFieldList.isEmpty) {
-      return const Card(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Text("No survey fields found for this survey type."),
-        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text("No survey fields found for this survey type."),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildAddFieldButton(),
+        ],
       );
     }
 
     return Column(
-      children: List.generate(_surveyFieldList.length, (index) {
-        final field = _surveyFieldList[index];
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...List.generate(_surveyFieldList.length, (index) {
+          final field = _surveyFieldList[index];
 
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: index == _surveyFieldList.length - 1 ? 0 : 12,
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: index == _surveyFieldList.length - 1 ? 0 : 12,
+            ),
+            child: _buildDynamicTextField(field),
+          );
+        }),
+        const SizedBox(height: 12),
+        _buildAddFieldButton(),
+      ],
+    );
+  }
+
+  Widget _buildAddFieldButton() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: FloatingActionButton.small(
+        heroTag: "add_survey_field_button",
+        backgroundColor: Colors.green,
+        foregroundColor: Colors.white,
+        onPressed: (_isPageBusy || _selectedSurveyTypeId == null)
+            ? null
+            : _showAddFieldDialog,
+        child: _isAddingField
+            ? const SizedBox(
+          height: 18,
+          width: 18,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Colors.white,
           ),
-          child: _buildDynamicTextField(field),
-        );
-      }),
+        )
+            : const Icon(Icons.add),
+      ),
     );
   }
 
@@ -800,14 +1221,6 @@ class _SurveyTypeField {
     );
   }
 }
-
-
-
-
-
-
-
-
 
 
 
