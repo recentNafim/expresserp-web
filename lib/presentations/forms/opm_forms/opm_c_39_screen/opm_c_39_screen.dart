@@ -435,24 +435,31 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: "Selected Survey Type",
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
-                        child: Text(
-                          "${selectedSurveyType.surveyTypeName} "
-                              "(${selectedSurveyType.surveyTypeId})",
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
+
+
+
+                      // InputDecorator(
+                      //   decoration: const InputDecoration(
+                      //     labelText: "Selected Survey Type",
+                      //     border: OutlineInputBorder(),
+                      //     contentPadding: EdgeInsets.symmetric(
+                      //       horizontal: 12,
+                      //       vertical: 12,
+                      //     ),
+                      //   ),
+                      //   child: Text(
+                      //     "${selectedSurveyType.surveyTypeName} "
+                      //         "(${selectedSurveyType.surveyTypeId})",
+                      //     style: const TextStyle(
+                      //       fontWeight: FontWeight.w600,
+                      //     ),
+                      //   ),
+                      // ),
+                      // const SizedBox(height: 12),
+
+
+
+
                       TextFormField(
                         controller: _addLabelNameController,
                         textInputAction: TextInputAction.next,
@@ -554,37 +561,45 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        value: activeValue,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          labelText: "Active",
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: "Y",
-                            child: Text("Y"),
-                          ),
-                          DropdownMenuItem(
-                            value: "N",
-                            child: Text("N"),
-                          ),
-                        ],
-                        onChanged: _isAddingField
-                            ? null
-                            : (value) {
-                          if (value == null) return;
 
-                          setDialogState(() {
-                            activeValue = value;
-                          });
-                        },
-                      ),
+
+
+                      // DropdownButtonFormField<String>(
+                      //   value: activeValue,
+                      //   isExpanded: true,
+                      //   decoration: const InputDecoration(
+                      //     labelText: "Active",
+                      //     border: OutlineInputBorder(),
+                      //     contentPadding: EdgeInsets.symmetric(
+                      //       horizontal: 12,
+                      //       vertical: 12,
+                      //     ),
+                      //   ),
+                      //   items: const [
+                      //     DropdownMenuItem(
+                      //       value: "Y",
+                      //       child: Text("Y"),
+                      //     ),
+                      //     DropdownMenuItem(
+                      //       value: "N",
+                      //       child: Text("N"),
+                      //     ),
+                      //   ],
+                      //   onChanged: _isAddingField
+                      //       ? null
+                      //       : (value) {
+                      //     if (value == null) return;
+                      //
+                      //     setDialogState(() {
+                      //       activeValue = value;
+                      //     });
+                      //   },
+                      // ),
+
+
+
+
+
                     ],
                   ),
                 ),
