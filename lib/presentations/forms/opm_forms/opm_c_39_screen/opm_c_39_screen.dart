@@ -1,4 +1,5 @@
 
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -38,16 +39,22 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   static const String _surveyTypeFieldApiUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
 
+  static const String _lovItemPutApiUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+
   final List<_SurveyType> _surveyTypeList = [];
   final List<_SurveyTypeField> _surveyFieldList = [];
 
   final Map<String, TextEditingController> _dynamicControllers = {};
+  final Map<String, _LovItem> _selectedLovValues = {};
 
   final TextEditingController _addLabelNameController =
   TextEditingController();
-  final TextEditingController _addFieldNameController =
-  TextEditingController();
+
   final TextEditingController _addFieldApiNameController =
+  TextEditingController();
+
+  final TextEditingController _addLovItemNameController =
   TextEditingController();
 
   String? _selectedSurveyTypeId;
@@ -56,6 +63,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   bool _isLoadingSurveyField = false;
   bool _isSaving = false;
   bool _isAddingField = false;
+  bool _isAddingLovItem = false;
 
   String? _surveyTypeError;
   String? _surveyFieldError;
@@ -74,8 +82,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     _disposeDynamicControllers();
 
     _addLabelNameController.dispose();
-    _addFieldNameController.dispose();
     _addFieldApiNameController.dispose();
+    _addLovItemNameController.dispose();
 
     super.dispose();
   }
@@ -89,6 +97,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
   void _clearSurveyFields() {
     _surveyFieldList.clear();
+    _selectedLovValues.clear();
     _disposeDynamicControllers();
   }
 
@@ -280,7 +289,9 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
       fields.sort((a, b) => a.sequenceNo.compareTo(b.sequenceNo));
 
       for (final field in fields) {
-        _dynamicControllers[field.fieldKey] = TextEditingController();
+        if (!field.isLov) {
+          _dynamicControllers[field.fieldKey] = TextEditingController();
+        }
       }
 
       if (!mounted) return;
@@ -372,6 +383,256 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
   }
 
+  Future<Map<String, dynamic>> _putLovItemData({
+    required String fieldApiName,
+    required String lovItemName,
+    String active = "Y",
+  }) async {
+    final body = {
+      "FIELD_API_NAME": fieldApiName,
+      "LOV_ITEM_NAME": lovItemName,
+      "ACTIVE": active,
+    };
+
+    try {
+      debugPrint("========== LOV ITEM PUT API START ==========");
+      debugPrint("PUT URL: $_lovItemPutApiUrl");
+      debugPrint("PUT Body: ${jsonEncode(body)}");
+
+      final response = await http
+          .put(
+        Uri.parse(_lovItemPutApiUrl),
+        headers: const {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: jsonEncode(body),
+      )
+          .timeout(const Duration(seconds: 30));
+
+      debugPrint("LOV ITEM PUT Status Code: ${response.statusCode}");
+      debugPrint("LOV ITEM PUT Response Body: ${response.body}");
+      debugPrint("========== LOV ITEM PUT API END ==========");
+
+      if (response.body.trim().isEmpty) {
+        throw Exception("Server returned an empty response.");
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid server response format.");
+      }
+
+      final apiStatusCode = decoded["status_code"]?.toString();
+
+      if (response.statusCode != 200 || apiStatusCode != "200") {
+        throw Exception(
+          decoded["error_message"]?.toString() ??
+              decoded["message"]?.toString() ??
+              "LOV item save failed.",
+        );
+      }
+
+      return decoded;
+    } catch (e, s) {
+      debugPrint("LOV item PUT error: $e");
+      debugPrint("$s");
+      rethrow;
+    }
+  }
+
+  Future<void> _showAddLovItemDialog(_SurveyTypeField field) async {
+    final selectedSurveyType = _getSelectedSurveyType();
+
+    if (selectedSurveyType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Please select survey type first."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (!field.isLov) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("This field is not a LOV field."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (field.fieldApiName.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("${field.labelName} FIELD_API_NAME is empty."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    _addLovItemNameController.clear();
+
+    final dialogFormKey = GlobalKey<FormState>();
+    bool dialogIsOpen = true;
+
+    final label = field.labelName.trim().isEmpty
+        ? field.fieldName
+        : field.labelName;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text("Add LOV Item - $label"),
+              content: Form(
+                key: dialogFormKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "FIELD_API_NAME: ${field.fieldApiName}",
+                        style: TextStyle(
+                          color: Colors.grey.shade700,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _addLovItemNameController,
+                        enabled: !_isAddingLovItem,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: "LOV Item Name",
+                          hintText: "Example: New $label",
+                          border: const OutlineInputBorder(),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return "LOV item name is required.";
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: _isAddingLovItem
+                      ? null
+                      : () {
+                    dialogIsOpen = false;
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text("Cancel"),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _isAddingLovItem
+                      ? null
+                      : () async {
+                    if (!(dialogFormKey.currentState?.validate() ?? false)) {
+                      return;
+                    }
+
+                    final lovItemName =
+                    _addLovItemNameController.text.trim();
+
+                    setState(() {
+                      _isAddingLovItem = true;
+                    });
+
+                    setDialogState(() {});
+
+                    try {
+                      final result = await _putLovItemData(
+                        fieldApiName: field.fieldApiName.trim(),
+                        lovItemName: lovItemName,
+                        active: "Y",
+                      );
+
+                      final message = result["message"]?.toString() ??
+                          "LOV item saved successfully.";
+
+                      if (!mounted) return;
+
+                      dialogIsOpen = false;
+                      Navigator.pop(dialogContext);
+
+                      await _getSurveyTypeFieldList(
+                        surveyTypeId: selectedSurveyType.surveyTypeId,
+                      );
+
+                      if (!mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(message),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    } catch (e, s) {
+                      debugPrint("Add LOV item error: $e");
+                      debugPrint("$s");
+
+                      if (!mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("LOV item add failed: $e"),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    } finally {
+                      if (mounted) {
+                        setState(() {
+                          _isAddingLovItem = false;
+                        });
+                      }
+
+                      if (dialogIsOpen) {
+                        setDialogState(() {});
+                      }
+                    }
+                  },
+                  icon: _isAddingLovItem
+                      ? const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      : const Icon(Icons.add),
+                  label: Text(_isAddingLovItem ? "Adding..." : "Add"),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   _SurveyType? _getSelectedSurveyType() {
     if (_selectedSurveyTypeId == null) return null;
 
@@ -410,7 +671,6 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
 
     _addLabelNameController.clear();
-    _addFieldNameController.clear();
     _addFieldApiNameController.clear();
 
     final dialogFormKey = GlobalKey<FormState>();
@@ -435,33 +695,9 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-
-
-
-                      // InputDecorator(
-                      //   decoration: const InputDecoration(
-                      //     labelText: "Selected Survey Type",
-                      //     border: OutlineInputBorder(),
-                      //     contentPadding: EdgeInsets.symmetric(
-                      //       horizontal: 12,
-                      //       vertical: 12,
-                      //     ),
-                      //   ),
-                      //   child: Text(
-                      //     "${selectedSurveyType.surveyTypeName} "
-                      //         "(${selectedSurveyType.surveyTypeId})",
-                      //     style: const TextStyle(
-                      //       fontWeight: FontWeight.w600,
-                      //     ),
-                      //   ),
-                      // ),
-                      // const SizedBox(height: 12),
-
-
-
-
                       TextFormField(
                         controller: _addLabelNameController,
+                        enabled: !_isAddingField,
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: "Label Name",
@@ -476,33 +712,6 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                           if (value == null || value.trim().isEmpty) {
                             return "Label name is required.";
                           }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _addFieldNameController,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: "Field Name",
-                          hintText: "Example: customer_name",
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
-                        validator: (value) {
-                          final text = value?.trim() ?? "";
-
-                          if (text.isEmpty) {
-                            return "Field name is required.";
-                          }
-
-                          if (text.contains(" ")) {
-                            return "Field name should not contain space.";
-                          }
-
                           return null;
                         },
                       ),
@@ -549,57 +758,28 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                       const SizedBox(height: 12),
                       TextFormField(
                         controller: _addFieldApiNameController,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
+                        enabled: !_isAddingField,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
                           labelText: "Field API Name",
-                          hintText: "Example: com_api",
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
+                          hintText: fieldTypeValue == "lov"
+                              ? "Required for LOV. Example: com_api"
+                              : "Optional. Example: com_api",
+                          border: const OutlineInputBorder(),
+                          contentPadding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 12,
                           ),
                         ),
+                        validator: (value) {
+                          if (fieldTypeValue == "lov" &&
+                              (value == null || value.trim().isEmpty)) {
+                            return "Field API Name is required for LOV.";
+                          }
+
+                          return null;
+                        },
                       ),
-                      const SizedBox(height: 12),
-
-
-
-                      // DropdownButtonFormField<String>(
-                      //   value: activeValue,
-                      //   isExpanded: true,
-                      //   decoration: const InputDecoration(
-                      //     labelText: "Active",
-                      //     border: OutlineInputBorder(),
-                      //     contentPadding: EdgeInsets.symmetric(
-                      //       horizontal: 12,
-                      //       vertical: 12,
-                      //     ),
-                      //   ),
-                      //   items: const [
-                      //     DropdownMenuItem(
-                      //       value: "Y",
-                      //       child: Text("Y"),
-                      //     ),
-                      //     DropdownMenuItem(
-                      //       value: "N",
-                      //       child: Text("N"),
-                      //     ),
-                      //   ],
-                      //   onChanged: _isAddingField
-                      //       ? null
-                      //       : (value) {
-                      //     if (value == null) return;
-                      //
-                      //     setDialogState(() {
-                      //       activeValue = value;
-                      //     });
-                      //   },
-                      // ),
-
-
-
-
-
                     ],
                   ),
                 ),
@@ -625,8 +805,10 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
                     final labelName =
                     _addLabelNameController.text.trim();
-                    final fieldName =
-                    _addFieldNameController.text.trim();
+
+                    // Label name and field name same hobe.
+                    final fieldName = labelName;
+
                     final fieldApiName =
                     _addFieldApiNameController.text.trim();
 
@@ -638,7 +820,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
                     try {
                       final result = await _putSurveyTypeFieldData(
-                        surveyTypeId: selectedSurveyType.surveyTypeId,
+                        surveyTypeId:
+                        selectedSurveyType.surveyTypeId,
                         labelName: labelName,
                         fieldName: fieldName,
                         fieldType: fieldTypeValue,
@@ -656,7 +839,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                       Navigator.pop(dialogContext);
 
                       await _getSurveyTypeFieldList(
-                        surveyTypeId: selectedSurveyType.surveyTypeId,
+                        surveyTypeId:
+                        selectedSurveyType.surveyTypeId,
                       );
 
                       if (!mounted) return;
@@ -735,7 +919,11 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
 
     final fieldValues = _surveyFieldList.map((field) {
-      final controller = _getController(field);
+      final selectedLov = _selectedLovValues[field.fieldKey];
+
+      final value = field.isLov
+          ? (selectedLov?.lovItemName.trim() ?? "")
+          : _getController(field).text.trim();
 
       return {
         "ID": field.id,
@@ -745,7 +933,12 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
         "FIELD_NAME": field.fieldName,
         "FIELD_TYPE": field.fieldType,
         "FIELD_API_NAME": field.fieldApiName,
-        "VALUE": controller.text.trim(),
+        "VALUE": value,
+        if (field.isLov) ...{
+          "LOV_ID": selectedLov?.lovId ?? "",
+          "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
+          "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
+        },
       };
     }).toList();
 
@@ -818,14 +1011,21 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
       controller.clear();
     }
 
+    _selectedLovValues.clear();
+
     FocusScope.of(context).unfocus();
+
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   bool get _isPageBusy {
     return _isLoadingSurveyType ||
         _isLoadingSurveyField ||
         _isSaving ||
-        _isAddingField;
+        _isAddingField ||
+        _isAddingLovItem;
   }
 
   @override
@@ -840,7 +1040,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
             onRefresh: _getSurveyTypeList,
             child: ListView(
               padding: const EdgeInsets.all(16),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              keyboardDismissBehavior:
+              ScrollViewKeyboardDismissBehavior.onDrag,
               children: [
                 _buildSurveyTypeDropdown(),
                 const SizedBox(height: 16),
@@ -1071,7 +1272,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
             padding: EdgeInsets.only(
               bottom: index == _surveyFieldList.length - 1 ? 0 : 12,
             ),
-            child: _buildDynamicTextField(field),
+            child: _buildDynamicField(field),
           );
         }),
         const SizedBox(height: 12),
@@ -1104,6 +1305,91 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     );
   }
 
+  Widget _buildDynamicField(_SurveyTypeField field) {
+    if (field.isLov) {
+      return _buildDynamicLovField(field);
+    }
+
+    return _buildDynamicTextField(field);
+  }
+
+  Widget _buildDynamicLovField(_SurveyTypeField field) {
+    final label = field.labelName.trim().isEmpty
+        ? field.fieldName
+        : field.labelName;
+
+    final items = field.lovList;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<_LovItem>(
+          value: _selectedLovValues[field.fieldKey],
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: items.isEmpty ? "No LOV item found" : "Select $label",
+            border: const OutlineInputBorder(),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
+          ),
+          items: items.map((lov) {
+            return DropdownMenuItem<_LovItem>(
+              value: lov,
+              child: Text(
+                lov.lovItemName,
+                overflow: TextOverflow.ellipsis,
+              ),
+            );
+          }).toList(),
+          onChanged: (_isPageBusy || items.isEmpty)
+              ? null
+              : (value) {
+            if (value == null) return;
+
+            setState(() {
+              _selectedLovValues[field.fieldKey] = value;
+            });
+
+            debugPrint(
+              "Selected LOV => Field: ${field.fieldName}, "
+                  "API: ${field.fieldApiName}, "
+                  "LOV_ID: ${value.lovId}, "
+                  "LOV_ITEM_NO: ${value.lovItemNo}, "
+                  "LOV_ITEM_NAME: ${value.lovItemName}",
+            );
+          },
+          validator: (value) {
+            if (value == null) {
+              return "$label is required.";
+            }
+
+            return null;
+          },
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton.icon(
+            onPressed: (_isPageBusy || field.fieldApiName.trim().isEmpty)
+                ? null
+                : () => _showAddLovItemDialog(field),
+            icon: _isAddingLovItem
+                ? const SizedBox(
+              height: 16,
+              width: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+                : const Icon(Icons.add),
+            label: Text(_isAddingLovItem ? "Adding LOV..." : "Add LOV Item"),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildDynamicTextField(_SurveyTypeField field) {
     final controller = _getController(field);
 
@@ -1113,7 +1399,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
     return TextFormField(
       controller: controller,
-      keyboardType: TextInputType.text,
+      keyboardType: field.isNumber ? TextInputType.number : TextInputType.text,
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
         labelText: label,
@@ -1162,7 +1448,8 @@ class _SurveyType {
       surveyTypeName: json["SURVEY_TYPE_NAME"]?.toString() ??
           json["survey_type_name"]?.toString() ??
           "",
-      surveyTypeDescription: json["SURVEY_TYPE_DESCRIPTION"]?.toString() ??
+      surveyTypeDescription:
+      json["SURVEY_TYPE_DESCRIPTION"]?.toString() ??
           json["survey_type_description"]?.toString() ??
           "",
       active: json["ACTIVE"]?.toString() ??
@@ -1181,6 +1468,7 @@ class _SurveyTypeField {
   final String fieldType;
   final String fieldApiName;
   final String active;
+  final List<_LovItem> lovList;
 
   const _SurveyTypeField({
     required this.id,
@@ -1191,7 +1479,16 @@ class _SurveyTypeField {
     required this.fieldType,
     required this.fieldApiName,
     required this.active,
+    required this.lovList,
   });
+
+  bool get isLov {
+    return fieldType.trim().toLowerCase() == "lov";
+  }
+
+  bool get isNumber {
+    return fieldType.trim().toLowerCase() == "number";
+  }
 
   String get fieldKey {
     if (id.trim().isNotEmpty) {
@@ -1209,6 +1506,20 @@ class _SurveyTypeField {
     final seqnNoText = json["SEQN_NO"]?.toString() ??
         json["seqn_no"]?.toString() ??
         "0";
+
+    final rawLovList = json["lov_list"] ?? json["LOV_LIST"];
+
+    final lovList = rawLovList is List
+        ? rawLovList
+        .where((item) => item is Map)
+        .map((item) {
+      return _LovItem.fromJson(
+        Map<String, dynamic>.from(item as Map),
+      );
+    })
+        .where((item) => item.lovItemName.trim().isNotEmpty)
+        .toList()
+        : <_LovItem>[];
 
     return _SurveyTypeField(
       id: json["ID"]?.toString() ??
@@ -1233,11 +1544,67 @@ class _SurveyTypeField {
       active: json["ACTIVE"]?.toString() ??
           json["active"]?.toString() ??
           "",
+      lovList: lovList,
     );
   }
 }
 
+class _LovItem {
+  final String lovId;
+  final String fieldApiName;
+  final String lovItemNo;
+  final String lovItemName;
+  final String active;
 
+  const _LovItem({
+    required this.lovId,
+    required this.fieldApiName,
+    required this.lovItemNo,
+    required this.lovItemName,
+    required this.active,
+  });
+
+  factory _LovItem.fromJson(Map<String, dynamic> json) {
+    return _LovItem(
+      lovId: json["LOV_ID"]?.toString() ??
+          json["lov_id"]?.toString() ??
+          "",
+      fieldApiName: json["FIELD_API_NAME"]?.toString() ??
+          json["field_api_name"]?.toString() ??
+          "",
+      lovItemNo: json["LOV_ITEM_NO"]?.toString() ??
+          json["lov_item_no"]?.toString() ??
+          "",
+      lovItemName: json["LOV_ITEM_NAME"]?.toString() ??
+          json["lov_item_name"]?.toString() ??
+          "",
+      active: json["ACTIVE"]?.toString() ??
+          json["active"]?.toString() ??
+          "",
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+
+    return other is _LovItem &&
+        other.lovId == lovId &&
+        other.fieldApiName == fieldApiName &&
+        other.lovItemNo == lovItemNo &&
+        other.lovItemName == lovItemName;
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      lovId,
+      fieldApiName,
+      lovItemNo,
+      lovItemName,
+    );
+  }
+}
 
 
 
