@@ -176,7 +176,6 @@
 //
 //   String _readCompanyTextFromUser(UserInfoModel user) {
 //     final dynamic dynamicUser = user;
-//
 //     final List<String> values = [];
 //
 //     void addValue(dynamic value) {
@@ -534,6 +533,41 @@
 //     return int.tryParse(value.toString().trim());
 //   }
 //
+//   String _cleanQtyText(String value) {
+//     String text = value.trim();
+//
+//     if (text.isEmpty || text.toLowerCase() == "null") {
+//       return "";
+//     }
+//
+//     text = text.replaceAll(",", "").trim();
+//
+//     final RegExp numberRegex = RegExp(r'[-+]?\d*\.?\d+');
+//     final RegExpMatch? match = numberRegex.firstMatch(text);
+//
+//     if (match == null) {
+//       return "";
+//     }
+//
+//     return match.group(0) ?? "";
+//   }
+//
+//   String _readBatchSizeFromSelectedItem(FirmPlanOrderItem item) {
+//     final String qtyText = _cleanQtyText(item.orderQtyText.toString());
+//
+//     if (qtyText.isNotEmpty) {
+//       return qtyText;
+//     }
+//
+//     final String qty = _cleanQtyText(item.orderQty.toString());
+//
+//     if (qty.isNotEmpty) {
+//       return qty;
+//     }
+//
+//     return "";
+//   }
+//
 //   Future<void> _createFpoFromRecipe(RecipeItem recipe) async {
 //     FocusScope.of(context).unfocus();
 //
@@ -557,6 +591,13 @@
 //     }
 //
 //     final FirmPlanOrderItem selectedItem = _selectedJoItem!;
+//
+//     final String batchSize = _readBatchSizeFromSelectedItem(selectedItem);
+//
+//     if (batchSize.isEmpty) {
+//       _showSnackBar("Batch size / quantity not found.");
+//       return;
+//     }
 //
 //     final String shift = recipe.pShift.trim().isNotEmpty
 //         ? recipe.pShift.trim()
@@ -602,7 +643,7 @@
 //       final Map<String, dynamic> fpoQueryParams = {
 //         'p_user_name': user.userId.toString(),
 //         'p_org_code': recipe.organizationCode,
-//         'p_batch_size': '1',
+//         'p_batch_size': batchSize,
 //         'p_batch_size_uom': recipe.primaryUomCode,
 //         'p_product_no': recipe.itemCode,
 //         'p_recipe_version': recipe.recipeVersion,
@@ -628,6 +669,9 @@
 //
 //       debugPrint("========== OPM-C-40 FPO CREATE API CALL START ==========");
 //       debugPrint("URL: $url");
+//       debugPrint("p_batch_size from selected JO quantity => $batchSize");
+//       debugPrint("selected JO quantity text => ${selectedItem.orderQtyText}");
+//       debugPrint("selected JO raw quantity => ${selectedItem.orderQty}");
 //       debugPrint("========== OPM-C-40 FPO CREATE API CALL END ==========");
 //
 //       final http.Response response = await http.post(
@@ -671,9 +715,8 @@
 //         );
 //       }
 //
-//       final String successMessage = message.isNotEmpty
-//           ? message
-//           : "FPO created successfully.";
+//       final String successMessage =
+//       message.isNotEmpty ? message : "FPO created successfully.";
 //
 //       if (!mounted) return;
 //
@@ -1204,7 +1247,8 @@
 //                     debugPrint("ITEM_CODE: ${value?.itemCode}");
 //                     debugPrint("ITEM_NAME: ${value?.itemName}");
 //                     debugPrint("ITEM_UOM: ${value?.itemUom}");
-//                     debugPrint("ORDER_QTY: ${value?.orderQty}");
+//                     debugPrint("ORDER_QTY_TEXT: ${value?.orderQtyText}");
+//                     debugPrint("ORDER_QTY_RAW: ${value?.orderQty}");
 //                     debugPrint("companyText: $_companyText");
 //                     debugPrint("configType: ${_config.runtimeType}");
 //                     debugPrint("isPranCompany: $_isPranCompany");
@@ -1225,6 +1269,10 @@
 //     );
 //   }
 // }
+
+
+
+
 
 
 
@@ -1283,6 +1331,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
   bool _isRecipeLoading = false;
 
   bool _isFpoCreateLoading = false;
+  bool _isFpoConfirmDialogOpen = false;
   String? _creatingRecipeKey;
 
   String? _errorMessage;
@@ -1800,7 +1849,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
   Future<void> _createFpoFromRecipe(RecipeItem recipe) async {
     FocusScope.of(context).unfocus();
 
-    if (_isFpoCreateLoading) {
+    if (_isFpoCreateLoading || _isFpoConfirmDialogOpen) {
       return;
     }
 
@@ -1854,6 +1903,29 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
 
     if (isPranCompany && subline.isEmpty) {
       _showSnackBar("Subline not found.");
+      return;
+    }
+
+    if (!mounted) return;
+
+    _isFpoConfirmDialogOpen = true;
+
+    final bool isConfirmed = await _showFpoCreateConfirmDialog(
+      jobOrderNo: selectedItem.jobOrderNo,
+      orgCode: recipe.organizationCode,
+      productNo: recipe.itemCode,
+      recipeVersion: recipe.recipeVersion,
+      batchSize: batchSize,
+      batchUom: recipe.primaryUomCode,
+      shift: shift,
+      hr: hr,
+      subline: isPranCompany ? subline : "null",
+    );
+
+    _isFpoConfirmDialogOpen = false;
+
+    if (!isConfirmed) {
+      debugPrint("========== OPM-C-40 FPO CREATE CANCELLED BY USER ==========");
       return;
     }
 
@@ -1927,12 +1999,18 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
 
       final int? statusCode = _readStatusCode(decoded['status_code']);
       final String status = _cleanApiMessage(decoded['status']).toUpperCase();
+      final String returnStatus =
+      _cleanApiMessage(decoded['return_status']).toUpperCase();
 
       final String message = _cleanApiMessage(decoded['message']);
       final String errorMessage = _cleanApiMessage(decoded['error_message']);
 
       final bool isStatusCodeError = statusCode != null && statusCode != 200;
-      final bool isStatusTextError = status == "ERROR" || status == "FAILED";
+      final bool isStatusTextError =
+          status == "ERROR" ||
+              status == "FAILED" ||
+              returnStatus == "E" ||
+              returnStatus == "F";
 
       if (isStatusCodeError || isStatusTextError) {
         throw Exception(
@@ -1954,6 +2032,12 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       });
 
       _showSnackBar(successMessage);
+
+      await _showFpoResponseDialog(
+        title: "Batch Created",
+        message: successMessage,
+        isSuccess: true,
+      );
     } catch (e) {
       debugPrint("========== OPM-C-40 FPO CREATE API ERROR ==========");
       debugPrint(e.toString());
@@ -1967,6 +2051,12 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       });
 
       _showSnackBar(error);
+
+      await _showFpoResponseDialog(
+        title: "FPO Create Failed",
+        message: error,
+        isSuccess: false,
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -1975,6 +2065,111 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         });
       }
     }
+  }
+
+  Future<bool> _showFpoCreateConfirmDialog({
+    required String jobOrderNo,
+    required String orgCode,
+    required String productNo,
+    required String recipeVersion,
+    required String batchSize,
+    required String batchUom,
+    required String shift,
+    required String hr,
+    required String subline,
+  }) async {
+    if (!mounted) return false;
+
+    final bool? result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text("Confirm FPO Create"),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _infoRow("JO No", jobOrderNo),
+                _infoRow("Org Code", orgCode),
+                _infoRow("Product No", productNo),
+                _infoRow("Recipe Version", recipeVersion),
+                _infoRow("Batch Size", "$batchSize $batchUom"),
+                _infoRow("Shift", shift),
+                _infoRow("HR", hr),
+                if (_isPranCompany) _infoRow("Subline", subline),
+                const SizedBox(height: 10),
+                const Text(
+                  "Are you sure you want to create this batch?",
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text("Confirm"),
+            ),
+          ],
+        );
+      },
+    );
+
+    return result == true;
+  }
+
+  Future<void> _showFpoResponseDialog({
+    required String title,
+    required String message,
+    required bool isSuccess,
+  }) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                isSuccess ? Icons.check_circle : Icons.error,
+                color: isSuccess ? Colors.green : Colors.red,
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title)),
+            ],
+          ),
+          content: Text(message),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isSuccess ? Colors.green : Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text("OK"),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void _debugPrintLong(String text) {
@@ -2058,7 +2253,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 12),
-
             TextFormField(
               controller: _shiftController,
               textInputAction: TextInputAction.next,
@@ -2073,9 +2267,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 return null;
               },
             ),
-
             const SizedBox(height: 12),
-
             TextFormField(
               controller: _hrController,
               keyboardType: TextInputType.number,
@@ -2092,7 +2284,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 return null;
               },
             ),
-
             if (_isPranCompany) ...[
               const SizedBox(height: 12),
               TextFormField(
@@ -2110,9 +2301,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 },
               ),
             ],
-
             const SizedBox(height: 14),
-
             SizedBox(
               height: 48,
               width: double.infinity,
@@ -2153,7 +2342,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     return Column(
       children: [
         const SizedBox(height: 16),
-
         if (_recipeErrorMessage != null)
           Container(
             width: double.infinity,
@@ -2171,7 +2359,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
               ),
             ),
           ),
-
         if (_recipeSuccessMessage != null)
           Container(
             width: double.infinity,
@@ -2189,10 +2376,8 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
               ),
             ),
           ),
-
         if (_recipeList.isNotEmpty) ...[
           const SizedBox(height: 12),
-
           Card(
             elevation: 2,
             margin: EdgeInsets.zero,
@@ -2208,9 +2393,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-
                   const SizedBox(height: 4),
-
                   const Text(
                     "Tap any recipe item to create FPO",
                     style: TextStyle(
@@ -2219,16 +2402,14 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-
                   const Divider(),
-
                   ..._recipeList.map((RecipeItem recipe) {
                     final String recipeKey = _recipeUniqueKey(recipe);
                     final bool isCreatingThisRecipe =
                         _isFpoCreateLoading && _creatingRecipeKey == recipeKey;
 
                     return InkWell(
-                      onTap: _isFpoCreateLoading
+                      onTap: _isFpoCreateLoading || _isFpoConfirmDialogOpen
                           ? null
                           : () {
                         _createFpoFromRecipe(recipe);
@@ -2283,9 +2464,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                                   ),
                               ],
                             ),
-
                             const Divider(),
-
                             _infoRow("Org Code", recipe.organizationCode),
                             _infoRow("Recipe Version", recipe.recipeVersion),
                             _infoRow("Primary UOM", recipe.primaryUomCode),
@@ -2304,7 +2483,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
             ),
           ),
         ],
-
         if (_fpoCreateErrorMessage != null) ...[
           const SizedBox(height: 12),
           Container(
@@ -2324,7 +2502,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
             ),
           ),
         ],
-
         if (_fpoCreateSuccessMessage != null) ...[
           const SizedBox(height: 12),
           Container(
@@ -2369,9 +2546,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
             padding: const EdgeInsets.all(16),
             children: [
               const SizedBox(height: 12),
-
               if (_isLoading) _loadingWidget(),
-
               if (!_isLoading && _errorMessage != null) ...[
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -2389,7 +2564,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                   ),
                 ),
               ],
-
               if (!_isLoading && _joList.isNotEmpty) ...[
                 DropdownButtonFormField<FirmPlanOrderItem>(
                   value: _selectedJoItem,
@@ -2483,11 +2657,8 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                     debugPrint("isPranCompany: $_isPranCompany");
                   },
                 ),
-
                 const SizedBox(height: 16),
-
                 _selectedItemDetails(),
-
                 _recipeResultWidget(),
               ],
             ],
