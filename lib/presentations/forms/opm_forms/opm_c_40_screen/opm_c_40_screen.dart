@@ -14,6 +14,7 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
 import 'models/firm_plan_order_item.dart';
 import 'models/recipe_item.dart';
+import 'models/shift_item.dart';
 
 class OpmC40Screen extends StatelessWidget {
   const OpmC40Screen({super.key, required this.fromName});
@@ -52,6 +53,11 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
 
   bool _isLoading = false;
   bool _isRecipeLoading = false;
+
+  bool _isShiftLoading = false;
+  String? _shiftErrorMessage;
+  List<ShiftItem> _shiftList = [];
+  ShiftItem? _selectedShift;
 
   bool _isFpoCreateLoading = false;
   bool _isFpoConfirmDialogOpen = false;
@@ -100,6 +106,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _getFirmPlanOrderData();
+      _getShiftList();
     });
   }
 
@@ -258,6 +265,98 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     return values.join(" | ");
   }
 
+  Future<void> _getShiftList() async {
+    if (_isShiftLoading) return;
+
+    if (!mounted) return;
+
+    setState(() {
+      _isShiftLoading = true;
+      _shiftErrorMessage = null;
+      _shiftList = [];
+      _selectedShift = null;
+      _shiftController.clear();
+    });
+
+    try {
+      final Uri url = _u('/ords/rpro/opm/batch/firm_plan_order_get_data');
+
+      debugPrint("========== OPM-C-40 SHIFT PUT API CALL START ==========");
+      debugPrint("URL: $url");
+      debugPrint("METHOD: PUT");
+      debugPrint("BODY => EMPTY BODY");
+      debugPrint("========== OPM-C-40 SHIFT PUT API CALL END ==========");
+
+      final http.Response response = await http.put(
+        url,
+        headers: const {
+          'Accept': 'application/json',
+        },
+      );
+
+      debugPrint("========== OPM-C-40 SHIFT PUT API RESPONSE START ==========");
+      debugPrint("Status Code: ${response.statusCode}");
+      _debugPrintLong("Response Body: ${response.body}");
+      debugPrint("========== OPM-C-40 SHIFT PUT API RESPONSE END ==========");
+
+      if (response.statusCode != 200) {
+        throw Exception("Server error: ${response.statusCode}");
+      }
+
+      final dynamic decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid shift response.");
+      }
+
+      final ShiftResponse shiftResponse = ShiftResponse.fromJson(decoded);
+
+      if (shiftResponse.statusCode != 200) {
+        throw Exception(
+          shiftResponse.message.isNotEmpty
+              ? shiftResponse.message
+              : "Failed to load shift list.",
+        );
+      }
+
+      if (shiftResponse.shiftList.isEmpty) {
+        throw Exception("No shift data found from API.");
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _shiftList = shiftResponse.shiftList;
+        _selectedShift = null;
+        _shiftController.clear();
+      });
+
+      debugPrint("========== OPM-C-40 SHIFT LIST ==========");
+      for (final ShiftItem item in shiftResponse.shiftList) {
+        debugPrint("CATEGORY_NAME => ${item.categoryName}");
+        debugPrint("HR_RATE => ${item.hrRate}");
+      }
+      debugPrint("========================================");
+    } catch (e) {
+      debugPrint("========== OPM-C-40 SHIFT PUT API ERROR ==========");
+      debugPrint(e.toString());
+
+      if (!mounted) return;
+
+      setState(() {
+        _shiftErrorMessage = e.toString().replaceFirst("Exception: ", "");
+      });
+
+      _showSnackBar(_shiftErrorMessage ?? "Shift load failed.");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isShiftLoading = false;
+        });
+      }
+    }
+  }
+
   Future<void> _getFirmPlanOrderData() async {
     final UserInfoModel? user =
         loggedUser ?? context.read<LoggedUserInfoCubit>().state.userInfoModel;
@@ -405,7 +504,8 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
 
     final FirmPlanOrderItem selectedItem = _selectedJoItem!;
 
-    final String shift = _shiftController.text.trim();
+    final String shift =
+    (_selectedShift?.categoryName ?? _shiftController.text).trim();
     final String hr = _hrController.text.trim();
 
     final bool isPranCompany = _isPranCompany;
@@ -602,7 +702,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
 
     final String shift = recipe.pShift.trim().isNotEmpty
         ? recipe.pShift.trim()
-        : _shiftController.text.trim();
+        : (_selectedShift?.categoryName ?? _shiftController.text).trim();
 
     final String hr = recipe.pHr.trim().isNotEmpty
         ? recipe.pHr.trim()
@@ -729,11 +829,10 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       final String errorMessage = _cleanApiMessage(decoded['error_message']);
 
       final bool isStatusCodeError = statusCode != null && statusCode != 200;
-      final bool isStatusTextError =
-          status == "ERROR" ||
-              status == "FAILED" ||
-              returnStatus == "E" ||
-              returnStatus == "F";
+      final bool isStatusTextError = status == "ERROR" ||
+          status == "FAILED" ||
+          returnStatus == "E" ||
+          returnStatus == "F";
 
       if (isStatusCodeError || isStatusTextError) {
         throw Exception(
@@ -962,6 +1061,224 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     );
   }
 
+  Widget _shiftDropdownField() {
+    final ShiftItem? currentValue =
+    _selectedShift != null && _shiftList.contains(_selectedShift)
+        ? _selectedShift
+        : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<ShiftItem>(
+          value: currentValue,
+          isExpanded: true,
+          itemHeight: null,
+          menuMaxHeight: 350,
+          decoration: _inputDecoration(
+            label: "Shift",
+            hintText: _isShiftLoading ? "Loading shift..." : "Select Shift",
+          ),
+          //     .copyWith(
+          //   suffixIcon: _isShiftLoading
+          //       ? const Padding(
+          //     padding: EdgeInsets.all(12),
+          //     child: SizedBox(
+          //       height: 18,
+          //       width: 18,
+          //       child: CircularProgressIndicator(strokeWidth: 2),
+          //     ),
+          //   )
+          //       : IconButton(
+          //     tooltip: "Reload Shift",
+          //     onPressed: _getShiftList,
+          //     icon: const Icon(Icons.refresh),
+          //   ),
+          // ),
+          selectedItemBuilder: (BuildContext context) {
+            return _shiftList.map((ShiftItem item) {
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  item.categoryName,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              );
+            }).toList();
+          },
+          items: _shiftList.map((ShiftItem item) {
+            return DropdownMenuItem<ShiftItem>(
+              value: item,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.categoryName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      item.hrRate,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.blueGrey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+          onChanged: _isShiftLoading
+              ? null
+              : (ShiftItem? value) {
+            setState(() {
+              _selectedShift = value;
+              _shiftController.text = value?.categoryName ?? "";
+
+              _recipeList = [];
+              _recipeErrorMessage = null;
+              _recipeSuccessMessage = null;
+              _fpoCreateSuccessMessage = null;
+              _fpoCreateErrorMessage = null;
+            });
+
+            debugPrint("========== OPM-C-40 SELECTED SHIFT ==========");
+            debugPrint("CATEGORY_NAME => ${value?.categoryName}");
+            debugPrint("HR_RATE => ${value?.hrRate}");
+            debugPrint("============================================");
+          },
+          validator: (ShiftItem? value) {
+            if (value == null || value.categoryName.trim().isEmpty) {
+              return "Please select shift";
+            }
+            return null;
+          },
+        ),
+        if (_selectedShift != null &&
+            _selectedShift!.hrRate.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _selectedShift!.hrRate,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.blueGrey,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+        if (_shiftErrorMessage != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.red.shade50,
+              border: Border.all(color: Colors.red.shade200),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              _shiftErrorMessage!,
+              style: const TextStyle(
+                color: Colors.red,
+                fontWeight: FontWeight.w500,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Widget _selectedItemDetails() {
+  //   if (_selectedJoItem == null) {
+  //     return const SizedBox.shrink();
+  //   }
+  //
+  //   return Card(
+  //     elevation: 2,
+  //     margin: EdgeInsets.zero,
+  //     child: Padding(
+  //       padding: const EdgeInsets.all(12),
+  //       child: Column(
+  //         crossAxisAlignment: CrossAxisAlignment.start,
+  //         children: [
+  //           const SizedBox(height: 12),
+  //           _shiftDropdownField(),
+  //           const SizedBox(height: 12),
+  //           TextFormField(
+  //             controller: _hrController,
+  //             keyboardType: TextInputType.number,
+  //             textInputAction:
+  //             _isPranCompany ? TextInputAction.next : TextInputAction.done,
+  //             decoration: _inputDecoration(
+  //               label: "HR",
+  //               hintText: "Example: 2",
+  //             ),
+  //             validator: (value) {
+  //               if (value == null || value.trim().isEmpty) {
+  //                 return "Please enter HR";
+  //               }
+  //               return null;
+  //             },
+  //           ),
+  //           if (_isPranCompany) ...[
+  //             const SizedBox(height: 12),
+  //             TextFormField(
+  //               controller: _sublineController,
+  //               textInputAction: TextInputAction.done,
+  //               decoration: _inputDecoration(
+  //                 label: "Subline",
+  //                 hintText: "Example: subline",
+  //               ),
+  //               validator: (value) {
+  //                 if (value == null || value.trim().isEmpty) {
+  //                   return "Please enter subline";
+  //                 }
+  //                 return null;
+  //               },
+  //             ),
+  //           ],
+  //           const SizedBox(height: 14),
+  //           SizedBox(
+  //             height: 48,
+  //             width: double.infinity,
+  //             child: ElevatedButton.icon(
+  //               onPressed: _isRecipeLoading ? null : _submitRecipeData,
+  //               icon: _isRecipeLoading
+  //                   ? const SizedBox(
+  //                 height: 18,
+  //                 width: 18,
+  //                 child: CircularProgressIndicator(
+  //                   strokeWidth: 2,
+  //                   color: Colors.white,
+  //                 ),
+  //               )
+  //                   : const Icon(Icons.send),
+  //               label: Text(_isRecipeLoading ? "Submitting..." : "Submit"),
+  //               style: ElevatedButton.styleFrom(
+  //                 backgroundColor: Colors.green,
+  //                 foregroundColor: Colors.white,
+  //               ),
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //     ),
+  //   );
+  // }
+
   Widget _selectedItemDetails() {
     if (_selectedJoItem == null) {
       return const SizedBox.shrink();
@@ -976,37 +1293,39 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _shiftController,
-              textInputAction: TextInputAction.next,
-              decoration: _inputDecoration(
-                label: "Shift",
-                hintText: "Example: CAT2",
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return "Please enter shift";
-                }
-                return null;
-              },
+
+            /// Shift and HR same row
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: _shiftDropdownField(),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 1,
+                  child: TextFormField(
+                    controller: _hrController,
+                    keyboardType: TextInputType.number,
+                    textInputAction: _isPranCompany
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    decoration: _inputDecoration(
+                      label: "HR",
+                      hintText: "2",
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return "Please enter HR";
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _hrController,
-              keyboardType: TextInputType.number,
-              textInputAction:
-              _isPranCompany ? TextInputAction.next : TextInputAction.done,
-              decoration: _inputDecoration(
-                label: "HR",
-                hintText: "Example: 2",
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return "Please enter HR";
-                }
-                return null;
-              },
-            ),
+
             if (_isPranCompany) ...[
               const SizedBox(height: 12),
               TextFormField(
@@ -1024,6 +1343,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 },
               ),
             ],
+
             const SizedBox(height: 14),
             SizedBox(
               height: 48,
@@ -1156,38 +1476,38 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    isCreatingThisRecipe
-                                        ? "Creating FPO..."
-                                        : "Tap to Create FPO",
-                                    style: TextStyle(
-                                      color: isCreatingThisRecipe
-                                          ? Colors.green
-                                          : Colors.blue,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                if (isCreatingThisRecipe)
-                                  const SizedBox(
-                                    height: 18,
-                                    width: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                else
-                                  const Icon(
-                                    Icons.touch_app,
-                                    size: 20,
-                                    color: Colors.blue,
-                                  ),
-                              ],
-                            ),
-                            const Divider(),
+                            // Row(
+                            //   children: [
+                            //     Expanded(
+                            //       child: Text(
+                            //         isCreatingThisRecipe
+                            //             ? "Creating FPO..."
+                            //             : "Tap to Create FPO",
+                            //         style: TextStyle(
+                            //           color: isCreatingThisRecipe
+                            //               ? Colors.green
+                            //               : Colors.blue,
+                            //           fontWeight: FontWeight.w700,
+                            //         ),
+                            //       ),
+                            //     ),
+                            //     if (isCreatingThisRecipe)
+                            //       const SizedBox(
+                            //         height: 18,
+                            //         width: 18,
+                            //         child: CircularProgressIndicator(
+                            //           strokeWidth: 2,
+                            //         ),
+                            //       )
+                            //     else
+                            //       const Icon(
+                            //         Icons.touch_app,
+                            //         size: 20,
+                            //         color: Colors.blue,
+                            //       ),
+                            //   ],
+                            // ),
+                            // const Divider(),
                             _infoRow("Org Code", recipe.organizationCode),
                             _infoRow("Recipe Version", recipe.recipeVersion),
                             _infoRow("Primary UOM", recipe.primaryUomCode),
@@ -1392,3 +1712,6 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     );
   }
 }
+
+
+
