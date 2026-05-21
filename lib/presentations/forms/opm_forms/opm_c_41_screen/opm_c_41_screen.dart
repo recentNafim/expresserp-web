@@ -1343,7 +1343,7 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
                     ),
                   )
                 else ...[
-                    _MarketDetailsCard(market: _selectedMarket!),
+                    // _MarketDetailsCard(market: _selectedMarket!),
                     const SizedBox(height: 12),
                     Row(
                       children: [
