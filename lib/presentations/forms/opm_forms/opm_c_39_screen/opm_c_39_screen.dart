@@ -3,9 +3,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
+import 'package:location/location.dart' as loc;
 
+import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
 class OpmC39Screen extends StatelessWidget {
   const OpmC39Screen({super.key, required this.fromName});
@@ -33,6 +37,8 @@ class _OpmC39Body extends StatefulWidget {
 class _OpmC39BodyState extends State<_OpmC39Body> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
+  late final UserInfoModel loggedUser;
+
   static const String _surveyTypeApiUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
 
@@ -42,11 +48,20 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   static const String _lovItemPutApiUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
 
+  static const String _marketSurveySaveApiUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+
+
+  static const String _nominatimReverseApiUrl =
+      "https://nominatim.openstreetmap.org/reverse";
+
   final List<_SurveyType> _surveyTypeList = [];
   final List<_SurveyTypeField> _surveyFieldList = [];
 
   final Map<String, TextEditingController> _dynamicControllers = {};
   final Map<String, _LovItem> _selectedLovValues = {};
+  final Map<String, _LocationFieldValue> _locationValues = {};
+  final Set<String> _loadingLocationFieldKeys = {};
 
   final TextEditingController _addLabelNameController =
   TextEditingController();
@@ -71,6 +86,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   @override
   void initState() {
     super.initState();
+
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _getSurveyTypeList();
@@ -98,6 +115,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   void _clearSurveyFields() {
     _surveyFieldList.clear();
     _selectedLovValues.clear();
+    _locationValues.clear();
+    _loadingLocationFieldKeys.clear();
     _disposeDynamicControllers();
   }
 
@@ -633,6 +652,231 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     );
   }
 
+  String _firstNonEmpty(List<dynamic> values) {
+    for (final value in values) {
+      final text = value?.toString().trim() ?? "";
+
+      if (text.isNotEmpty) {
+        return text;
+      }
+    }
+
+    return "";
+  }
+
+  Future<loc.Location?> _getReadyLocationService() async {
+    final location = loc.Location();
+
+    await location.changeSettings(
+      accuracy: loc.LocationAccuracy.high,
+      interval: 1000,
+      distanceFilter: 0,
+    );
+
+    var serviceEnabled = await location.serviceEnabled();
+
+    if (!serviceEnabled) {
+      serviceEnabled = await location.requestService();
+
+      if (!serviceEnabled) {
+        if (!mounted) return null;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Please turn on phone location/GPS first."),
+            backgroundColor: Colors.red,
+          ),
+        );
+
+        return null;
+      }
+    }
+
+    var permissionGranted = await location.hasPermission();
+
+    if (permissionGranted == loc.PermissionStatus.denied) {
+      permissionGranted = await location.requestPermission();
+    }
+
+    if (permissionGranted == loc.PermissionStatus.denied) {
+      if (!mounted) return null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Location permission denied."),
+          backgroundColor: Colors.red,
+        ),
+      );
+
+      return null;
+    }
+
+    if (permissionGranted == loc.PermissionStatus.deniedForever) {
+      if (!mounted) return null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Location permission permanently denied. Please enable it from app settings.",
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+
+      return null;
+    }
+
+    return location;
+  }
+
+  Future<Map<String, String>> _getReverseLocationAddress({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final uri = Uri.parse(_nominatimReverseApiUrl).replace(
+      queryParameters: {
+        "format": "jsonv2",
+        "lat": latitude.toString(),
+        "lon": longitude.toString(),
+        "zoom": "18",
+        "addressdetails": "1",
+        "accept-language": "en",
+      },
+    );
+
+    debugPrint("========== LOCATION REVERSE API START ==========");
+    debugPrint("GET URL: $uri");
+
+    final response = await http.get(
+      uri,
+      headers: const {
+        "Accept": "application/json",
+        "User-Agent": "pran_rfl_erp_flutter_app/1.0",
+      },
+    ).timeout(const Duration(seconds: 20));
+
+    debugPrint("Location Reverse Status Code: ${response.statusCode}");
+    debugPrint("LOCATION FULL JSON => ${response.body}");
+    debugPrint("========== LOCATION REVERSE API END ==========");
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        "Location address load failed. Status: ${response.statusCode}",
+      );
+    }
+
+    if (response.body.trim().isEmpty) {
+      throw Exception("Location address API returned empty response.");
+    }
+
+    final decoded = jsonDecode(response.body);
+
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception("Invalid location address response format.");
+    }
+
+    final rawAddress = decoded["address"];
+    final address = rawAddress is Map
+        ? Map<String, dynamic>.from(rawAddress)
+        : <String, dynamic>{};
+
+    final district = _firstNonEmpty([
+      address["state_district"],
+      address["district"],
+      address["county"],
+      address["city"],
+      address["state"],
+    ]);
+
+    final thana = _firstNonEmpty([
+      address["city_district"],
+      address["borough"],
+      address["suburb"],
+      address["town"],
+      address["municipality"],
+      address["city"],
+      address["county"],
+    ]);
+
+    return {
+      "district": district,
+      "thana": thana,
+      "display_name": decoded["display_name"]?.toString() ?? "",
+    };
+  }
+
+  Future<void> _fillCurrentLocation(_SurveyTypeField field) async {
+    final fieldKey = field.fieldKey;
+
+    if (_loadingLocationFieldKeys.contains(fieldKey)) return;
+
+    setState(() {
+      _loadingLocationFieldKeys.add(fieldKey);
+    });
+
+    try {
+      final location = await _getReadyLocationService();
+
+      if (location == null) return;
+
+      final locationData = await location.getLocation().timeout(
+        const Duration(seconds: 20),
+      );
+
+      final latitude = locationData.latitude;
+      final longitude = locationData.longitude;
+
+      if (latitude == null || longitude == null) {
+        throw Exception("Location latitude/longitude not found.");
+      }
+
+      final address = await _getReverseLocationAddress(
+        latitude: latitude,
+        longitude: longitude,
+      );
+
+      final locationValue = _LocationFieldValue(
+        latitude: latitude,
+        longitude: longitude,
+        district: address["district"] ?? "",
+        thana: address["thana"] ?? "",
+        displayName: address["display_name"] ?? "",
+      );
+
+      _locationValues[fieldKey] = locationValue;
+      _getController(field).text = locationValue.displayText;
+
+      if (!mounted) return;
+
+      setState(() {});
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Location loaded successfully."),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e, s) {
+      debugPrint("Location load error: $e");
+      debugPrint("$s");
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Location load failed: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingLocationFieldKeys.remove(fieldKey);
+        });
+      }
+    }
+  }
+
   _SurveyType? _getSelectedSurveyType() {
     if (_selectedSurveyTypeId == null) return null;
 
@@ -743,6 +987,10 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
                           DropdownMenuItem(
                             value: "date",
                             child: Text("date"),
+                          ),
+                          DropdownMenuItem(
+                            value: "location",
+                            child: Text("location"),
                           ),
                         ],
                         onChanged: _isAddingField
@@ -899,6 +1147,332 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     );
   }
 
+  bool _isMarketSurveyType(_SurveyType surveyType) {
+    final name = _normalizeFieldKey(surveyType.surveyTypeName);
+    return name.contains("marketsurvey") || name.contains("marketsurvay");
+  }
+
+  String _normalizeFieldKey(String value) {
+    return value
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+  }
+
+  String _fieldSearchText(_SurveyTypeField field) {
+    return _normalizeFieldKey(
+      "${field.labelName} ${field.fieldName} ${field.fieldApiName}",
+    );
+  }
+
+  _SurveyTypeField? _findFieldByNames(List<String> names) {
+    final normalizedNames = names.map(_normalizeFieldKey).toList();
+
+    for (final field in _surveyFieldList) {
+      final searchText = _fieldSearchText(field);
+
+      for (final name in normalizedNames) {
+        if (name.isNotEmpty && searchText.contains(name)) {
+          return field;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  String _getTextValueByNames(List<String> names) {
+    final field = _findFieldByNames(names);
+
+    if (field == null) return "";
+
+    if (field.isLov) {
+      final selectedLov = _selectedLovValues[field.fieldKey];
+      return selectedLov?.lovItemName.trim() ?? "";
+    }
+
+    if (field.isLocation) {
+      final locationValue = _locationValues[field.fieldKey];
+      return locationValue?.displayName.trim().isNotEmpty == true
+          ? locationValue!.displayName.trim()
+          : _getController(field).text.trim();
+    }
+
+    return _getController(field).text.trim();
+  }
+
+  _LovItem? _getLovValueByNames(List<String> names) {
+    final field = _findFieldByNames(names);
+
+    if (field == null) return null;
+
+    return _selectedLovValues[field.fieldKey];
+  }
+
+  String _getLovId(_LovItem? lov) {
+    if (lov == null) return "";
+
+    if (lov.lovItemNo.trim().isNotEmpty) {
+      return lov.lovItemNo.trim();
+    }
+
+    return lov.lovId.trim();
+  }
+
+  _LocationFieldValue? _getLocationValueByNames(List<String> names) {
+    final field = _findFieldByNames(names);
+
+    if (field == null) return null;
+
+    return _locationValues[field.fieldKey];
+  }
+
+  String _getMarketSurveyUserId() {
+    return loggedUser.userId.toString();
+  }
+
+  Map<String, dynamic> _buildMarketSurveySaveBody() {
+    final companyLov = _getLovValueByNames([
+      "company",
+      "comp",
+      "companyId",
+      "compId",
+    ]);
+
+    final categoryLov = _getLovValueByNames([
+      "itemCategory",
+      "item category",
+      "category",
+      "itemClass",
+      "item class",
+    ]);
+
+    final locationValue = _getLocationValueByNames([
+      "address",
+      "location",
+      "fullAddress",
+      "full address",
+    ]);
+
+    final marketName = _getTextValueByNames([
+      "marketName",
+      "market name",
+    ]);
+
+    final marketSize = _getTextValueByNames([
+      "marketSize",
+      "market size",
+    ]);
+
+    final marketShare = _getTextValueByNames([
+      "marketShare",
+      "market share",
+    ]);
+
+    final categoryId = _getLovId(categoryLov);
+    final categoryName = categoryLov?.lovItemName.trim() ??
+        _getTextValueByNames(["categoryName", "category name"]);
+
+    final compId = _getLovId(companyLov).trim().isNotEmpty
+        ? _getLovId(companyLov)
+        : _getTextValueByNames(["compId", "comp id", "companyId", "company id"]);
+
+    final fullAddress = locationValue?.displayName.trim().isNotEmpty == true
+        ? locationValue!.displayName.trim()
+        : _getTextValueByNames(["fullAddress", "full address", "address", "location"]);
+
+    final districtName = locationValue?.district.trim().isNotEmpty == true
+        ? locationValue!.district.trim()
+        : _getTextValueByNames(["districtName", "district name", "district"]);
+
+    final thanaName = locationValue?.thana.trim().isNotEmpty == true
+        ? locationValue!.thana.trim()
+        : _getTextValueByNames(["thanaName", "thana name", "thana"]);
+
+    return {
+      "userId": _getMarketSurveyUserId(),
+      "categoryId": categoryId,
+      "categoryName": categoryName,
+      "marketName": marketName,
+      "marketSize": marketSize,
+      "marketShare": marketShare,
+      "fullAddress": fullAddress,
+      "latitude": locationValue == null ? "" : locationValue.latitude.toString(),
+      "longitude": locationValue == null ? "" : locationValue.longitude.toString(),
+      "compId": compId,
+      "districtName": districtName,
+      "thanaName": thanaName,
+    };
+  }
+
+  void _validateMarketSurveyBody(Map<String, dynamic> body) {
+    final requiredFields = <String, String>{
+      "userId": "User ID",
+      "categoryId": "Item Category",
+      "categoryName": "Item Category Name",
+      "marketName": "Market name",
+      "marketSize": "Market Size",
+      "marketShare": "Market Share",
+    };
+
+    for (final entry in requiredFields.entries) {
+      final value = body[entry.key]?.toString().trim() ?? "";
+
+      if (value.isEmpty) {
+        throw Exception("${entry.value} is required.");
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _postMarketSurveyData({
+    required Map<String, dynamic> body,
+  }) async {
+    try {
+      debugPrint("========== MARKET SURVEY SAVE POST API START ==========");
+      debugPrint("POST URL: $_marketSurveySaveApiUrl");
+      debugPrint("POST Body: ${jsonEncode(body)}");
+
+      final response = await http
+          .post(
+        Uri.parse(_marketSurveySaveApiUrl),
+        headers: const {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: jsonEncode(body),
+      )
+          .timeout(const Duration(seconds: 30));
+
+      debugPrint("Market Survey Save Status Code: ${response.statusCode}");
+      debugPrint("Market Survey Save Response Body: ${response.body}");
+      debugPrint("========== MARKET SURVEY SAVE POST API END ==========");
+
+      if (response.body.trim().isEmpty) {
+        throw Exception("Server returned an empty response.");
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid server response format.");
+      }
+
+      final apiStatusCode = decoded["status_code"]?.toString();
+
+      if (response.statusCode != 200 || apiStatusCode != "200") {
+        throw Exception(
+          decoded["error_message"]?.toString() ??
+              decoded["message"]?.toString() ??
+              "Market survey save failed.",
+        );
+      }
+
+      return decoded;
+    } catch (e, s) {
+      debugPrint("Market survey POST error: $e");
+      debugPrint("$s");
+      rethrow;
+    }
+  }
+
+  List<Map<String, dynamic>> _buildDefaultSurveyFieldValues() {
+    return _surveyFieldList.map((field) {
+      final selectedLov = _selectedLovValues[field.fieldKey];
+      final locationValue = _locationValues[field.fieldKey];
+
+      final value = field.isLov
+          ? (selectedLov?.lovItemName.trim() ?? "")
+          : field.isLocation
+          ? (locationValue?.displayText.trim() ??
+          _getController(field).text.trim())
+          : _getController(field).text.trim();
+
+      return {
+        "ID": field.id,
+        "SURVEY_TYPE_ID": field.surveyTypeId,
+        "SEQN_NO": field.sequenceNo,
+        "LABEL_NAME": field.labelName,
+        "FIELD_NAME": field.fieldName,
+        "FIELD_TYPE": field.fieldType,
+        "FIELD_API_NAME": field.fieldApiName,
+        "VALUE": value,
+        if (field.isLocation && locationValue != null) ...{
+          "LATITUDE": locationValue.latitude,
+          "LONGITUDE": locationValue.longitude,
+          "DISTRICT": locationValue.district,
+          "THANA": locationValue.thana,
+          "DISPLAY_NAME": locationValue.displayName,
+        },
+        if (field.isLov) ...{
+          "LOV_ID": selectedLov?.lovId ?? "",
+          "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
+          "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
+        },
+      };
+    }).toList();
+  }
+
+  Future<void> _saveMarketSurveyData() async {
+    final body = _buildMarketSurveySaveBody();
+    _validateMarketSurveyBody(body);
+
+    debugPrint("========== MARKET SURVEY SAVE BODY START ==========");
+    debugPrint(const JsonEncoder.withIndent("  ").convert(body));
+    debugPrint("========== MARKET SURVEY SAVE BODY END ==========");
+
+    final result = await _postMarketSurveyData(body: body);
+    final message = result["message"]?.toString() ??
+        "Market share data saved successfully.";
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  Future<void> _showDefaultSurveyDataDialog(_SurveyType selectedSurveyType) async {
+    final fieldValues = _buildDefaultSurveyFieldValues();
+
+    final body = {
+      "SURVEY_TYPE_ID": selectedSurveyType.surveyTypeId,
+      "SURVEY_TYPE_NAME": selectedSurveyType.surveyTypeName,
+      "FIELD_VALUES": fieldValues,
+    };
+
+    debugPrint("========== SURVEY SAVE BODY START ==========");
+    debugPrint(const JsonEncoder.withIndent("  ").convert(body));
+    debugPrint("========== SURVEY SAVE BODY END ==========");
+
+    await showDialog(
+      context: context,
+      builder: (_) {
+        return AlertDialog(
+          title: const Text("Data Ready"),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Text(
+                const JsonEncoder.withIndent("  ").convert(body),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+              },
+              child: const Text("OK"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _saveData() async {
     if (_isSaving) return;
 
@@ -918,40 +1492,6 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
       return;
     }
 
-    final fieldValues = _surveyFieldList.map((field) {
-      final selectedLov = _selectedLovValues[field.fieldKey];
-
-      final value = field.isLov
-          ? (selectedLov?.lovItemName.trim() ?? "")
-          : _getController(field).text.trim();
-
-      return {
-        "ID": field.id,
-        "SURVEY_TYPE_ID": field.surveyTypeId,
-        "SEQN_NO": field.sequenceNo,
-        "LABEL_NAME": field.labelName,
-        "FIELD_NAME": field.fieldName,
-        "FIELD_TYPE": field.fieldType,
-        "FIELD_API_NAME": field.fieldApiName,
-        "VALUE": value,
-        if (field.isLov) ...{
-          "LOV_ID": selectedLov?.lovId ?? "",
-          "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
-          "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
-        },
-      };
-    }).toList();
-
-    final body = {
-      "SURVEY_TYPE_ID": selectedSurveyType.surveyTypeId,
-      "SURVEY_TYPE_NAME": selectedSurveyType.surveyTypeName,
-      "FIELD_VALUES": fieldValues,
-    };
-
-    debugPrint("========== SURVEY SAVE BODY START ==========");
-    debugPrint(const JsonEncoder.withIndent("  ").convert(body));
-    debugPrint("========== SURVEY SAVE BODY END ==========");
-
     setState(() {
       _isSaving = true;
     });
@@ -961,30 +1501,11 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
       FocusScope.of(context).unfocus();
 
-      await showDialog(
-        context: context,
-        builder: (_) {
-          return AlertDialog(
-            title: const Text("Data Ready"),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: SingleChildScrollView(
-                child: Text(
-                  const JsonEncoder.withIndent("  ").convert(body),
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                },
-                child: const Text("OK"),
-              ),
-            ],
-          );
-        },
-      );
+      if (_isMarketSurveyType(selectedSurveyType)) {
+        await _saveMarketSurveyData();
+      } else {
+        await _showDefaultSurveyDataDialog(selectedSurveyType);
+      }
     } catch (e, s) {
       debugPrint("Survey save error: $e");
       debugPrint("$s");
@@ -1012,6 +1533,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
 
     _selectedLovValues.clear();
+    _locationValues.clear();
+    _loadingLocationFieldKeys.clear();
 
     FocusScope.of(context).unfocus();
 
@@ -1025,7 +1548,8 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
         _isLoadingSurveyField ||
         _isSaving ||
         _isAddingField ||
-        _isAddingLovItem;
+        _isAddingLovItem ||
+        _loadingLocationFieldKeys.isNotEmpty;
   }
 
   @override
@@ -1306,6 +1830,10 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   }
 
   Widget _buildDynamicField(_SurveyTypeField field) {
+    if (field.isLocation) {
+      return _buildDynamicLocationField(field);
+    }
+
     if (field.isLov) {
       return _buildDynamicLovField(field);
     }
@@ -1387,6 +1915,61 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildDynamicLocationField(_SurveyTypeField field) {
+    final controller = _getController(field);
+    final isLoadingLocation =
+    _loadingLocationFieldKeys.contains(field.fieldKey);
+
+    final label = field.labelName.trim().isEmpty
+        ? field.fieldName
+        : field.labelName;
+
+    return TextFormField(
+      controller: controller,
+      readOnly: true,
+      maxLines: 5,
+      minLines: 3,
+      textInputAction: TextInputAction.next,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: "Tap location icon to get current location",
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
+        suffixIcon: isLoadingLocation
+            ? const Padding(
+          padding: EdgeInsets.all(14),
+          child: SizedBox(
+            height: 18,
+            width: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        )
+            : IconButton(
+          tooltip: "Get Location",
+          icon: const Icon(Icons.my_location),
+          onPressed: _isPageBusy
+              ? null
+              : () {
+            FocusScope.of(context).unfocus();
+            _fillCurrentLocation(field);
+          },
+        ),
+      ),
+      validator: (value) {
+        final text = value?.trim() ?? "";
+
+        if (text.isEmpty) {
+          return "$label is required. Please tap location icon.";
+        }
+
+        return null;
+      },
     );
   }
 
@@ -1486,6 +2069,10 @@ class _SurveyTypeField {
     return fieldType.trim().toLowerCase() == "lov";
   }
 
+  bool get isLocation {
+    return fieldType.trim().toLowerCase() == "location";
+  }
+
   bool get isNumber {
     return fieldType.trim().toLowerCase() == "number";
   }
@@ -1546,6 +2133,32 @@ class _SurveyTypeField {
           "",
       lovList: lovList,
     );
+  }
+}
+
+class _LocationFieldValue {
+  final double latitude;
+  final double longitude;
+  final String district;
+  final String thana;
+  final String displayName;
+
+  const _LocationFieldValue({
+    required this.latitude,
+    required this.longitude,
+    required this.district,
+    required this.thana,
+    required this.displayName,
+  });
+
+  String get displayText {
+    final districtText = district.trim().isEmpty ? "N/A" : district.trim();
+    final thanaText = thana.trim().isEmpty ? "N/A" : thana.trim();
+
+    return "Lat: ${latitude.toStringAsFixed(7)}\n"
+        "Long: ${longitude.toStringAsFixed(7)}\n"
+        "District: $districtText\n"
+        "Thana: $thanaText";
   }
 }
 

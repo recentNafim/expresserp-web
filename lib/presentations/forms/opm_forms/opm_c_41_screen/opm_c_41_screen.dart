@@ -1,6 +1,5 @@
 
 
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -33,171 +32,181 @@ class _OpmC41Body extends StatefulWidget {
 }
 
 class _OpmC41BodyState extends State<_OpmC41Body> {
+  static const String _nearbyMarketApiUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/company";
+
+  static const String _defaultRadiusMeter = "180";
+
   final List<MarketInfo> _marketList = [];
 
   MarketInfo? _selectedMarket;
 
-  int _marketId = 1;
   int _shopId = 1;
 
+  bool _isLoadingMarket = false;
+  String? _marketError;
+  double? _currentLatitude;
+  double? _currentLongitude;
+
   @override
-  Widget build(BuildContext context) {
-    final List<ShopInfo> selectedShopList =
-        _selectedMarket?.shopList ?? <ShopInfo>[];
+  void initState() {
+    super.initState();
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<MarketInfo>(
-                      value: _selectedMarket,
-                      isExpanded: true,
-                      decoration: _inputDecoration(
-                        label: "Select Market",
-                        hintText: "Market select korun",
-                      ),
-                      items: _marketList.map((market) {
-                        return DropdownMenuItem<MarketInfo>(
-                          value: market,
-                          child: Text(
-                            market.marketTitle,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        setState(() {
-                          _selectedMarket = value;
-                        });
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: "Add Market",
-                    style: IconButton.styleFrom(
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: _openAddMarketDialog,
-                    icon: const Icon(Icons.add_business),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (_selectedMarket == null)
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      _marketList.isEmpty
-                          ? "No market available."
-                          : "Please select market.",
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 15),
-                    ),
-                  ),
-                )
-              else ...[
-                _MarketDetailsCard(market: _selectedMarket!),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        "Shop List (${selectedShopList.length})",
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        foregroundColor: Colors.green,
-                      ),
-                      onPressed: _openAddShopDialog,
-                      icon: const Icon(Icons.add),
-                      label: const Text("Add Shop"),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: selectedShopList.isEmpty
-                      ? const Center(
-                    child: Text(
-                      "No retailer is available in this market",
-                      textAlign: TextAlign.center,
-                    ),
-                  )
-                      : ListView.builder(
-                    keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                    itemCount: selectedShopList.length,
-                    itemBuilder: (context, index) {
-                      final shop = selectedShopList[index];
-
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            child: Text("${index + 1}"),
-                          ),
-                          title: Text(
-                            shop.shopName,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Column(
-                              crossAxisAlignment:
-                              CrossAxisAlignment.start,
-                              children: [
-                                Text("Owner: ${shop.ownerName}"),
-                                Text("Contact: ${shop.contactNumber}"),
-                                Text("Address: ${shop.address}"),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadNearbyMarketListFromCurrentLocation();
+    });
   }
 
-  Future<void> _openAddMarketDialog() async {
-    final MarketInfo? result = await showDialog<MarketInfo>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) {
-        return AddMarketDialog(
-          marketId: _marketId,
-        );
-      },
-    );
-
-    if (result == null || !mounted) return;
+  Future<void> _loadNearbyMarketListFromCurrentLocation() async {
+    if (_isLoadingMarket) return;
 
     setState(() {
-      _marketList.add(result);
-      _selectedMarket = result;
-      _marketId++;
+      _isLoadingMarket = true;
+      _marketError = null;
+      _selectedMarket = null;
+      _marketList.clear();
     });
+
+    try {
+      final loc.Location location = loc.Location();
+
+      bool serviceEnabled = await location.serviceEnabled();
+
+      if (!serviceEnabled) {
+        serviceEnabled = await location.requestService();
+
+        if (!serviceEnabled) {
+          throw Exception("Please turn on location service.");
+        }
+      }
+
+      loc.PermissionStatus permissionStatus = await location.hasPermission();
+
+      if (permissionStatus == loc.PermissionStatus.denied) {
+        permissionStatus = await location.requestPermission();
+      }
+
+      if (permissionStatus == loc.PermissionStatus.denied) {
+        throw Exception("Location permission denied.");
+      }
+
+      if (permissionStatus == loc.PermissionStatus.deniedForever) {
+        throw Exception("Location permission permanently denied.");
+      }
+
+      final loc.LocationData locationData = await location.getLocation();
+
+      final double? latitude = locationData.latitude;
+      final double? longitude = locationData.longitude;
+
+      if (latitude == null || longitude == null) {
+        throw Exception("Unable to get current location.");
+      }
+
+      _currentLatitude = latitude;
+      _currentLongitude = longitude;
+
+      debugPrint("CURRENT LATITUDE => $latitude");
+      debugPrint("CURRENT LONGITUDE => $longitude");
+
+      await _getNearbyMarketList(
+        latitude: latitude.toString(),
+        longitude: longitude.toString(),
+        radiusMeter: _defaultRadiusMeter,
+      );
+    } catch (e, s) {
+      debugPrint("MARKET LOCATION/API ERROR => $e");
+      debugPrint("$s");
+
+      if (!mounted) return;
+
+      setState(() {
+        _marketError = e.toString();
+      });
+
+      _showSnackBar("Market list load failed: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingMarket = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _getNearbyMarketList({
+    required String latitude,
+    required String longitude,
+    required String radiusMeter,
+  }) async {
+    final Map<String, String> body = {
+      "latitude": latitude,
+      "longitude": longitude,
+      "radiusMeter": radiusMeter,
+    };
+
+    debugPrint("========== NEARBY MARKET PUT API START ==========");
+    debugPrint("PUT URL: $_nearbyMarketApiUrl");
+    debugPrint("PUT Body: ${jsonEncode(body)}");
+
+    final http.Response response = await http
+        .put(
+      Uri.parse(_nearbyMarketApiUrl),
+      headers: const {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+      },
+      body: jsonEncode(body),
+    )
+        .timeout(const Duration(seconds: 30));
+
+    debugPrint("Nearby Market Status Code: ${response.statusCode}");
+    debugPrint("Nearby Market Response Body: ${response.body}");
+    debugPrint("========== NEARBY MARKET PUT API END ==========");
+
+    if (response.body.trim().isEmpty) {
+      throw Exception("Nearby market API returned empty response.");
+    }
+
+    final dynamic decoded = jsonDecode(response.body);
+
+    if (decoded is! Map<String, dynamic>) {
+      throw Exception("Invalid nearby market API response format.");
+    }
+
+    final String apiStatusCode = decoded["status_code"]?.toString() ?? "";
+
+    if (response.statusCode != 200 || apiStatusCode != "200") {
+      throw Exception(
+        decoded["error_message"]?.toString() ??
+            decoded["message"]?.toString() ??
+            "Nearby market load failed.",
+      );
+    }
+
+    final dynamic rawList = decoded["market_list"];
+
+    final List<MarketInfo> markets = rawList is List
+        ? rawList
+        .where((item) => item is Map)
+        .map((item) {
+      return MarketInfo.fromJson(
+        Map<String, dynamic>.from(item as Map),
+      );
+    })
+        .where((item) => item.marketName.trim().isNotEmpty)
+        .toList()
+        : <MarketInfo>[];
+
+    if (!mounted) return;
+
+    setState(() {
+      _marketList
+        ..clear()
+        ..addAll(markets);
+    });
+
+    debugPrint("Loaded Nearby Market Count: ${_marketList.length}");
   }
 
   Future<void> _openAddShopDialog() async {
@@ -229,270 +238,6 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
     });
   }
 
-  InputDecoration _inputDecoration({
-    required String label,
-    String? hintText,
-  }) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hintText,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
-      ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 12,
-      ),
-    );
-  }
-}
-
-class AddMarketDialog extends StatefulWidget {
-  const AddMarketDialog({
-    super.key,
-    required this.marketId,
-  });
-
-  final int marketId;
-
-  @override
-  State<AddMarketDialog> createState() => _AddMarketDialogState();
-}
-
-class _AddMarketDialogState extends State<AddMarketDialog> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-
-  late final TextEditingController _marketNameController;
-  late final TextEditingController _districtController;
-  late final TextEditingController _thanaController;
-  late final TextEditingController _stateController;
-  late final TextEditingController _countryController;
-  late final TextEditingController _areaController;
-
-  bool _isLocationLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _marketNameController = TextEditingController();
-    _districtController = TextEditingController();
-    _thanaController = TextEditingController();
-    _stateController = TextEditingController();
-    _countryController = TextEditingController();
-    _areaController = TextEditingController();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _getLocationAddress();
-    });
-  }
-
-  @override
-  void dispose() {
-    _marketNameController.dispose();
-    _districtController.dispose();
-    _thanaController.dispose();
-    _stateController.dispose();
-    _countryController.dispose();
-    _areaController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _getLocationAddress() async {
-    if (!mounted) return;
-
-    setState(() {
-      _isLocationLoading = true;
-    });
-
-    try {
-      final loc.Location location = loc.Location();
-
-      bool serviceEnabled = await location.serviceEnabled();
-
-      if (!serviceEnabled) {
-        serviceEnabled = await location.requestService();
-
-        if (!serviceEnabled) {
-          _showSnackBar("Please turn on location service");
-          return;
-        }
-      }
-
-      loc.PermissionStatus permissionStatus = await location.hasPermission();
-
-      if (permissionStatus == loc.PermissionStatus.denied) {
-        permissionStatus = await location.requestPermission();
-
-        if (permissionStatus != loc.PermissionStatus.granted) {
-          _showSnackBar("Location permission denied");
-          return;
-        }
-      }
-
-      if (permissionStatus == loc.PermissionStatus.deniedForever) {
-        _showSnackBar("Location permission permanently denied");
-        return;
-      }
-
-      final loc.LocationData locationData = await location.getLocation();
-
-      final double? latitude = locationData.latitude;
-      final double? longitude = locationData.longitude;
-
-      if (latitude == null || longitude == null) {
-        _showSnackBar("Unable to get current location");
-        return;
-      }
-
-      final EnglishAddressModel englishAddress =
-      await _getEnglishAddressFromNominatim(
-        latitude: latitude,
-        longitude: longitude,
-      );
-
-      if (!mounted) return;
-
-      _districtController.text = englishAddress.district;
-      _thanaController.text = englishAddress.thana;
-      _stateController.text = englishAddress.state;
-      _countryController.text = englishAddress.country;
-
-      debugPrint("LOCATION LAT => $latitude");
-      debugPrint("LOCATION LNG => $longitude");
-      debugPrint("LOCATION DISTRICT => ${englishAddress.district}");
-      debugPrint("LOCATION THANA => ${englishAddress.thana}");
-      debugPrint("LOCATION STATE => ${englishAddress.state}");
-      debugPrint("LOCATION COUNTRY => ${englishAddress.country}");
-    } catch (e) {
-      debugPrint("LOCATION ERROR => $e");
-      _showSnackBar("Failed to get location address");
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLocationLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<EnglishAddressModel> _getEnglishAddressFromNominatim({
-    required double latitude,
-    required double longitude,
-  }) async {
-    final Uri uri = Uri.https(
-      "nominatim.openstreetmap.org",
-      "/reverse",
-      {
-        "format": "jsonv2",
-        "lat": latitude.toString(),
-        "lon": longitude.toString(),
-        "addressdetails": "1",
-        "accept-language": "en",
-      },
-    );
-
-    final http.Response response = await http.get(
-      uri,
-      headers: {
-        "Accept": "application/json",
-        "Accept-Language": "en",
-        "User-Agent": "pran_rfl_erp_flutter_app/1.0",
-      },
-    ).timeout(
-      const Duration(seconds: 15),
-    );
-
-    debugPrint("NOMINATIM STATUS => ${response.statusCode}");
-    debugPrint("NOMINATIM BODY => ${response.body}");
-
-    if (response.statusCode != 200) {
-      throw Exception("Reverse geocoding failed: ${response.statusCode}");
-    }
-
-    final Map<String, dynamic> jsonData =
-    jsonDecode(response.body) as Map<String, dynamic>;
-
-    debugPrint("LOCATION FULL JSON => $jsonData");
-
-    final Map<String, dynamic> addressMap =
-        (jsonData["address"] as Map<String, dynamic>?) ?? {};
-
-
-
-
-
-    final String district = _cleanLocationText(
-      _firstNotEmpty([
-        addressMap["state_district"]?.toString(), // Dhaka District
-        addressMap["county"]?.toString(),
-        addressMap["city"]?.toString(),
-      ]),
-    );
-
-    final String thana = _cleanLocationText(
-      _firstNotEmpty([
-        addressMap["borough"]?.toString(), // Badda
-        addressMap["city_district"]?.toString(),
-        addressMap["suburb"]?.toString(),
-        addressMap["town"]?.toString(),
-        addressMap["municipality"]?.toString(),
-        addressMap["city"]?.toString(),
-      ]),
-    );
-
-    final String state = _cleanLocationText(
-      _firstNotEmpty([
-        addressMap["state"]?.toString(), // Dhaka Division
-      ]),
-    );
-
-    final String country = _cleanLocationText(
-      _firstNotEmpty([
-        addressMap["country"]?.toString(), // Bangladesh
-      ]),
-    );
-
-
-
-
-    return EnglishAddressModel(
-      district: district,
-      thana: thana,
-      state: state,
-      country: country,
-    );
-  }
-
-  String _firstNotEmpty(List<String?> values) {
-    for (final String? value in values) {
-      final String text = value?.trim() ?? "";
-
-      if (text.isNotEmpty) {
-        return text;
-      }
-    }
-
-    return "";
-  }
-
-  String _cleanLocationText(String value) {
-    return value
-        .replaceAll(" District", "")
-        .replaceAll(" district", "")
-        .replaceAll(" Division", "")
-        .replaceAll(" division", "")
-        .replaceAll(" Metropolitan", "")
-        .replaceAll(" metropolitan", "")
-        .replaceAll(" Subdistrict", "")
-        .replaceAll(" subdistrict", "")
-        .replaceAll(" Upazila", "")
-        .replaceAll(" upazila", "")
-        .replaceAll(" Thana", "")
-        .replaceAll(" thana", "")
-        .trim();
-  }
-
   void _showSnackBar(String message) {
     if (!mounted) return;
 
@@ -503,160 +248,222 @@ class _AddMarketDialogState extends State<AddMarketDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text("Add Market"),
-      content: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
+    final List<ShopInfo> selectedShopList =
+        _selectedMarket?.shopList ?? <ShopInfo>[];
+
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      appBar: CommonAppBar(appBartitle: widget.fromName),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              if (_isLocationLoading) ...[
-                const Row(
-                  children: [
-                    SizedBox(
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<MarketInfo>(
+                      value: _selectedMarket,
+                      isExpanded: true,
+                      decoration: _inputDecoration(
+                        label: "Select Market",
+                        hintText: _isLoadingMarket
+                            ? "Market loading..."
+                            : "Market select korun",
+                      ),
+                      items: _marketList.map((market) {
+                        return DropdownMenuItem<MarketInfo>(
+                          value: market,
+                          child: Text(
+                            market.marketTitle,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (_isLoadingMarket || _marketList.isEmpty)
+                          ? null
+                          : (value) {
+                        setState(() {
+                          _selectedMarket = value;
+                        });
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: "Reload Market List",
+                    style: IconButton.styleFrom(
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _isLoadingMarket
+                        ? null
+                        : _loadNearbyMarketListFromCurrentLocation,
+                    icon: _isLoadingMarket
+                        ? const SizedBox(
                       height: 18,
                       width: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Icon(Icons.my_location),
+                  ),
+                ],
+              ),
+              if (_currentLatitude != null && _currentLongitude != null) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    "Current Location: ${_currentLatitude!.toStringAsFixed(6)}, ${_currentLongitude!.toStringAsFixed(6)}",
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade700,
                     ),
-                    SizedBox(width: 10),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (_isLoadingMarket)
+                const Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircularProgressIndicator(strokeWidth: 2),
+                        SizedBox(height: 12),
+                        Text("Nearby market loading..."),
+                      ],
+                    ),
+                  ),
+                )
+              else if (_marketError != null)
+                Expanded(
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          color: Colors.red.shade700,
+                          size: 36,
+                        ),
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            _marketError!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.red.shade700),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _loadNearbyMarketListFromCurrentLocation,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text("Retry"),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (_selectedMarket == null)
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        _marketList.isEmpty
+                            ? "No nearby market found within $_defaultRadiusMeter meter."
+                            : "Please select market.",
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 15),
+                      ),
+                    ),
+                  )
+                else ...[
+                    _MarketDetailsCard(market: _selectedMarket!),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            "Shop List (${selectedShopList.length})",
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            foregroundColor: Colors.green,
+                          ),
+                          onPressed: _openAddShopDialog,
+                          icon: const Icon(Icons.add),
+                          label: const Text("Add Shop"),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     Expanded(
-                      child: Text("Getting location address..."),
+                      child: selectedShopList.isEmpty
+                          ? const Center(
+                        child: Text(
+                          "No retailer is available in this market",
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                          : ListView.builder(
+                        keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: selectedShopList.length,
+                        itemBuilder: (context, index) {
+                          final ShopInfo shop = selectedShopList[index];
+
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            child: ListTile(
+                              leading: CircleAvatar(
+                                child: Text("${index + 1}"),
+                              ),
+                              title: Text(
+                                shop.shopName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Column(
+                                  crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                                  children: [
+                                    Text("Owner: ${shop.ownerName}"),
+                                    Text("Contact: ${shop.contactNumber}"),
+                                    Text("Address: ${shop.address}"),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-              ],
-              TextFormField(
-                controller: _marketNameController,
-                textInputAction: TextInputAction.next,
-                decoration: _inputDecoration(
-                  label: "Market Name",
-                  hintText: "Example: Karwan Bazar",
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _districtController,
-                readOnly: true,
-                decoration: _inputDecoration(
-                  label: "District",
-                  hintText: "Auto from location",
-                  suffixIcon: IconButton(
-                    tooltip: "Refresh Location",
-                    onPressed: _isLocationLoading ? null : _getLocationAddress,
-                    icon: const Icon(Icons.my_location),
-                  ),
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _thanaController,
-                readOnly: true,
-                decoration: _inputDecoration(
-                  label: "Thana",
-                  hintText: "Auto from location",
-                  suffixIcon: IconButton(
-                    tooltip: "Refresh Location",
-                    onPressed: _isLocationLoading ? null : _getLocationAddress,
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _stateController,
-                readOnly: true,
-                decoration: _inputDecoration(
-                  label: "State",
-                  hintText: "Auto from location",
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _countryController,
-                readOnly: true,
-                decoration: _inputDecoration(
-                  label: "Country",
-                  hintText: "Auto from location",
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _areaController,
-                textInputAction: TextInputAction.done,
-                decoration: _inputDecoration(
-                  label: "Area",
-                  hintText: "Example: Badda",
-                ),
-                validator: _requiredValidator,
-              ),
             ],
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            FocusScope.of(context).unfocus();
-            Navigator.pop(context);
-          },
-          child: const Text(
-            "Cancel",
-            style: TextStyle(color: Colors.green),
-          ),
-        ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            foregroundColor: Colors.green,
-          ),
-          onPressed: _isLocationLoading
-              ? null
-              : () {
-            if (!(_formKey.currentState?.validate() ?? false)) return;
-
-            FocusScope.of(context).unfocus();
-
-            final MarketInfo market = MarketInfo(
-              id: widget.marketId,
-              marketName: _marketNameController.text.trim(),
-              district: _districtController.text.trim(),
-              thana: _thanaController.text.trim(),
-              state: _stateController.text.trim(),
-              country: _countryController.text.trim(),
-              area: _areaController.text.trim(),
-            );
-
-            Navigator.pop(context, market);
-          },
-          child: const Text("Save"),
-        ),
-      ],
     );
-  }
-
-  String? _requiredValidator(String? value) {
-    if (value == null || value.trim().isEmpty) {
-      return "This field is required";
-    }
-
-    return null;
   }
 
   InputDecoration _inputDecoration({
     required String label,
     String? hintText,
-    Widget? suffixIcon,
   }) {
     return InputDecoration(
       labelText: label,
       hintText: hintText,
-      suffixIcon: suffixIcon,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
       ),
@@ -864,11 +671,14 @@ class _MarketDetailsCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text("District: ${market.district}"),
-                  Text("Thana: ${market.thana}"),
-                  Text("State: ${market.state}"),
-                  Text("Country: ${market.country}"),
-                  Text("Area: ${market.area}"),
+                  if (market.distanceMeter.trim().isNotEmpty)
+                    Text("Distance: ${market.distanceMeter} meter"),
+                  if (market.district.trim().isNotEmpty)
+                    Text("District: ${market.district}"),
+                  if (market.thana.trim().isNotEmpty)
+                    Text("Thana: ${market.thana}"),
+                  if (market.fullAddress.trim().isNotEmpty)
+                    Text("Address: ${market.fullAddress}"),
                 ],
               ),
             ),
@@ -883,24 +693,60 @@ class MarketInfo {
   MarketInfo({
     required this.id,
     required this.marketName,
+    required this.fullAddress,
+    required this.latitude,
+    required this.longitude,
     required this.district,
     required this.thana,
-    required this.state,
-    required this.country,
-    required this.area,
+    required this.distanceMeter,
     List<ShopInfo>? shopList,
   }) : shopList = shopList ?? <ShopInfo>[];
 
   final int id;
   final String marketName;
+  final String fullAddress;
+  final String latitude;
+  final String longitude;
   final String district;
   final String thana;
-  final String state;
-  final String country;
-  final String area;
+  final String distanceMeter;
   final List<ShopInfo> shopList;
 
-  String get marketTitle => "$marketName - $area, $thana, $district";
+  String get marketTitle {
+    final List<String> parts = [];
+
+    if (marketName.trim().isNotEmpty) {
+      parts.add(marketName.trim());
+    }
+
+    if (distanceMeter.trim().isNotEmpty) {
+      parts.add("${distanceMeter.trim()}m");
+    }
+
+    final String areaText = [thana, district]
+        .where((item) => item.trim().isNotEmpty)
+        .map((item) => item.trim())
+        .join(", ");
+
+    if (areaText.isNotEmpty) {
+      parts.add(areaText);
+    }
+
+    return parts.join(" - ");
+  }
+
+  factory MarketInfo.fromJson(Map<String, dynamic> json) {
+    return MarketInfo(
+      id: int.tryParse(json["id"]?.toString() ?? "") ?? 0,
+      marketName: json["marketName"]?.toString() ?? "",
+      fullAddress: json["fullAddress"]?.toString() ?? "",
+      latitude: json["latitude"]?.toString() ?? "",
+      longitude: json["longitude"]?.toString() ?? "",
+      district: json["districtName"]?.toString() ?? "",
+      thana: json["thanaName"]?.toString() ?? "",
+      distanceMeter: json["distanceMeter"]?.toString() ?? "",
+    );
+  }
 }
 
 class ShopInfo {
@@ -919,18 +765,4 @@ class ShopInfo {
   final String ownerName;
   final String contactNumber;
   final String address;
-}
-
-class EnglishAddressModel {
-  const EnglishAddressModel({
-    required this.district,
-    required this.thana,
-    required this.state,
-    required this.country,
-  });
-
-  final String district;
-  final String thana;
-  final String state;
-  final String country;
 }

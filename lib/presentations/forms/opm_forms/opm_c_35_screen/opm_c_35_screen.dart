@@ -110,6 +110,8 @@ class _OpmC35BodyState extends State<_OpmC35Body> {
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
+
+
     try {
       _config = getService<AppConfig>();
     } catch (_) {
