@@ -1,4 +1,5 @@
 //
+//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -8,19 +9,49 @@
 // class ManualItemQrEntryData {
 //   final String organizationId;
 //   final String itemCode;
+//   final String itemName;
 //   final String lotNumber;
 //
 //   const ManualItemQrEntryData({
 //     required this.organizationId,
 //     required this.itemCode,
+//     required this.itemName,
 //     required this.lotNumber,
 //   });
 //
-//   String get rawQrData => """
-// organization_id: $organizationId
-// item_code: $itemCode
-// lot_number: $lotNumber
+//   String get rawQrData {
+//     final org = organizationId.trim();
+//     final item = itemCode.trim();
+//     final name = itemName.trim();
+//     final lot = lotNumber.trim();
+//
+//     return """
+// $item-$name
+// organization_id: $org
+// organizationId: $org
+// ORGANIZATION_ID: $org
+//
+// item_code: $item
+// itemCode: $item
+// ITEM_CODE: $item
+//
+// item_name: $name
+// itemName: $name
+// ITEM_NAME: $name
+// Item_Name: $name
+//
+// lot: $lot
+// Lot: $lot
+// lot_no: $lot
+// Lot_No: $lot
+// LOT_NO: $lot
+// lot_number: $lot
+// Lot_Number: $lot
+// LOT_NUMBER: $lot
+// Lor_Number: $lot
+// LOR_NUMBER: $lot
 // """;
+//   }
 // }
 //
 // class IndependentItemQrWidget extends StatelessWidget {
@@ -138,8 +169,16 @@
 //   bool _isLoadingItem = false;
 //   Object? _itemError;
 //
+//   bool _isLoadingLot = false;
+//   Object? _lotError;
+//
+//   bool _isDuplicateAlertShowing = false;
+//
 //   List<_LocalStockItem> _itemList = [];
 //   _LocalStockItem? _selectedItem;
+//
+//   List<_LocalLotItem> _lotList = [];
+//   _LocalLotItem? _selectedLot;
 //
 //   String _lotNumber = "";
 //
@@ -156,6 +195,72 @@
 //     }
 //   }
 //
+//   String _itemDuplicateKey(_LocalStockItem item) {
+//     return [
+//       item.itemCode.trim().toLowerCase(),
+//       item.itemName.trim().toLowerCase(),
+//       item.inventoryItemId?.toString() ?? "",
+//     ].join("|");
+//   }
+//
+//   int _itemSameValueCount(_LocalStockItem item) {
+//     final key = _itemDuplicateKey(item);
+//     return _itemList.where((e) => _itemDuplicateKey(e) == key).length;
+//   }
+//
+//   bool _hasItemDuplicateProblem(_LocalStockItem? item) {
+//     if (item == null) return false;
+//     return _itemSameValueCount(item) != 1;
+//   }
+//
+//   String _duplicateItemMessage(_LocalStockItem item) {
+//     final count = _itemSameValueCount(item);
+//
+//     if (count == 0) {
+//       return "Selected item is not available in item list.\n\n"
+//           "Please select item again.";
+//     }
+//
+//     return "Duplicate item found.\n\n"
+//         "This item exists $count times in the item list:\n\n"
+//         "${item.label}\n\n"
+//         "You can't proceed with duplicate item. Please contact admin or use unique item code/id.";
+//   }
+//
+//   Future<void> _showDuplicateItemAlert(_LocalStockItem item) async {
+//     if (!mounted) return;
+//     if (_isDuplicateAlertShowing) return;
+//
+//     _isDuplicateAlertShowing = true;
+//
+//     await showDialog<void>(
+//       context: context,
+//       barrierDismissible: false,
+//       builder: (ctx) => AlertDialog(
+//         title: const Text("Duplicate Item Found"),
+//         content: Text(_duplicateItemMessage(item)),
+//         actions: [
+//           TextButton(
+//             onPressed: () => Navigator.of(ctx).pop(),
+//             child: const Text("OK"),
+//           ),
+//         ],
+//       ),
+//     );
+//
+//     _isDuplicateAlertShowing = false;
+//   }
+//
+//   void _clearItemAndLotSelection() {
+//     _selectedItem = null;
+//
+//     _isLoadingLot = false;
+//     _lotError = null;
+//     _lotList = [];
+//     _selectedLot = null;
+//     _lotNumber = "";
+//   }
+//
 //   Future<void> _loadOrgWiseStockItemList() async {
 //     if (widget.orgId == null) return;
 //
@@ -164,6 +269,12 @@
 //       _itemError = null;
 //       _itemList = [];
 //       _selectedItem = null;
+//
+//       _isLoadingLot = false;
+//       _lotError = null;
+//       _lotList = [];
+//       _selectedLot = null;
+//       _lotNumber = "";
 //     });
 //
 //     final uri = Uri.parse(
@@ -174,7 +285,7 @@
 //       },
 //     );
 //
-//     debugPrint("========== LOCAL ORG WISE STOCK API START ==========");
+//     debugPrint("========== LOCAL ORG WISE STOCK ITEM API START ==========");
 //     debugPrint("METHOD: POST");
 //     debugPrint("URL: $uri");
 //     debugPrint("orgId: ${widget.orgId}");
@@ -182,9 +293,6 @@
 //     try {
 //       final request = http.Request("POST", uri);
 //
-//       // Important:
-//       // curl e body nai, tai Content-Type application/json dibo na.
-//       // Empty JSON body parse korte gele ORDS/APEX parser EOF error dite pare.
 //       request.headers.addAll({
 //         "Accept": "application/json",
 //       });
@@ -195,15 +303,15 @@
 //
 //       debugPrint("STATUS CODE: $statusCode");
 //       debugPrint("RESPONSE BODY: $body");
-//       debugPrint("========== LOCAL ORG WISE STOCK API END ==========");
+//       debugPrint("========== LOCAL ORG WISE STOCK ITEM API END ==========");
 //
 //       if (body.trim().isEmpty) {
-//         throw Exception("Empty response from server. Please check API.");
+//         throw Exception("Empty response from server. Please check item API.");
 //       }
 //
 //       if (_looksLikeHtml(body)) {
 //         throw Exception(
-//           "Server returned HTML error. HTTP $statusCode. Please check endpoint/method.",
+//           "Server returned HTML error. HTTP $statusCode. Please check item API.",
 //         );
 //       }
 //
@@ -235,7 +343,7 @@
 //         _itemList = list;
 //       });
 //     } catch (e) {
-//       debugPrint("========== LOCAL ORG WISE STOCK API ERROR ==========");
+//       debugPrint("========== LOCAL ORG WISE STOCK ITEM API ERROR ==========");
 //       debugPrint(e.toString());
 //
 //       if (!mounted) return;
@@ -245,6 +353,121 @@
 //         _itemError = e;
 //         _itemList = [];
 //         _selectedItem = null;
+//
+//         _isLoadingLot = false;
+//         _lotError = null;
+//         _lotList = [];
+//         _selectedLot = null;
+//         _lotNumber = "";
+//       });
+//     }
+//   }
+//
+//   Future<void> _loadLotListByItem(_LocalStockItem item) async {
+//     if (widget.orgId == null) return;
+//
+//     final inventoryItemId = item.inventoryItemId;
+//
+//     if (inventoryItemId == null) {
+//       setState(() {
+//         _isLoadingLot = false;
+//         _lotError = Exception("Inventory Item ID not found for selected item.");
+//         _lotList = [];
+//         _selectedLot = null;
+//         _lotNumber = "";
+//       });
+//       return;
+//     }
+//
+//     setState(() {
+//       _isLoadingLot = true;
+//       _lotError = null;
+//       _lotList = [];
+//       _selectedLot = null;
+//       _lotNumber = "";
+//     });
+//
+//     final uri = Uri.parse(
+//       "https://ego.rflgroupbd.com:8077/ords/rpro/invtran/OrgWiseStock",
+//     ).replace(
+//       queryParameters: {
+//         "orgId": widget.orgId.toString(),
+//         "P_INVENTORY_ITEM_ID": inventoryItemId.toString(),
+//       },
+//     );
+//
+//     debugPrint("========== LOCAL ORG WISE STOCK LOT API START ==========");
+//     debugPrint("METHOD: PUT");
+//     debugPrint("URL: $uri");
+//     debugPrint("orgId: ${widget.orgId}");
+//     debugPrint("P_INVENTORY_ITEM_ID: $inventoryItemId");
+//     debugPrint("Selected itemCode: ${item.itemCode}");
+//     debugPrint("Selected itemName: ${item.itemName}");
+//
+//     try {
+//       final request = http.Request("PUT", uri);
+//
+//       request.headers.addAll({
+//         "Accept": "application/json",
+//       });
+//
+//       final streamedResponse = await request.send();
+//       final body = await streamedResponse.stream.bytesToString();
+//       final statusCode = streamedResponse.statusCode;
+//
+//       debugPrint("STATUS CODE: $statusCode");
+//       debugPrint("RESPONSE BODY: $body");
+//       debugPrint("========== LOCAL ORG WISE STOCK LOT API END ==========");
+//
+//       if (body.trim().isEmpty) {
+//         throw Exception("Empty response from server. Please check lot API.");
+//       }
+//
+//       if (_looksLikeHtml(body)) {
+//         throw Exception(
+//           "Server returned HTML error. HTTP $statusCode. Please check lot API.",
+//         );
+//       }
+//
+//       final decoded = _safeJsonDecode(body);
+//
+//       if (statusCode < 200 || statusCode >= 300) {
+//         throw Exception(_extractApiMessage(decoded, body));
+//       }
+//
+//       if (decoded is Map<String, dynamic>) {
+//         final apiStatusCode = int.tryParse(
+//           decoded["status_code"]?.toString() ?? "",
+//         );
+//
+//         if (apiStatusCode != null && apiStatusCode != 200) {
+//           throw Exception(_extractApiMessage(decoded, body));
+//         }
+//       }
+//
+//       final list = _parseLotList(decoded);
+//
+//       debugPrint("LOCAL LOT LIST LENGTH: ${list.length}");
+//
+//       if (!mounted) return;
+//
+//       setState(() {
+//         _isLoadingLot = false;
+//         _lotError = null;
+//         _lotList = list;
+//       });
+//     } catch (e) {
+//       debugPrint("========== LOCAL ORG WISE STOCK LOT API ERROR ==========");
+//       debugPrint(e.toString());
+//
+//       if (!mounted) return;
+//
+//       setState(() {
+//         _isLoadingLot = false;
+//         _lotError = e;
+//         _lotList = [];
+//         _selectedLot = null;
+//         _lotNumber = "";
 //       });
 //     }
 //   }
@@ -270,7 +493,7 @@
 //       return decoded["error_message"]?.toString() ??
 //           decoded["message"]?.toString() ??
 //           decoded["error"]?.toString() ??
-//           "Failed to load item list";
+//           "Failed to load data";
 //     }
 //
 //     return body.length > 300 ? body.substring(0, 300) : body;
@@ -317,6 +540,61 @@
 //     return list;
 //   }
 //
+//   List<_LocalLotItem> _parseLotList(dynamic decoded) {
+//     dynamic rawList;
+//
+//     if (decoded is List) {
+//       rawList = decoded;
+//     } else if (decoded is Map<String, dynamic>) {
+//       rawList = decoded["lot_list"] ??
+//           decoded["lotList"] ??
+//           decoded["lots"] ??
+//           decoded["LOTS"] ??
+//           decoded["lot_stock"] ??
+//           decoded["lotStock"] ??
+//           decoded["item_stock"] ??
+//           decoded["itemStock"] ??
+//           decoded["item_stock_list"] ??
+//           decoded["itemStockList"] ??
+//           decoded["stock_list"] ??
+//           decoded["Stock_List"] ??
+//           decoded["ORG_WISE_STOCK"] ??
+//           decoded["org_wise_stock"] ??
+//           decoded["items"] ??
+//           decoded["data"] ??
+//           decoded["rows"] ??
+//           decoded["result"];
+//
+//       rawList ??= _findFirstMapList(decoded);
+//     }
+//
+//     if (rawList is! List) {
+//       debugPrint("Lot list key not found in response.");
+//       debugPrint("Decoded response: $decoded");
+//       return [];
+//     }
+//
+//     final list = rawList
+//         .whereType<Map>()
+//         .map((e) => _LocalLotItem.fromJson(Map<String, dynamic>.from(e)))
+//         .where((e) => e.lotNumber.trim().isNotEmpty)
+//         .toList();
+//
+//     final uniqueMap = <String, _LocalLotItem>{};
+//
+//     for (final lot in list) {
+//       uniqueMap[lot.lotNumber] = lot;
+//     }
+//
+//     final uniqueList = uniqueMap.values.toList();
+//
+//     uniqueList.sort(
+//           (a, b) => a.lotNumber.toLowerCase().compareTo(b.lotNumber.toLowerCase()),
+//     );
+//
+//     return uniqueList;
+//   }
+//
 //   dynamic _findFirstMapList(dynamic value) {
 //     if (value is List && value.isNotEmpty && value.first is Map) {
 //       return value;
@@ -330,10 +608,6 @@
 //     }
 //
 //     return null;
-//   }
-//
-//   String _itemLabel(_LocalStockItem item) {
-//     return item.label;
 //   }
 //
 //   Widget _buildErrorDialog(String message) {
@@ -373,24 +647,7 @@
 //             children: [
 //               _buildItemDropdownSection(),
 //               const SizedBox(height: 12),
-//               TextFormField(
-//                 textCapitalization: TextCapitalization.characters,
-//                 decoration: const InputDecoration(
-//                   labelText: "Lot Number",
-//                   hintText: "Enter lot number",
-//                   border: OutlineInputBorder(),
-//                   isDense: true,
-//                 ),
-//                 validator: (value) {
-//                   if (value == null || value.trim().isEmpty) {
-//                     return "Lot Number is required";
-//                   }
-//                   return null;
-//                 },
-//                 onSaved: (value) {
-//                   _lotNumber = value?.trim() ?? "";
-//                 },
-//               ),
+//               _buildLotDropdownSection(),
 //             ],
 //           ),
 //         ),
@@ -401,23 +658,33 @@
 //           child: const Text("Cancel"),
 //         ),
 //         ElevatedButton(
-//           onPressed: _isLoadingItem
+//           onPressed: (_isLoadingItem || _isLoadingLot)
 //               ? null
-//               : () {
+//               : () async {
+//             final selectedItem = _selectedItem;
+//
+//             if (selectedItem != null &&
+//                 _hasItemDuplicateProblem(selectedItem)) {
+//               await _showDuplicateItemAlert(selectedItem);
+//               return;
+//             }
+//
 //             final isValid = _formKey.currentState?.validate() ?? false;
 //             if (!isValid) return;
 //
 //             _formKey.currentState?.save();
 //
-//             final selected = _selectedItem;
-//             if (selected == null) return;
+//             final selectedLot = _selectedLot;
+//
+//             if (selectedItem == null || selectedLot == null) return;
 //
 //             Navigator.pop(
 //               context,
 //               ManualItemQrEntryData(
 //                 organizationId: widget.organizationId,
-//                 itemCode: selected.itemCode,
-//                 lotNumber: _lotNumber,
+//                 itemCode: selectedItem.itemCode,
+//                 itemName: selectedItem.itemName,
+//                 lotNumber: selectedLot.lotNumber,
 //               ),
 //             );
 //           },
@@ -490,8 +757,27 @@
 //       );
 //     }
 //
+//     final selectedItem = _selectedItem;
+//     final bool selectedHasProblem =
+//         selectedItem != null && _hasItemDuplicateProblem(selectedItem);
+//
+//     final _LocalStockItem? safeSelectedItem =
+//     selectedHasProblem ? null : selectedItem;
+//
+//     if (selectedItem != null && selectedHasProblem) {
+//       WidgetsBinding.instance.addPostFrameCallback((_) async {
+//         if (!mounted) return;
+//
+//         setState(() {
+//           _clearItemAndLotSelection();
+//         });
+//
+//         await _showDuplicateItemAlert(selectedItem);
+//       });
+//     }
+//
 //     return DropdownButtonFormField<_LocalStockItem>(
-//       value: _selectedItem,
+//       value: safeSelectedItem,
 //       isExpanded: true,
 //       decoration: const InputDecoration(
 //         labelText: "Item",
@@ -500,11 +786,27 @@
 //         isDense: true,
 //       ),
 //       items: _itemList.map((item) {
+//         final bool isDuplicate = _itemSameValueCount(item) > 1;
+//
 //         return DropdownMenuItem<_LocalStockItem>(
 //           value: item,
-//           child: Text(
-//             _itemLabel(item),
-//             overflow: TextOverflow.ellipsis,
+//           child: Row(
+//             children: [
+//               Expanded(
+//                 child: Text(
+//                   item.label,
+//                   overflow: TextOverflow.ellipsis,
+//                 ),
+//               ),
+//               if (isDuplicate) ...[
+//                 const SizedBox(width: 6),
+//                 const Icon(
+//                   Icons.warning_amber_rounded,
+//                   size: 18,
+//                   color: Colors.orange,
+//                 ),
+//               ],
+//             ],
 //           ),
 //         );
 //       }).toList(),
@@ -517,19 +819,181 @@
 //           return "Item code not found";
 //         }
 //
+//         if (value.inventoryItemId == null) {
+//           return "Inventory Item ID not found";
+//         }
+//
+//         if (_hasItemDuplicateProblem(value)) {
+//           return "Duplicate item found. Can't proceed.";
+//         }
+//
+//         return null;
+//       },
+//       onChanged: (value) async {
+//         if (value == null) return;
+//
+//         if (_hasItemDuplicateProblem(value)) {
+//           setState(() {
+//             _clearItemAndLotSelection();
+//           });
+//
+//           await _showDuplicateItemAlert(value);
+//           return;
+//         }
+//
+//         setState(() {
+//           _selectedItem = value;
+//
+//           _isLoadingLot = false;
+//           _lotError = null;
+//           _lotList = [];
+//           _selectedLot = null;
+//           _lotNumber = "";
+//         });
+//
+//         debugPrint("========== LOCAL ITEM SELECTED ==========");
+//         debugPrint("itemCode: ${value.itemCode}");
+//         debugPrint("itemName: ${value.itemName}");
+//         debugPrint("inventoryItemId: ${value.inventoryItemId}");
+//         debugPrint("rawData: ${value.rawData}");
+//
+//         await _loadLotListByItem(value);
+//       },
+//     );
+//   }
+//
+//   Widget _buildLotDropdownSection() {
+//     if (_selectedItem == null) {
+//       return DropdownButtonFormField<_LocalLotItem>(
+//         value: null,
+//         isExpanded: true,
+//         decoration: const InputDecoration(
+//           labelText: "Lot Number",
+//           hintText: "Select item first",
+//           border: OutlineInputBorder(),
+//           isDense: true,
+//         ),
+//         items: const [],
+//         validator: (_) {
+//           return "Select item first";
+//         },
+//         onChanged: null,
+//       );
+//     }
+//
+//     if (_isLoadingLot) {
+//       return const Padding(
+//         padding: EdgeInsets.symmetric(vertical: 12),
+//         child: Row(
+//           children: [
+//             SizedBox(
+//               height: 22,
+//               width: 22,
+//               child: CircularProgressIndicator(strokeWidth: 2),
+//             ),
+//             SizedBox(width: 12),
+//             Expanded(
+//               child: Text("Loading lot list..."),
+//             ),
+//           ],
+//         ),
+//       );
+//     }
+//
+//     if (_lotError != null) {
+//       return Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Text(
+//             _lotError.toString(),
+//             style: const TextStyle(
+//               color: Colors.red,
+//               fontSize: 13,
+//               fontWeight: FontWeight.w600,
+//             ),
+//           ),
+//           const SizedBox(height: 8),
+//           OutlinedButton.icon(
+//             onPressed: () {
+//               final item = _selectedItem;
+//               if (item != null) {
+//                 _loadLotListByItem(item);
+//               }
+//             },
+//             icon: const Icon(Icons.refresh),
+//             label: const Text("Retry Lot"),
+//           ),
+//         ],
+//       );
+//     }
+//
+//     if (_lotList.isEmpty) {
+//       return Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           const Text(
+//             "No lot found for this item",
+//             style: TextStyle(color: Colors.red),
+//           ),
+//           const SizedBox(height: 8),
+//           OutlinedButton.icon(
+//             onPressed: () {
+//               final item = _selectedItem;
+//               if (item != null) {
+//                 _loadLotListByItem(item);
+//               }
+//             },
+//             icon: const Icon(Icons.refresh),
+//             label: const Text("Reload Lot"),
+//           ),
+//         ],
+//       );
+//     }
+//
+//     return DropdownButtonFormField<_LocalLotItem>(
+//       value: _selectedLot,
+//       isExpanded: true,
+//       decoration: const InputDecoration(
+//         labelText: "Lot Number",
+//         hintText: "Select lot number",
+//         border: OutlineInputBorder(),
+//         isDense: true,
+//       ),
+//       items: _lotList.map((lot) {
+//         return DropdownMenuItem<_LocalLotItem>(
+//           value: lot,
+//           child: Text(
+//             lot.label,
+//             overflow: TextOverflow.ellipsis,
+//           ),
+//         );
+//       }).toList(),
+//       validator: (value) {
+//         if (value == null) {
+//           return "Lot Number is required";
+//         }
+//
+//         if (value.lotNumber.trim().isEmpty) {
+//           return "Lot Number not found";
+//         }
+//
 //         return null;
 //       },
 //       onChanged: (value) {
 //         setState(() {
-//           _selectedItem = value;
+//           _selectedLot = value;
+//           _lotNumber = value?.lotNumber ?? "";
 //         });
 //
 //         if (value != null) {
-//           debugPrint("========== LOCAL ITEM SELECTED ==========");
-//           debugPrint("itemCode: ${value.itemCode}");
-//           debugPrint("itemName: ${value.itemName}");
+//           debugPrint("========== LOCAL LOT SELECTED ==========");
+//           debugPrint("lotNumber: ${value.lotNumber}");
+//           debugPrint("quantity: ${value.quantity}");
 //           debugPrint("rawData: ${value.rawData}");
 //         }
+//       },
+//       onSaved: (value) {
+//         _lotNumber = value?.lotNumber ?? "";
 //       },
 //     );
 //   }
@@ -539,11 +1003,13 @@
 //   final Map<String, dynamic> rawData;
 //   final String itemCode;
 //   final String itemName;
+//   final int? inventoryItemId;
 //
 //   const _LocalStockItem({
 //     required this.rawData,
 //     required this.itemCode,
 //     required this.itemName,
+//     required this.inventoryItemId,
 //   });
 //
 //   factory _LocalStockItem.fromJson(Map<String, dynamic> json) {
@@ -572,10 +1038,22 @@
 //       "item_desc",
 //     ]);
 //
+//     final inventoryItemIdText = _readValue(json, [
+//       "inventoryItemId",
+//       "INVENTORY_ITEM_ID",
+//       "inventory_item_id",
+//       "itemId",
+//       "ITEM_ID",
+//       "item_id",
+//       "P_INVENTORY_ITEM_ID",
+//       "p_inventory_item_id",
+//     ]);
+//
 //     return _LocalStockItem(
 //       rawData: json,
 //       itemCode: itemCode,
 //       itemName: itemName,
+//       inventoryItemId: int.tryParse(inventoryItemIdText),
 //     );
 //   }
 //
@@ -620,14 +1098,122 @@
 //     return identical(this, other) ||
 //         other is _LocalStockItem &&
 //             other.itemCode == itemCode &&
-//             other.itemName == itemName;
+//             other.itemName == itemName &&
+//             other.inventoryItemId == inventoryItemId;
 //   }
 //
 //   @override
-//   int get hashCode => Object.hash(itemCode, itemName);
+//   int get hashCode => Object.hash(itemCode, itemName, inventoryItemId);
 // }
-
-
+//
+// class _LocalLotItem {
+//   final Map<String, dynamic> rawData;
+//   final String lotNumber;
+//   final String quantity;
+//
+//   const _LocalLotItem({
+//     required this.rawData,
+//     required this.lotNumber,
+//     required this.quantity,
+//   });
+//
+//   factory _LocalLotItem.fromJson(Map<String, dynamic> json) {
+//     debugPrint("========== LOT RAW JSON ==========");
+//     debugPrint(json.toString());
+//
+//     final lotNumber = _readValue(json, [
+//       "lotNumber",
+//       "LOT_NUMBER",
+//       "lot_number",
+//       "Lot_Number",
+//       "Lot_number",
+//       "Lor_Number",
+//       "LOR_NUMBER",
+//       "lor_number",
+//       "lotNo",
+//       "LOT_NO",
+//       "lot_no",
+//       "lot",
+//       "LOT",
+//       "batchNo",
+//       "BATCH_NO",
+//       "batch_no",
+//       "batch",
+//       "BATCH",
+//     ]);
+//
+//     final quantity = _readValue(json, [
+//       "quantity",
+//       "QUANTITY",
+//       "qty",
+//       "QTY",
+//       "Qty",
+//       "onhandQty",
+//       "ONHAND_QTY",
+//       "onhand_qty",
+//       "availableQty",
+//       "AVAILABLE_QTY",
+//       "available_qty",
+//       "primaryQuantity",
+//       "PRIMARY_QUANTITY",
+//       "primary_quantity",
+//     ]);
+//
+//     debugPrint("Parsed lotNumber: $lotNumber");
+//     debugPrint("Parsed quantity: $quantity");
+//
+//     return _LocalLotItem(
+//       rawData: json,
+//       lotNumber: lotNumber,
+//       quantity: quantity,
+//     );
+//   }
+//
+//   String get label {
+//     if (quantity.trim().isNotEmpty) {
+//       return "$lotNumber - Qty: $quantity";
+//     }
+//
+//     return lotNumber;
+//   }
+//
+//   static String _readValue(Map<String, dynamic> json, List<String> keys) {
+//     final normalizedMap = <String, dynamic>{};
+//
+//     for (final entry in json.entries) {
+//       normalizedMap[_normalizeKey(entry.key)] = entry.value;
+//     }
+//
+//     for (final key in keys) {
+//       final value = normalizedMap[_normalizeKey(key)];
+//
+//       if (value != null && value.toString().trim().isNotEmpty) {
+//         return value.toString().trim();
+//       }
+//     }
+//
+//     return "";
+//   }
+//
+//   static String _normalizeKey(String key) {
+//     return key.toLowerCase().replaceAll(RegExp(r"[^a-z0-9]"), "");
+//   }
+//
+//   @override
+//   String toString() => label;
+//
+//   @override
+//   bool operator ==(Object other) {
+//     return identical(this, other) ||
+//         other is _LocalLotItem &&
+//             other.lotNumber == lotNumber &&
+//             other.quantity == quantity;
+//   }
+//
+//   @override
+//   int get hashCode => Object.hash(lotNumber, quantity);
+// }
+//
 
 
 
@@ -641,8 +1227,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
-
-
 
 class ManualItemQrEntryData {
   final String organizationId;
@@ -691,8 +1275,6 @@ LOR_NUMBER: $lot
 """;
   }
 }
-
-
 
 class IndependentItemQrWidget extends StatelessWidget {
   const IndependentItemQrWidget({
@@ -812,8 +1394,14 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
   bool _isLoadingLot = false;
   Object? _lotError;
 
+  bool _isDuplicateAlertShowing = false;
+
   List<_LocalStockItem> _itemList = [];
   _LocalStockItem? _selectedItem;
+
+  /// Dropdown assertion fix:
+  /// Dropdown value will be unique String key, not _LocalStockItem object.
+  String? _selectedItemDropdownKey;
 
   List<_LocalLotItem> _lotList = [];
   _LocalLotItem? _selectedLot;
@@ -833,6 +1421,109 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
     }
   }
 
+  String _itemDropdownKey(int index) {
+    return "item_$index";
+  }
+
+  int _itemIndexFromDropdownKey(String? key) {
+    if (key == null || key.trim().isEmpty) return -1;
+
+    final text = key.trim();
+    if (!text.startsWith("item_")) return -1;
+
+    final indexText = text.replaceFirst("item_", "");
+    return int.tryParse(indexText) ?? -1;
+  }
+
+  String _itemDuplicateKey(_LocalStockItem item) {
+    return [
+      item.itemCode.trim().toLowerCase(),
+      item.itemName.trim().toLowerCase(),
+      item.inventoryItemId?.toString() ?? "",
+    ].join("|");
+  }
+
+  int _itemSameValueCount(_LocalStockItem item) {
+    final key = _itemDuplicateKey(item);
+    return _itemList.where((e) => _itemDuplicateKey(e) == key).length;
+  }
+
+  bool _hasItemDuplicateProblem(_LocalStockItem? item) {
+    if (item == null) return false;
+    return _itemSameValueCount(item) != 1;
+  }
+
+  String _duplicateItemMessage(_LocalStockItem item) {
+    final count = _itemSameValueCount(item);
+
+    if (count == 0) {
+      return "Selected item is not available in item list.\n\n"
+          "Please select item again.";
+    }
+
+    return "Duplicate item found.\n\n"
+        "This item exists $count times in the item list:\n\n"
+        "${item.label}\n\n"
+        "You can't proceed with duplicate item. Please contact admin or use unique item code/id.";
+  }
+
+  Future<void> _showDuplicateItemAlert(_LocalStockItem item) async {
+    if (!mounted) return;
+    if (_isDuplicateAlertShowing) return;
+
+    _isDuplicateAlertShowing = true;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Duplicate Item Found"),
+        content: Text(_duplicateItemMessage(item)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text("OK"),
+          ),
+        ],
+      ),
+    );
+
+    _isDuplicateAlertShowing = false;
+  }
+
+  Future<void> _showNormalAlert({
+    required String title,
+    required String message,
+  }) async {
+    if (!mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text("OK"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _clearItemAndLotSelection() {
+    _selectedItem = null;
+    _selectedItemDropdownKey = null;
+
+    _isLoadingLot = false;
+    _lotError = null;
+    _lotList = [];
+    _selectedLot = null;
+    _lotNumber = "";
+  }
+
   Future<void> _loadOrgWiseStockItemList() async {
     if (widget.orgId == null) return;
 
@@ -841,6 +1532,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
       _itemError = null;
       _itemList = [];
       _selectedItem = null;
+      _selectedItemDropdownKey = null;
 
       _isLoadingLot = false;
       _lotError = null;
@@ -913,6 +1605,8 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
         _isLoadingItem = false;
         _itemError = null;
         _itemList = list;
+        _selectedItem = null;
+        _selectedItemDropdownKey = null;
       });
     } catch (e) {
       debugPrint("========== LOCAL ORG WISE STOCK ITEM API ERROR ==========");
@@ -925,6 +1619,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
         _itemError = e;
         _itemList = [];
         _selectedItem = null;
+        _selectedItemDropdownKey = null;
 
         _isLoadingLot = false;
         _lotError = null;
@@ -1152,17 +1847,81 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
         .where((e) => e.lotNumber.trim().isNotEmpty)
         .toList();
 
-    final uniqueMap = <String, _LocalLotItem>{};
+    double toDoubleQty(String value) {
+      final cleanValue = value
+          .trim()
+          .replaceAll(",", "")
+          .replaceAll(" ", "");
 
-    for (final lot in list) {
-      uniqueMap[lot.lotNumber] = lot;
+      if (cleanValue.isEmpty) return 0.0;
+
+      return double.tryParse(cleanValue) ?? 0.0;
     }
 
-    final uniqueList = uniqueMap.values.toList();
+    String fmtQty(double value) {
+      if ((value - value.roundToDouble()).abs() < 0.000001) {
+        return value.round().toString();
+      }
+
+      return value
+          .toStringAsFixed(4)
+          .replaceFirst(RegExp(r'\.?0+$'), '');
+    }
+
+    final groupedMap = <String, _LocalLotItem>{};
+
+    for (final lot in list) {
+      final lotNo = lot.lotNumber.trim();
+      if (lotNo.isEmpty) continue;
+
+      final lotKey = lotNo.toUpperCase();
+      final oldLot = groupedMap[lotKey];
+
+      if (oldLot == null) {
+        final qty = toDoubleQty(lot.quantity);
+
+        final rawData = Map<String, dynamic>.from(lot.rawData);
+        rawData["qty"] = fmtQty(qty);
+        rawData["QTY"] = fmtQty(qty);
+        rawData["quantity"] = fmtQty(qty);
+        rawData["QUANTITY"] = fmtQty(qty);
+
+        groupedMap[lotKey] = _LocalLotItem(
+          rawData: rawData,
+          lotNumber: lotNo,
+          quantity: fmtQty(qty),
+        );
+      } else {
+        final oldQty = toDoubleQty(oldLot.quantity);
+        final newQty = toDoubleQty(lot.quantity);
+        final totalQty = oldQty + newQty;
+
+        final mergedRawData = Map<String, dynamic>.from(oldLot.rawData);
+        mergedRawData["qty"] = fmtQty(totalQty);
+        mergedRawData["QTY"] = fmtQty(totalQty);
+        mergedRawData["quantity"] = fmtQty(totalQty);
+        mergedRawData["QUANTITY"] = fmtQty(totalQty);
+
+        groupedMap[lotKey] = _LocalLotItem(
+          rawData: mergedRawData,
+          lotNumber: oldLot.lotNumber,
+          quantity: fmtQty(totalQty),
+        );
+      }
+    }
+
+    final uniqueList = groupedMap.values.toList();
 
     uniqueList.sort(
-          (a, b) => a.lotNumber.toLowerCase().compareTo(b.lotNumber.toLowerCase()),
+          (a, b) => a.lotNumber.toLowerCase().compareTo(
+        b.lotNumber.toLowerCase(),
+      ),
     );
+
+    debugPrint("GROUPED LOT LIST LENGTH: ${uniqueList.length}");
+    for (final lot in uniqueList) {
+      debugPrint("LOT => ${lot.lotNumber}, TOTAL QTY => ${lot.quantity}");
+    }
 
     return uniqueList;
   }
@@ -1232,24 +1991,37 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
         ElevatedButton(
           onPressed: (_isLoadingItem || _isLoadingLot)
               ? null
-              : () {
+              : () async {
+            final selectedItem = _selectedItem;
+
+            if (selectedItem != null &&
+                _hasItemDuplicateProblem(selectedItem)) {
+              await _showDuplicateItemAlert(selectedItem);
+              return;
+            }
+
             final isValid = _formKey.currentState?.validate() ?? false;
             if (!isValid) return;
 
             _formKey.currentState?.save();
 
-            final selectedItem = _selectedItem;
             final selectedLot = _selectedLot;
 
-            if (selectedItem == null || selectedLot == null) return;
+            if (selectedItem == null || selectedLot == null) {
+              await _showNormalAlert(
+                title: "Required",
+                message: "Please select item and lot number.",
+              );
+              return;
+            }
+
+            if (_hasItemDuplicateProblem(selectedItem)) {
+              await _showDuplicateItemAlert(selectedItem);
+              return;
+            }
 
             Navigator.pop(
               context,
-              // ManualItemQrEntryData(
-              //   organizationId: widget.organizationId,
-              //   itemCode: selectedItem.itemCode,
-              //   lotNumber: selectedLot.lotNumber,
-              // ),
               ManualItemQrEntryData(
                 organizationId: widget.organizationId,
                 itemCode: selectedItem.itemCode,
@@ -1327,8 +2099,25 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
       );
     }
 
-    return DropdownButtonFormField<_LocalStockItem>(
-      value: _selectedItem,
+    final selectedKey = _selectedItemDropdownKey;
+    final selectedIndex = _itemIndexFromDropdownKey(selectedKey);
+
+    final bool safeKeyAvailable =
+        selectedKey != null && selectedIndex >= 0 && selectedIndex < _itemList.length;
+
+    final String? safeValue = safeKeyAvailable ? selectedKey : null;
+
+    if (selectedKey != null && !safeKeyAvailable) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _clearItemAndLotSelection();
+        });
+      });
+    }
+
+    return DropdownButtonFormField<String>(
+      value: safeValue,
       isExpanded: true,
       decoration: const InputDecoration(
         labelText: "Item",
@@ -1336,33 +2125,91 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
         border: OutlineInputBorder(),
         isDense: true,
       ),
-      items: _itemList.map((item) {
-        return DropdownMenuItem<_LocalStockItem>(
-          value: item,
-          child: Text(
-            item.label,
-            overflow: TextOverflow.ellipsis,
+      items: List.generate(_itemList.length, (index) {
+        final item = _itemList[index];
+        final key = _itemDropdownKey(index);
+        final bool isDuplicate = _itemSameValueCount(item) > 1;
+
+        return DropdownMenuItem<String>(
+          value: key,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  item.label,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (isDuplicate) ...[
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: Colors.orange,
+                ),
+              ],
+            ],
           ),
         );
-      }).toList(),
+      }),
       validator: (value) {
-        if (value == null) {
+        if (value == null || value.trim().isEmpty) {
           return "Item is required";
         }
 
-        if (value.itemCode.trim().isEmpty) {
+        final index = _itemIndexFromDropdownKey(value);
+
+        if (index < 0 || index >= _itemList.length) {
+          return "Selected item not found";
+        }
+
+        final item = _itemList[index];
+
+        if (item.itemCode.trim().isEmpty) {
           return "Item code not found";
         }
 
-        if (value.inventoryItemId == null) {
+        if (item.inventoryItemId == null) {
           return "Inventory Item ID not found";
+        }
+
+        if (_hasItemDuplicateProblem(item)) {
+          return "Duplicate item found. Can't proceed.";
         }
 
         return null;
       },
-      onChanged: (value) {
+      onChanged: (value) async {
+        if (value == null) return;
+
+        final index = _itemIndexFromDropdownKey(value);
+
+        if (index < 0 || index >= _itemList.length) {
+          setState(() {
+            _clearItemAndLotSelection();
+          });
+
+          await _showNormalAlert(
+            title: "Item Error",
+            message: "Selected item not found. Please reload item list.",
+          );
+          return;
+        }
+
+        final selected = _itemList[index];
+
+        if (_hasItemDuplicateProblem(selected)) {
+          setState(() {
+            _clearItemAndLotSelection();
+          });
+
+          await _showDuplicateItemAlert(selected);
+          return;
+        }
+
         setState(() {
-          _selectedItem = value;
+          _selectedItemDropdownKey = value;
+          _selectedItem = selected;
 
           _isLoadingLot = false;
           _lotError = null;
@@ -1371,15 +2218,13 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
           _lotNumber = "";
         });
 
-        if (value != null) {
-          debugPrint("========== LOCAL ITEM SELECTED ==========");
-          debugPrint("itemCode: ${value.itemCode}");
-          debugPrint("itemName: ${value.itemName}");
-          debugPrint("inventoryItemId: ${value.inventoryItemId}");
-          debugPrint("rawData: ${value.rawData}");
+        debugPrint("========== LOCAL ITEM SELECTED ==========");
+        debugPrint("itemCode: ${selected.itemCode}");
+        debugPrint("itemName: ${selected.itemName}");
+        debugPrint("inventoryItemId: ${selected.inventoryItemId}");
+        debugPrint("rawData: ${selected.rawData}");
 
-          _loadLotListByItem(value);
-        }
+        await _loadLotListByItem(selected);
       },
     );
   }
@@ -1472,8 +2317,24 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
       );
     }
 
+    final bool selectedLotStillAvailable =
+        _selectedLot == null || _lotList.any((lot) => identical(lot, _selectedLot));
+
+    final _LocalLotItem? safeSelectedLot =
+    selectedLotStillAvailable ? _selectedLot : null;
+
+    if (_selectedLot != null && !selectedLotStillAvailable) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _selectedLot = null;
+          _lotNumber = "";
+        });
+      });
+    }
+
     return DropdownButtonFormField<_LocalLotItem>(
-      value: _selectedLot,
+      value: safeSelectedLot,
       isExpanded: true,
       decoration: const InputDecoration(
         labelText: "Lot Number",
@@ -1614,24 +2475,7 @@ class _LocalStockItem {
 
   @override
   String toString() => label;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        other is _LocalStockItem &&
-            other.itemCode == itemCode &&
-            other.itemName == itemName &&
-            other.inventoryItemId == inventoryItemId;
-  }
-
-  @override
-  int get hashCode => Object.hash(itemCode, itemName, inventoryItemId);
 }
-
-
-
-
-
 
 class _LocalLotItem {
   final Map<String, dynamic> rawData;
@@ -1654,12 +2498,9 @@ class _LocalLotItem {
       "lot_number",
       "Lot_Number",
       "Lot_number",
-
-      // API response e eta ashtese
       "Lor_Number",
       "LOR_NUMBER",
       "lor_number",
-
       "lotNo",
       "LOT_NO",
       "lot_no",
@@ -1731,15 +2572,4 @@ class _LocalLotItem {
 
   @override
   String toString() => label;
-
-  @override
-  bool operator ==(Object other) {
-    return identical(this, other) ||
-        other is _LocalLotItem &&
-            other.lotNumber == lotNumber &&
-            other.quantity == quantity;
-  }
-
-  @override
-  int get hashCode => Object.hash(lotNumber, quantity);
 }
