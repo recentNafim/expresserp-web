@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -35,16 +34,22 @@
 //   static const String _nearbyMarketApiUrl =
 //       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/company";
 //
+//   static const String _shopApiUrl =
+//       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/shop";
+//
 //   static const String _defaultRadiusMeter = "180";
 //
 //   final List<MarketInfo> _marketList = [];
 //
 //   MarketInfo? _selectedMarket;
 //
-//   int _shopId = 1;
-//
 //   bool _isLoadingMarket = false;
+//   bool _isLoadingShop = false;
+//   bool _isAddingShop = false;
+//
 //   String? _marketError;
+//   String? _shopError;
+//
 //   double? _currentLatitude;
 //   double? _currentLongitude;
 //
@@ -63,6 +68,7 @@
 //     setState(() {
 //       _isLoadingMarket = true;
 //       _marketError = null;
+//       _shopError = null;
 //       _selectedMarket = null;
 //       _marketList.clear();
 //     });
@@ -209,22 +215,150 @@
 //     debugPrint("Loaded Nearby Market Count: ${_marketList.length}");
 //   }
 //
+//   Future<void> _loadShopListByMarket(MarketInfo market) async {
+//     if (_isLoadingShop) return;
+//
+//     setState(() {
+//       _isLoadingShop = true;
+//       _shopError = null;
+//       market.shopList.clear();
+//     });
+//
+//     try {
+//       final Uri uri = Uri.parse(_shopApiUrl).replace(
+//         queryParameters: {
+//           "p_market_id": market.id.toString(),
+//         },
+//       );
+//
+//       debugPrint("========== SHOP LIST GET API START ==========");
+//       debugPrint("GET URL: $uri");
+//
+//       final http.Response response = await http
+//           .get(
+//         uri,
+//         headers: const {
+//           "Accept": "application/json",
+//         },
+//       )
+//           .timeout(const Duration(seconds: 30));
+//
+//       debugPrint("Shop List Status Code: ${response.statusCode}");
+//       debugPrint("Shop List Response Body: ${response.body}");
+//       debugPrint("========== SHOP LIST GET API END ==========");
+//
+//       if (response.body.trim().isEmpty) {
+//         throw Exception("Shop list API returned empty response.");
+//       }
+//
+//       final dynamic decoded = jsonDecode(response.body);
+//
+//       if (decoded is! Map<String, dynamic>) {
+//         throw Exception("Invalid shop list API response format.");
+//       }
+//
+//       final String apiStatusCode = decoded["status_code"]?.toString() ?? "";
+//
+//       if (response.statusCode != 200 || apiStatusCode != "200") {
+//         throw Exception(
+//           decoded["error_message"]?.toString() ??
+//               decoded["message"]?.toString() ??
+//               "Shop list load failed.",
+//         );
+//       }
+//
+//       final dynamic rawList =
+//           decoded["shop_list"] ?? decoded["shopList"] ?? decoded["data"];
+//
+//       final List<ShopInfo> shops = rawList is List
+//           ? rawList
+//           .where((item) => item is Map)
+//           .map((item) {
+//         return ShopInfo.fromJson(
+//           Map<String, dynamic>.from(item as Map),
+//         );
+//       })
+//           .where((item) => item.shopName.trim().isNotEmpty)
+//           .toList()
+//           : <ShopInfo>[];
+//
+//       if (!mounted) return;
+//
+//       setState(() {
+//         market.shopList
+//           ..clear()
+//           ..addAll(shops);
+//       });
+//
+//       debugPrint("Loaded Shop Count: ${market.shopList.length}");
+//     } catch (e, s) {
+//       debugPrint("SHOP LIST API ERROR => $e");
+//       debugPrint("$s");
+//
+//       if (!mounted) return;
+//
+//       setState(() {
+//         _shopError = e.toString();
+//       });
+//
+//       _showSnackBar("Shop list load failed: $e");
+//     } finally {
+//       if (mounted) {
+//         setState(() {
+//           _isLoadingShop = false;
+//         });
+//       }
+//     }
+//   }
+//
+//   Future<void> _openProductMarketSizeDialog(ShopInfo shop) async {
+//     final MarketInfo? selectedMarket = _selectedMarket;
+//
+//     if (selectedMarket == null) {
+//       _showSnackBar("Please select market first");
+//       return;
+//     }
+//
+//     final ProductMarketSizeInput? result =
+//     await showDialog<ProductMarketSizeInput>(
+//       context: context,
+//       barrierDismissible: false,
+//       builder: (_) {
+//         return ShopProductMarketSizeDialog(
+//           selectedMarket: selectedMarket,
+//           selectedShop: shop,
+//         );
+//       },
+//     );
+//
+//     if (result == null || !mounted) return;
+//
+//     debugPrint("========== SHOP PRODUCT MARKET SIZE ENTRY ==========");
+//     debugPrint("Market ID: ${selectedMarket.id}");
+//     debugPrint("Market Name: ${selectedMarket.marketName}");
+//     debugPrint("Shop ID: ${shop.id}");
+//     debugPrint("Shop Name: ${shop.shopName}");
+//     debugPrint("Product Name: ${result.productName}");
+//     debugPrint("Market Size: ${result.marketSize}");
+//     debugPrint("Market Size Entry: ${result.marketSizeEntry}");
+//     debugPrint("===================================================");
+//
+//     _showSnackBar("Market size entry added for ${shop.shopName}");
+//   }
+//
 //   Future<void> _openAddShopDialog() async {
 //     final MarketInfo? selectedMarket = _selectedMarket;
 //
 //     if (selectedMarket == null) {
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         const SnackBar(content: Text("Please select market first")),
-//       );
+//       _showSnackBar("Please select market first");
 //       return;
 //     }
 //
-//     final ShopInfo? result = await showDialog<ShopInfo>(
+//     final AddShopInput? result = await showDialog<AddShopInput>(
 //       context: context,
 //       barrierDismissible: false,
 //       builder: (_) {
 //         return AddShopDialog(
-//           shopId: _shopId,
 //           selectedMarket: selectedMarket,
 //         );
 //       },
@@ -232,10 +366,101 @@
 //
 //     if (result == null || !mounted) return;
 //
+//     await _addShopToServer(
+//       selectedMarket: selectedMarket,
+//       input: result,
+//     );
+//   }
+//
+//   Future<void> _addShopToServer({
+//     required MarketInfo selectedMarket,
+//     required AddShopInput input,
+//   }) async {
+//     if (_isAddingShop) return;
+//
 //     setState(() {
-//       selectedMarket.shopList.add(result);
-//       _shopId++;
+//       _isAddingShop = true;
 //     });
+//
+//     try {
+//       final Map<String, dynamic> body = {
+//         "marketId": selectedMarket.id,
+//         "marketName": selectedMarket.marketName,
+//         "marketFullAddress": selectedMarket.fullAddress,
+//         "marketDistrictName": selectedMarket.district,
+//         "marketThanaName": selectedMarket.thana,
+//         "shopName": input.shopName,
+//         "ownerName": input.ownerName,
+//         "contactNumber": input.contactNumber,
+//         "address": input.address,
+//         "latitude": double.tryParse(selectedMarket.latitude) ?? _currentLatitude,
+//         "longitude":
+//         double.tryParse(selectedMarket.longitude) ?? _currentLongitude,
+//
+//         // logged user id thakle ekhane boshao
+//         // Example: loggedUser.userId.toString()
+//         "createdBy": "",
+//       };
+//
+//       debugPrint("========== ADD SHOP PUT API START ==========");
+//       debugPrint("PUT URL: $_shopApiUrl");
+//       debugPrint("PUT Body: ${jsonEncode(body)}");
+//
+//       final http.Response response = await http
+//           .put(
+//         Uri.parse(_shopApiUrl),
+//         headers: const {
+//           "Content-Type": "application/json",
+//           "Accept": "application/json",
+//         },
+//         body: jsonEncode(body),
+//       )
+//           .timeout(const Duration(seconds: 30));
+//
+//       debugPrint("Add Shop Status Code: ${response.statusCode}");
+//       debugPrint("Add Shop Response Body: ${response.body}");
+//       debugPrint("========== ADD SHOP PUT API END ==========");
+//
+//       if (response.body.trim().isEmpty) {
+//         throw Exception("Add shop API returned empty response.");
+//       }
+//
+//       final dynamic decoded = jsonDecode(response.body);
+//
+//       if (decoded is! Map<String, dynamic>) {
+//         throw Exception("Invalid add shop API response format.");
+//       }
+//
+//       final String apiStatusCode = decoded["status_code"]?.toString() ?? "";
+//
+//       if (response.statusCode != 200 || apiStatusCode != "200") {
+//         throw Exception(
+//           decoded["error_message"]?.toString() ??
+//               decoded["message"]?.toString() ??
+//               "Shop add failed.",
+//         );
+//       }
+//
+//       final String successMessage =
+//           decoded["message"]?.toString() ?? "Shop added successfully.";
+//
+//       _showSnackBar(successMessage);
+//
+//       await _loadShopListByMarket(selectedMarket);
+//     } catch (e, s) {
+//       debugPrint("ADD SHOP API ERROR => $e");
+//       debugPrint("$s");
+//
+//       if (!mounted) return;
+//
+//       _showSnackBar("Shop add failed: $e");
+//     } finally {
+//       if (mounted) {
+//         setState(() {
+//           _isAddingShop = false;
+//         });
+//       }
+//     }
 //   }
 //
 //   void _showSnackBar(String message) {
@@ -269,7 +494,7 @@
 //                         label: "Select Market",
 //                         hintText: _isLoadingMarket
 //                             ? "Market loading..."
-//                             : "Market select korun",
+//                             : "select Market",
 //                       ),
 //                       items: _marketList.map((market) {
 //                         return DropdownMenuItem<MarketInfo>(
@@ -282,10 +507,15 @@
 //                       }).toList(),
 //                       onChanged: (_isLoadingMarket || _marketList.isEmpty)
 //                           ? null
-//                           : (value) {
+//                           : (value) async {
 //                         setState(() {
 //                           _selectedMarket = value;
+//                           _shopError = null;
 //                         });
+//
+//                         if (value != null) {
+//                           await _loadShopListByMarket(value);
+//                         }
 //                       },
 //                     ),
 //                   ),
@@ -346,24 +576,19 @@
 //                       children: [
 //                         Icon(
 //                           Icons.error_outline,
-//                           color: Colors.red.shade700,
+//                           color: Colors.red,
 //                           size: 36,
 //                         ),
-//                         const SizedBox(height: 8),
+//                         SizedBox(height: 8),
 //                         Padding(
-//                           padding: const EdgeInsets.symmetric(horizontal: 12),
+//                           padding: EdgeInsets.symmetric(horizontal: 12),
 //                           child: Text(
-//                             _marketError!,
+//                             "Market load failed.",
 //                             textAlign: TextAlign.center,
-//                             style: TextStyle(color: Colors.red.shade700),
+//                             style: TextStyle(color: Colors.red),
 //                           ),
 //                         ),
-//                         const SizedBox(height: 12),
-//                         OutlinedButton.icon(
-//                           onPressed: _loadNearbyMarketListFromCurrentLocation,
-//                           icon: const Icon(Icons.refresh),
-//                           label: const Text("Retry"),
-//                         ),
+//                         SizedBox(height: 12),
 //                       ],
 //                     ),
 //                   ),
@@ -381,7 +606,7 @@
 //                     ),
 //                   )
 //                 else ...[
-//                     _MarketDetailsCard(market: _selectedMarket!),
+//                     // _MarketDetailsCard(market: _selectedMarket!),
 //                     const SizedBox(height: 12),
 //                     Row(
 //                       children: [
@@ -398,57 +623,127 @@
 //                           style: ElevatedButton.styleFrom(
 //                             foregroundColor: Colors.green,
 //                           ),
-//                           onPressed: _openAddShopDialog,
-//                           icon: const Icon(Icons.add),
-//                           label: const Text("Add Shop"),
+//                           onPressed:
+//                           (_isLoadingShop || _isAddingShop) ? null : _openAddShopDialog,
+//                           icon: _isAddingShop
+//                               ? const SizedBox(
+//                             height: 16,
+//                             width: 16,
+//                             child: CircularProgressIndicator(strokeWidth: 2),
+//                           )
+//                               : const Icon(Icons.add),
+//                           label: Text(_isAddingShop ? "Saving..." : "Add Shop"),
 //                         ),
 //                       ],
 //                     ),
 //                     const SizedBox(height: 8),
-//                     Expanded(
-//                       child: selectedShopList.isEmpty
-//                           ? const Center(
-//                         child: Text(
-//                           "No retailer is available in this market",
-//                           textAlign: TextAlign.center,
+//                     if (_isLoadingShop)
+//                       const Expanded(
+//                         child: Center(
+//                           child: Column(
+//                             mainAxisSize: MainAxisSize.min,
+//                             children: [
+//                               CircularProgressIndicator(strokeWidth: 2),
+//                               SizedBox(height: 12),
+//                               Text("Shop list loading..."),
+//                             ],
+//                           ),
 //                         ),
 //                       )
-//                           : ListView.builder(
-//                         keyboardDismissBehavior:
-//                         ScrollViewKeyboardDismissBehavior.onDrag,
-//                         itemCount: selectedShopList.length,
-//                         itemBuilder: (context, index) {
-//                           final ShopInfo shop = selectedShopList[index];
+//                     else if (_shopError != null)
+//                       Expanded(
+//                         child: Center(
+//                           child: Column(
+//                             mainAxisSize: MainAxisSize.min,
+//                             children: [
+//                               Icon(
+//                                 Icons.error_outline,
+//                                 color: Colors.red.shade700,
+//                                 size: 36,
+//                               ),
+//                               const SizedBox(height: 8),
+//                               Padding(
+//                                 padding: const EdgeInsets.symmetric(horizontal: 12),
+//                                 child: Text(
+//                                   _shopError!,
+//                                   textAlign: TextAlign.center,
+//                                   style: TextStyle(color: Colors.red.shade700),
+//                                 ),
+//                               ),
+//                               const SizedBox(height: 12),
+//                               OutlinedButton.icon(
+//                                 onPressed: () {
+//                                   final MarketInfo? market = _selectedMarket;
+//                                   if (market != null) {
+//                                     _loadShopListByMarket(market);
+//                                   }
+//                                 },
+//                                 icon: const Icon(Icons.refresh),
+//                                 label: const Text("Retry"),
+//                               ),
+//                             ],
+//                           ),
+//                         ),
+//                       )
+//                     else
+//                       Expanded(
+//                         child: selectedShopList.isEmpty
+//                             ? const Center(
+//                           child: Text(
+//                             "No retailer is available in this market",
+//                             textAlign: TextAlign.center,
+//                           ),
+//                         )
+//                             : ListView.builder(
+//                           keyboardDismissBehavior:
+//                           ScrollViewKeyboardDismissBehavior.onDrag,
+//                           itemCount: selectedShopList.length,
+//                           itemBuilder: (context, index) {
+//                             final ShopInfo shop = selectedShopList[index];
 //
-//                           return Card(
-//                             margin: const EdgeInsets.only(bottom: 10),
-//                             child: ListTile(
-//                               leading: CircleAvatar(
-//                                 child: Text("${index + 1}"),
-//                               ),
-//                               title: Text(
-//                                 shop.shopName,
-//                                 style: const TextStyle(
-//                                   fontWeight: FontWeight.w700,
+//                             return Card(
+//                               margin: const EdgeInsets.only(bottom: 10),
+//                               child: ListTile(
+//                                 onTap: () => _openProductMarketSizeDialog(shop),
+//                                 leading: CircleAvatar(
+//                                   child: Text("${index + 1}"),
 //                                 ),
-//                               ),
-//                               subtitle: Padding(
-//                                 padding: const EdgeInsets.only(top: 4),
-//                                 child: Column(
-//                                   crossAxisAlignment:
-//                                   CrossAxisAlignment.start,
-//                                   children: [
-//                                     Text("Owner: ${shop.ownerName}"),
-//                                     Text("Contact: ${shop.contactNumber}"),
-//                                     Text("Address: ${shop.address}"),
-//                                   ],
+//                                 title: Text(
+//                                   shop.shopName,
+//                                   style: const TextStyle(
+//                                     fontWeight: FontWeight.w700,
+//                                   ),
 //                                 ),
+//                                 subtitle: Padding(
+//                                   padding: const EdgeInsets.only(top: 4),
+//                                   child: Column(
+//                                     crossAxisAlignment:
+//                                     CrossAxisAlignment.start,
+//                                     children: [
+//                                       if (shop.ownerName.trim().isNotEmpty)
+//                                         Text("Owner: ${shop.ownerName}"),
+//                                       if (shop.contactNumber.trim().isNotEmpty)
+//                                         Text("Contact: ${shop.contactNumber}"),
+//                                       if (shop.address.trim().isNotEmpty)
+//                                         Text("Address: ${shop.address}"),
+//                                       const SizedBox(height: 4),
+//                                       Text(
+//                                         "Tap to add product market size",
+//                                         style: TextStyle(
+//                                           fontSize: 12,
+//                                           color: Colors.green.shade700,
+//                                           fontWeight: FontWeight.w600,
+//                                         ),
+//                                       ),
+//                                     ],
+//                                   ),
+//                                 ),
+//                                 trailing: const Icon(Icons.chevron_right),
 //                               ),
-//                             ),
-//                           );
-//                         },
+//                             );
+//                           },
+//                         ),
 //                       ),
-//                     ),
 //                   ],
 //             ],
 //           ),
@@ -478,11 +773,9 @@
 // class AddShopDialog extends StatefulWidget {
 //   const AddShopDialog({
 //     super.key,
-//     required this.shopId,
 //     required this.selectedMarket,
 //   });
 //
-//   final int shopId;
 //   final MarketInfo selectedMarket;
 //
 //   @override
@@ -602,16 +895,172 @@
 //
 //             FocusScope.of(context).unfocus();
 //
-//             final ShopInfo shop = ShopInfo(
-//               id: widget.shopId,
-//               marketId: widget.selectedMarket.id,
+//             final AddShopInput input = AddShopInput(
 //               shopName: _shopNameController.text.trim(),
 //               ownerName: _ownerNameController.text.trim(),
 //               contactNumber: _contactNumberController.text.trim(),
 //               address: _addressController.text.trim(),
 //             );
 //
-//             Navigator.pop(context, shop);
+//             Navigator.pop(context, input);
+//           },
+//           child: const Text("Save"),
+//         ),
+//       ],
+//     );
+//   }
+//
+//   String? _requiredValidator(String? value) {
+//     if (value == null || value.trim().isEmpty) {
+//       return "This field is required";
+//     }
+//
+//     return null;
+//   }
+//
+//   InputDecoration _inputDecoration({
+//     required String label,
+//     String? hintText,
+//   }) {
+//     return InputDecoration(
+//       labelText: label,
+//       hintText: hintText,
+//       border: OutlineInputBorder(
+//         borderRadius: BorderRadius.circular(10),
+//       ),
+//       contentPadding: const EdgeInsets.symmetric(
+//         horizontal: 12,
+//         vertical: 12,
+//       ),
+//     );
+//   }
+// }
+//
+// class ShopProductMarketSizeDialog extends StatefulWidget {
+//   const ShopProductMarketSizeDialog({
+//     super.key,
+//     required this.selectedMarket,
+//     required this.selectedShop,
+//   });
+//
+//   final MarketInfo selectedMarket;
+//   final ShopInfo selectedShop;
+//
+//   @override
+//   State<ShopProductMarketSizeDialog> createState() =>
+//       _ShopProductMarketSizeDialogState();
+// }
+//
+// class _ShopProductMarketSizeDialogState
+//     extends State<ShopProductMarketSizeDialog> {
+//   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+//
+//   late final TextEditingController _productNameController;
+//   late final TextEditingController _marketSizeController;
+//   late final TextEditingController _marketSizeEntryController;
+//
+//   @override
+//   void initState() {
+//     super.initState();
+//     _productNameController = TextEditingController();
+//     _marketSizeController = TextEditingController();
+//     _marketSizeEntryController = TextEditingController();
+//   }
+//
+//   @override
+//   void dispose() {
+//     _productNameController.dispose();
+//     _marketSizeController.dispose();
+//     _marketSizeEntryController.dispose();
+//     super.dispose();
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return AlertDialog(
+//       title: Text(widget.selectedShop.shopName),
+//       content: Form(
+//         key: _formKey,
+//         child: SingleChildScrollView(
+//           child: Column(
+//             mainAxisSize: MainAxisSize.min,
+//             crossAxisAlignment: CrossAxisAlignment.start,
+//             children: [
+//               Text(
+//                 "Market: ${widget.selectedMarket.marketName}",
+//                 style: TextStyle(
+//                   fontSize: 13,
+//                   color: Colors.grey.shade700,
+//                   fontWeight: FontWeight.w600,
+//                 ),
+//               ),
+//               const SizedBox(height: 12),
+//               TextFormField(
+//                 controller: _productNameController,
+//                 textInputAction: TextInputAction.next,
+//                 decoration: _inputDecoration(
+//                   label: "Product Name",
+//                   hintText: "Example: RFL Chair",
+//                 ),
+//                 validator: _requiredValidator,
+//               ),
+//               const SizedBox(height: 10),
+//               TextFormField(
+//                 controller: _marketSizeController,
+//                 keyboardType: const TextInputType.numberWithOptions(
+//                   decimal: true,
+//                 ),
+//                 textInputAction: TextInputAction.next,
+//                 decoration: _inputDecoration(
+//                   label: "Market Size",
+//                   hintText: "Example: 1000",
+//                 ),
+//                 validator: _requiredValidator,
+//               ),
+//               const SizedBox(height: 10),
+//               TextFormField(
+//                 controller: _marketSizeEntryController,
+//                 keyboardType: const TextInputType.numberWithOptions(
+//                   decimal: true,
+//                 ),
+//                 textInputAction: TextInputAction.done,
+//                 decoration: _inputDecoration(
+//                   label: "Market Size Entry",
+//                   hintText: "Example: 250",
+//                 ),
+//                 validator: _requiredValidator,
+//               ),
+//             ],
+//           ),
+//         ),
+//       ),
+//       actions: [
+//         TextButton(
+//           onPressed: () {
+//             FocusScope.of(context).unfocus();
+//             Navigator.pop(context);
+//           },
+//           child: const Text(
+//             "Cancel",
+//             style: TextStyle(color: Colors.green),
+//           ),
+//         ),
+//         ElevatedButton(
+//           style: ElevatedButton.styleFrom(
+//             foregroundColor: Colors.green,
+//           ),
+//           onPressed: () {
+//             if (!(_formKey.currentState?.validate() ?? false)) return;
+//
+//             FocusScope.of(context).unfocus();
+//
+//             final ProductMarketSizeInput input = ProductMarketSizeInput(
+//               productName: _productNameController.text.trim(),
+//               marketSize: _marketSizeController.text.trim(),
+//               marketSizeEntry: _marketSizeEntryController.text.trim(),
+//             );
+//
+//             Navigator.pop(context, input);
 //           },
 //           child: const Text("Save"),
 //         ),
@@ -765,7 +1214,67 @@
 //   final String ownerName;
 //   final String contactNumber;
 //   final String address;
+//
+//   factory ShopInfo.fromJson(Map<String, dynamic> json) {
+//     return ShopInfo(
+//       id: int.tryParse(
+//         json["id"]?.toString() ??
+//             json["shopId"]?.toString() ??
+//             json["SHOP_ID"]?.toString() ??
+//             "",
+//       ) ??
+//           0,
+//       marketId: int.tryParse(
+//         json["marketId"]?.toString() ??
+//             json["MARKET_ID"]?.toString() ??
+//             "",
+//       ) ??
+//           0,
+//       shopName: json["shopName"]?.toString() ??
+//           json["SHOP_NAME"]?.toString() ??
+//           "",
+//       ownerName: json["ownerName"]?.toString() ??
+//           json["OWNER_NAME"]?.toString() ??
+//           "",
+//       contactNumber: json["contactNumber"]?.toString() ??
+//           json["CONTACT_NUMBER"]?.toString() ??
+//           "",
+//       address: json["address"]?.toString() ??
+//           json["shopAddress"]?.toString() ??
+//           json["SHOP_ADDRESS"]?.toString() ??
+//           "",
+//     );
+//   }
 // }
+//
+// class AddShopInput {
+//   const AddShopInput({
+//     required this.shopName,
+//     required this.ownerName,
+//     required this.contactNumber,
+//     required this.address,
+//   });
+//
+//   final String shopName;
+//   final String ownerName;
+//   final String contactNumber;
+//   final String address;
+// }
+//
+// class ProductMarketSizeInput {
+//   const ProductMarketSizeInput({
+//     required this.productName,
+//     required this.marketSize,
+//     required this.marketSizeEntry,
+//   });
+//
+//   final String productName;
+//   final String marketSize;
+//   final String marketSizeEntry;
+// }
+//
+
+
 
 
 
@@ -818,6 +1327,7 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
   bool _isLoadingMarket = false;
   bool _isLoadingShop = false;
   bool _isAddingShop = false;
+  bool _isSavingProductMarketSize = false;
 
   String? _marketError;
   String? _shopError;
@@ -1078,6 +1588,130 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
       if (mounted) {
         setState(() {
           _isLoadingShop = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openProductMarketSizeDialog(ShopInfo shop) async {
+    final MarketInfo? selectedMarket = _selectedMarket;
+
+    if (selectedMarket == null) {
+      _showSnackBar("Please select market first");
+      return;
+    }
+
+    final ProductMarketSizeInput? result =
+    await showDialog<ProductMarketSizeInput>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) {
+        return ShopProductMarketSizeDialog(
+          selectedMarket: selectedMarket,
+          selectedShop: shop,
+        );
+      },
+    );
+
+    if (result == null || !mounted) return;
+
+    await _saveProductMarketSizeToServer(
+      selectedMarket: selectedMarket,
+      shop: shop,
+      input: result,
+    );
+  }
+
+  Future<void> _saveProductMarketSizeToServer({
+    required MarketInfo selectedMarket,
+    required ShopInfo shop,
+    required ProductMarketSizeInput input,
+  }) async {
+    if (_isSavingProductMarketSize) return;
+
+    setState(() {
+      _isSavingProductMarketSize = true;
+    });
+
+    try {
+      final Map<String, dynamic> body = {
+        "marketId": selectedMarket.id,
+        "marketName": selectedMarket.marketName,
+        "marketFullAddress": selectedMarket.fullAddress,
+        "marketDistrictName": selectedMarket.district,
+        "marketThanaName": selectedMarket.thana,
+
+        "shopId": shop.id,
+        "shopName": shop.shopName,
+        "ownerName": shop.ownerName,
+        "contactNumber": shop.contactNumber,
+        "shopAddress": shop.address,
+
+        "productName": input.productName,
+        "marketSize": double.tryParse(input.marketSize) ?? 0,
+        "marketShare": double.tryParse(input.marketSizeEntry) ?? 0,
+        "remarks": "",
+
+        // logged user id thakle ekhane boshao
+        // Example: loggedUser.userId.toString()
+        "createdBy": "",
+      };
+
+      debugPrint("========== PRODUCT MARKET SIZE POST API START ==========");
+      debugPrint("POST URL: $_shopApiUrl");
+      debugPrint("POST Body: ${jsonEncode(body)}");
+
+      final http.Response response = await http
+          .post(
+        Uri.parse(_shopApiUrl),
+        headers: const {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: jsonEncode(body),
+      )
+          .timeout(const Duration(seconds: 30));
+
+      debugPrint("Product Market Size Status Code: ${response.statusCode}");
+      debugPrint("Product Market Size Response Body: ${response.body}");
+      debugPrint("========== PRODUCT MARKET SIZE POST API END ==========");
+
+      if (response.body.trim().isEmpty) {
+        throw Exception("Product market size API returned empty response.");
+      }
+
+      final dynamic decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid product market size API response format.");
+      }
+
+      final String apiStatusCode = decoded["status_code"]?.toString() ?? "";
+
+      if (response.statusCode != 200 || apiStatusCode != "200") {
+        throw Exception(
+          decoded["error_message"]?.toString() ??
+              decoded["message"]?.toString() ??
+              "Product market size save failed.",
+        );
+      }
+
+      final String successMessage =
+          decoded["message"]?.toString() ??
+              "Product market size saved successfully.";
+
+      _showSnackBar(successMessage);
+    } catch (e, s) {
+      debugPrint("PRODUCT MARKET SIZE SAVE ERROR => $e");
+      debugPrint("$s");
+
+      if (!mounted) return;
+
+      _showSnackBar("Product market size save failed: $e");
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSavingProductMarketSize = false;
         });
       }
     }
@@ -1441,6 +2075,9 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
                             return Card(
                               margin: const EdgeInsets.only(bottom: 10),
                               child: ListTile(
+                                onTap: _isSavingProductMarketSize
+                                    ? null
+                                    : () => _openProductMarketSizeDialog(shop),
                                 leading: CircleAvatar(
                                   child: Text("${index + 1}"),
                                 ),
@@ -1462,9 +2099,27 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
                                         Text("Contact: ${shop.contactNumber}"),
                                       if (shop.address.trim().isNotEmpty)
                                         Text("Address: ${shop.address}"),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        "Tap to add product market size",
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.green.shade700,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
+                                trailing: _isSavingProductMarketSize
+                                    ? const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                                    : const Icon(Icons.chevron_right),
                               ),
                             );
                           },
@@ -1662,6 +2317,184 @@ class _AddShopDialogState extends State<AddShopDialog> {
   }
 }
 
+class ShopProductMarketSizeDialog extends StatefulWidget {
+  const ShopProductMarketSizeDialog({
+    super.key,
+    required this.selectedMarket,
+    required this.selectedShop,
+  });
+
+  final MarketInfo selectedMarket;
+  final ShopInfo selectedShop;
+
+  @override
+  State<ShopProductMarketSizeDialog> createState() =>
+      _ShopProductMarketSizeDialogState();
+}
+
+class _ShopProductMarketSizeDialogState
+    extends State<ShopProductMarketSizeDialog> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  late final TextEditingController _productNameController;
+  late final TextEditingController _marketSizeController;
+  late final TextEditingController _marketSizeEntryController;
+
+  @override
+  void initState() {
+    super.initState();
+    _productNameController = TextEditingController();
+    _marketSizeController = TextEditingController();
+    _marketSizeEntryController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _productNameController.dispose();
+    _marketSizeController.dispose();
+    _marketSizeEntryController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.selectedShop.shopName),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Market: ${widget.selectedMarket.marketName}",
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade700,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _productNameController,
+                textInputAction: TextInputAction.next,
+                decoration: _inputDecoration(
+                  label: "Product Name",
+                  hintText: "Example: RFL Chair",
+                ),
+                validator: _requiredValidator,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _marketSizeController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                textInputAction: TextInputAction.next,
+                decoration: _inputDecoration(
+                  label: "Market Size",
+                  hintText: "Example: 1000",
+                ),
+                validator: _numberValidator,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _marketSizeEntryController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                textInputAction: TextInputAction.done,
+                decoration: _inputDecoration(
+                  label: "Market Share",
+                  hintText: "Example: 20",
+                ),
+                validator: _numberValidator,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.pop(context);
+          },
+          child: const Text(
+            "Cancel",
+            style: TextStyle(color: Colors.green),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            foregroundColor: Colors.green,
+          ),
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+
+            FocusScope.of(context).unfocus();
+
+            final ProductMarketSizeInput input = ProductMarketSizeInput(
+              productName: _productNameController.text.trim(),
+              marketSize: _marketSizeController.text.trim(),
+              marketSizeEntry: _marketSizeEntryController.text.trim(),
+            );
+
+            Navigator.pop(context, input);
+          },
+          child: const Text("Save"),
+        ),
+      ],
+    );
+  }
+
+  String? _requiredValidator(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return "This field is required";
+    }
+
+    return null;
+  }
+
+  String? _numberValidator(String? value) {
+    final String text = value?.trim() ?? "";
+
+    if (text.isEmpty) {
+      return "This field is required";
+    }
+
+    final double? number = double.tryParse(text);
+
+    if (number == null) {
+      return "Enter valid number";
+    }
+
+    if (number < 0) {
+      return "Negative value not allowed";
+    }
+
+    return null;
+  }
+
+  InputDecoration _inputDecoration({
+    required String label,
+    String? hintText,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hintText,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 12,
+      ),
+    );
+  }
+}
+
 class _MarketDetailsCard extends StatelessWidget {
   const _MarketDetailsCard({required this.market});
 
@@ -1828,3 +2661,16 @@ class AddShopInput {
   final String contactNumber;
   final String address;
 }
+
+class ProductMarketSizeInput {
+  const ProductMarketSizeInput({
+    required this.productName,
+    required this.marketSize,
+    required this.marketSizeEntry,
+  });
+
+  final String productName;
+  final String marketSize;
+  final String marketSizeEntry;
+}
+
