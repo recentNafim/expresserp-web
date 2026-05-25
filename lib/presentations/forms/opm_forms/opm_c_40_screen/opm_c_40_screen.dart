@@ -1,17 +1,14 @@
 
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
-
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-
 import 'models/firm_plan_order_item.dart';
 import 'models/recipe_item.dart';
 import 'models/shift_item.dart';
@@ -1061,6 +1058,350 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     );
   }
 
+  String _jobOrderSelectedText(FirmPlanOrderItem item) {
+    return "JO: ${item.jobOrderNo} | Org: ${item.orgCode} | Item: ${item.itemCode} | Qty: ${item.orderQtyText}";
+  }
+
+  String _jobOrderSearchText(FirmPlanOrderItem item) {
+    return [
+      item.jobOrderNo,
+      item.orgCode,
+      item.itemCode,
+      item.itemName,
+      item.itemUom,
+      item.orderQtyText,
+      item.orderQty,
+    ].join(" ").toLowerCase();
+  }
+
+  void _selectJobOrderItem(FirmPlanOrderItem? value) {
+    setState(() {
+      _selectedJoItem = value;
+      _recipeList = [];
+      _recipeErrorMessage = null;
+      _recipeSuccessMessage = null;
+      _fpoCreateSuccessMessage = null;
+      _fpoCreateErrorMessage = null;
+
+      if (!_isPranCompany) {
+        _sublineController.clear();
+      }
+    });
+
+    debugPrint("========== OPM-C-40 SELECTED ITEM ==========");
+    debugPrint("FILE_ID: ${value?.fileId}");
+    debugPrint("JOB_ORDER_NO: ${value?.jobOrderNo}");
+    debugPrint("ORG_CODE: ${value?.orgCode}");
+    debugPrint("ITEM_CODE: ${value?.itemCode}");
+    debugPrint("ITEM_NAME: ${value?.itemName}");
+    debugPrint("ITEM_UOM: ${value?.itemUom}");
+    debugPrint("ORDER_QTY_TEXT: ${value?.orderQtyText}");
+    debugPrint("ORDER_QTY_RAW: ${value?.orderQty}");
+    debugPrint("companyText: $_companyText");
+    debugPrint("configType: ${_config.runtimeType}");
+    debugPrint("isPranCompany: $_isPranCompany");
+  }
+
+  Widget _jobOrderDropdownField() {
+    final FirmPlanOrderItem? selectedItem = _selectedJoItem;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(4),
+      onTap: _joList.isEmpty
+          ? null
+          : () async {
+        FocusScope.of(context).unfocus();
+
+        final FirmPlanOrderItem? value =
+        await _showJobOrderSearchBottomSheet();
+
+        if (!mounted || value == null) return;
+
+        _selectJobOrderItem(value);
+      },
+      child: InputDecorator(
+        decoration: _inputDecoration(
+          label: "Select Job Order Item",
+        ).copyWith(
+          suffixIcon: const Icon(Icons.keyboard_arrow_down),
+        ),
+        child: Text(
+          selectedItem == null
+              ? "Select Job Order Item"
+              : _jobOrderSelectedText(selectedItem),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight:
+            selectedItem == null ? FontWeight.w400 : FontWeight.w600,
+            color: selectedItem == null ? Colors.grey.shade600 : Colors.black,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<FirmPlanOrderItem?> _showJobOrderSearchBottomSheet() async {
+    final TextEditingController searchController = TextEditingController();
+    final FocusNode searchFocusNode = FocusNode();
+
+    List<FirmPlanOrderItem> filteredList =
+    List<FirmPlanOrderItem>.from(_joList);
+
+    final FirmPlanOrderItem? result =
+    await showModalBottomSheet<FirmPlanOrderItem>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(18),
+        ),
+      ),
+      builder: (BuildContext sheetContext) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.78,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          builder: (
+              BuildContext context,
+              ScrollController scrollController,
+              ) {
+            return StatefulBuilder(
+              builder: (
+                  BuildContext context,
+                  StateSetter modalSetState,
+                  ) {
+                return Padding(
+                  padding: EdgeInsets.only(
+                    left: 16,
+                    right: 16,
+                    top: 14,
+                    bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        height: 4,
+                        width: 45,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade400,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              "Select Job Order Item",
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () {
+                              Navigator.of(sheetContext).pop();
+                            },
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: searchController,
+                        focusNode: searchFocusNode,
+                        autofocus: true,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: "Search by JO, Org, Item, Qty...",
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: searchController.text.isEmpty
+                              ? null
+                              : IconButton(
+                            onPressed: () {
+                              searchController.clear();
+
+                              modalSetState(() {
+                                filteredList =
+                                List<FirmPlanOrderItem>.from(_joList);
+                              });
+                            },
+                            icon: const Icon(Icons.clear),
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                        onChanged: (String value) {
+                          final String query = value.trim().toLowerCase();
+
+                          modalSetState(() {
+                            if (query.isEmpty) {
+                              filteredList =
+                              List<FirmPlanOrderItem>.from(_joList);
+                            } else {
+                              filteredList = _joList.where((item) {
+                                return _jobOrderSearchText(item)
+                                    .contains(query);
+                              }).toList();
+                            }
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          "Found ${filteredList.length} item(s)",
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.blueGrey,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: filteredList.isEmpty
+                            ? const Center(
+                          child: Text(
+                            "No item found",
+                            style: TextStyle(
+                              color: Colors.red,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        )
+                            : ListView.builder(
+                          controller: scrollController,
+                          itemCount: filteredList.length,
+                          itemBuilder: (
+                              BuildContext context,
+                              int index,
+                              ) {
+                            final FirmPlanOrderItem item =
+                            filteredList[index];
+
+                            final bool isSelected =
+                                _selectedJoItem == item;
+
+                            return InkWell(
+                              onTap: () {
+                                Navigator.of(sheetContext).pop(item);
+                              },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.green.shade50
+                                      : Colors.grey.shade50,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? Colors.green
+                                        : Colors.grey.shade300,
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            "JO No: ${item.jobOrderNo}",
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            "Org Code: ${item.orgCode}",
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            "Item Code: ${item.itemCode}",
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          if (item.itemName
+                                              .trim()
+                                              .isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              "Item Name: ${item.itemName}",
+                                              maxLines: 2,
+                                              overflow:
+                                              TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            "Quantity: ${item.orderQtyText} ${item.itemUom}",
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      const Padding(
+                                        padding:
+                                        EdgeInsets.only(left: 8),
+                                        child: Icon(
+                                          Icons.check_circle,
+                                          color: Colors.green,
+                                          size: 20,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    searchController.dispose();
+    searchFocusNode.dispose();
+
+    return result;
+  }
+
   Widget _shiftDropdownField() {
     final ShiftItem? currentValue =
     _selectedShift != null && _shiftList.contains(_selectedShift)
@@ -1165,18 +1506,8 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
             return null;
           },
         ),
-        if (_selectedShift != null &&
-            _selectedShift!.hrRate.trim().isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            _selectedShift!.hrRate,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Colors.blueGrey,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+        // HR rate is intentionally not shown under the Shift field here,
+        // so the Shift field and HR field stay the same visual height in the row.
         if (_shiftErrorMessage != null) ...[
           const SizedBox(height: 8),
           Container(
@@ -1295,36 +1626,55 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
             const SizedBox(height: 12),
 
             /// Shift and HR same row
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: _shiftDropdownField(),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 1,
-                  child: TextFormField(
-                    controller: _hrController,
-                    keyboardType: TextInputType.number,
-                    textInputAction: _isPranCompany
-                        ? TextInputAction.next
-                        : TextInputAction.done,
-                    decoration: _inputDecoration(
-                      label: "HR",
-                      hintText: "2",
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter HR";
-                      }
-                      return null;
-                    },
-                  ),
-                ),
-              ],
+
+
+
+
+
+
+
+
+      Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: SizedBox(
+              height: 56,
+              child: _shiftDropdownField(),
             ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 1,
+            child: SizedBox(
+              height: 56,
+              child: TextFormField(
+                controller: _hrController,
+                keyboardType: TextInputType.number,
+                textInputAction: _isPranCompany
+                    ? TextInputAction.next
+                    : TextInputAction.done,
+                decoration: _inputDecoration(
+                  label: "HR",
+                  hintText: "2",
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return "Please enter HR";
+                  }
+                  return null;
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+
+
+
+
+
 
             if (_isPranCompany) ...[
               const SizedBox(height: 12),
@@ -1476,38 +1826,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Row(
-                            //   children: [
-                            //     Expanded(
-                            //       child: Text(
-                            //         isCreatingThisRecipe
-                            //             ? "Creating FPO..."
-                            //             : "Tap to Create FPO",
-                            //         style: TextStyle(
-                            //           color: isCreatingThisRecipe
-                            //               ? Colors.green
-                            //               : Colors.blue,
-                            //           fontWeight: FontWeight.w700,
-                            //         ),
-                            //       ),
-                            //     ),
-                            //     if (isCreatingThisRecipe)
-                            //       const SizedBox(
-                            //         height: 18,
-                            //         width: 18,
-                            //         child: CircularProgressIndicator(
-                            //           strokeWidth: 2,
-                            //         ),
-                            //       )
-                            //     else
-                            //       const Icon(
-                            //         Icons.touch_app,
-                            //         size: 20,
-                            //         color: Colors.blue,
-                            //       ),
-                            //   ],
-                            // ),
-                            // const Divider(),
+
                             _infoRow("Org Code", recipe.organizationCode),
                             _infoRow("Recipe Version", recipe.recipeVersion),
                             _infoRow("Primary UOM", recipe.primaryUomCode),
@@ -1608,98 +1927,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 ),
               ],
               if (!_isLoading && _joList.isNotEmpty) ...[
-                DropdownButtonFormField<FirmPlanOrderItem>(
-                  value: _selectedJoItem,
-                  isExpanded: true,
-                  menuMaxHeight: 420,
-                  itemHeight: null,
-                  decoration: _inputDecoration(
-                    label: "Select Job Order Item",
-                  ),
-                  selectedItemBuilder: (BuildContext context) {
-                    return _joList.map((FirmPlanOrderItem item) {
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          "JO: ${item.jobOrderNo} | Org: ${item.orgCode} | Item: ${item.itemCode} | Qty: ${item.orderQtyText}",
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      );
-                    }).toList();
-                  },
-                  items: _joList.map((FirmPlanOrderItem item) {
-                    return DropdownMenuItem<FirmPlanOrderItem>(
-                      value: item,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "JO No: ${item.jobOrderNo}",
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              "Org Code: ${item.orgCode}",
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              "Item Code: ${item.itemCode}",
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              "Quantity: ${item.orderQtyText} ${item.itemUom}",
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const Divider(),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                  onChanged: (FirmPlanOrderItem? value) {
-                    setState(() {
-                      _selectedJoItem = value;
-                      _recipeList = [];
-                      _recipeErrorMessage = null;
-                      _recipeSuccessMessage = null;
-                      _fpoCreateSuccessMessage = null;
-                      _fpoCreateErrorMessage = null;
-
-                      if (!_isPranCompany) {
-                        _sublineController.clear();
-                      }
-                    });
-
-                    debugPrint("========== OPM-C-40 SELECTED ITEM ==========");
-                    debugPrint("FILE_ID: ${value?.fileId}");
-                    debugPrint("JOB_ORDER_NO: ${value?.jobOrderNo}");
-                    debugPrint("ORG_CODE: ${value?.orgCode}");
-                    debugPrint("ITEM_CODE: ${value?.itemCode}");
-                    debugPrint("ITEM_NAME: ${value?.itemName}");
-                    debugPrint("ITEM_UOM: ${value?.itemUom}");
-                    debugPrint("ORDER_QTY_TEXT: ${value?.orderQtyText}");
-                    debugPrint("ORDER_QTY_RAW: ${value?.orderQty}");
-                    debugPrint("companyText: $_companyText");
-                    debugPrint("configType: ${_config.runtimeType}");
-                    debugPrint("isPranCompany: $_isPranCompany");
-                  },
-                ),
+                _jobOrderDropdownField(),
                 const SizedBox(height: 16),
                 _selectedItemDetails(),
                 _recipeResultWidget(),
