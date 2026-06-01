@@ -145,7 +145,7 @@ class _ProjectC8ScreenBodyState extends State<ProjectC8ScreenBody> {
 
     return Scaffold(
       appBar: CommonAppBar(
-        appBartitle: widget.fromName,
+        appBartitle: "projectC8"+widget.fromName,
       ),
       resizeToAvoidBottomInset: false,
       body: BlocListener<TaskCreateBloc, TaskCreateState>(
