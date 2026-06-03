@@ -4,7 +4,7 @@ description: "A new Flutter project."
 publish_to: 'none'
 
 
-version: 1.1.97+59
+version: 1.1.98+60
 
 environment:
   sdk: ^3.8.1
@@ -43,6 +43,7 @@ dependencies:
   hive_flutter: ^1.1.0
   location: ^8.0.1
   geocoding: ^4.0.0
+  google_mlkit_text_recognition: ^0.15.1
 
 dev_dependencies:
   flutter_test:
