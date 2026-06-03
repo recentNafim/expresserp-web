@@ -877,172 +877,6 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
 
 
 
-// class AddShopDialog extends StatefulWidget {
-//   const AddShopDialog({
-//     super.key,
-//     required this.selectedMarket,
-//   });
-//
-//   final MarketInfo selectedMarket;
-//
-//   @override
-//   State<AddShopDialog> createState() => _AddShopDialogState();
-// }
-//
-// class _AddShopDialogState extends State<AddShopDialog> {
-//   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-//
-//   late final TextEditingController _shopNameController;
-//   late final TextEditingController _ownerNameController;
-//   late final TextEditingController _contactNumberController;
-//   late final TextEditingController _addressController;
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//     _shopNameController = TextEditingController();
-//     _ownerNameController = TextEditingController();
-//     _contactNumberController = TextEditingController();
-//     _addressController = TextEditingController();
-//   }
-//
-//   @override
-//   void dispose() {
-//     _shopNameController.dispose();
-//     _ownerNameController.dispose();
-//     _contactNumberController.dispose();
-//     _addressController.dispose();
-//     super.dispose();
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return AlertDialog(
-//       title: Text("Add Shop - ${widget.selectedMarket.marketName}"),
-//       content: Form(
-//         key: _formKey,
-//         child: SingleChildScrollView(
-//           child: Column(
-//             mainAxisSize: MainAxisSize.min,
-//             children: [
-//               TextFormField(
-//                 controller: _shopNameController,
-//                 textInputAction: TextInputAction.next,
-//                 decoration: _inputDecoration(
-//                   label: "Shop Name",
-//                   hintText: "Example: Rafi Store",
-//                 ),
-//                 validator: _requiredValidator,
-//               ),
-//               const SizedBox(height: 10),
-//               TextFormField(
-//                 controller: _ownerNameController,
-//                 textInputAction: TextInputAction.next,
-//                 decoration: _inputDecoration(
-//                   label: "Owner Name",
-//                   hintText: "Example: Md. Rafi",
-//                 ),
-//                 validator: _requiredValidator,
-//               ),
-//               const SizedBox(height: 10),
-//               TextFormField(
-//                 controller: _contactNumberController,
-//                 keyboardType: TextInputType.phone,
-//                 textInputAction: TextInputAction.next,
-//                 decoration: _inputDecoration(
-//                   label: "Contact Number",
-//                   hintText: "Example: 017XXXXXXXX",
-//                 ),
-//                 validator: (value) {
-//                   final String text = value?.trim() ?? "";
-//
-//                   if (text.isEmpty) {
-//                     return "This field is required";
-//                   }
-//
-//                   if (text.length < 8) {
-//                     return "Enter valid contact number";
-//                   }
-//
-//                   return null;
-//                 },
-//               ),
-//               const SizedBox(height: 10),
-//               TextFormField(
-//                 controller: _addressController,
-//                 maxLines: 3,
-//                 textInputAction: TextInputAction.done,
-//                 decoration: _inputDecoration(
-//                   label: "Address",
-//                   hintText: "Enter shop address",
-//                 ),
-//                 validator: _requiredValidator,
-//               ),
-//             ],
-//           ),
-//         ),
-//       ),
-//       actions: [
-//         TextButton(
-//           onPressed: () {
-//             FocusScope.of(context).unfocus();
-//             Navigator.pop(context);
-//           },
-//           child: const Text(
-//             "Cancel",
-//             style: TextStyle(color: Colors.green),
-//           ),
-//         ),
-//         ElevatedButton(
-//           style: ElevatedButton.styleFrom(
-//             foregroundColor: Colors.green,
-//           ),
-//           onPressed: () {
-//             if (!(_formKey.currentState?.validate() ?? false)) return;
-//
-//             FocusScope.of(context).unfocus();
-//
-//             final AddShopInput input = AddShopInput(
-//               shopName: _shopNameController.text.trim(),
-//               ownerName: _ownerNameController.text.trim(),
-//               contactNumber: _contactNumberController.text.trim(),
-//               address: _addressController.text.trim(),
-//             );
-//
-//             Navigator.pop(context, input);
-//           },
-//           child: const Text("Save"),
-//         ),
-//       ],
-//     );
-//   }
-//
-//   String? _requiredValidator(String? value) {
-//     if (value == null || value.trim().isEmpty) {
-//       return "This field is required";
-//     }
-//
-//     return null;
-//   }
-//
-//   InputDecoration _inputDecoration({
-//     required String label,
-//     String? hintText,
-//   }) {
-//     return InputDecoration(
-//       labelText: label,
-//       hintText: hintText,
-//       border: OutlineInputBorder(
-//         borderRadius: BorderRadius.circular(10),
-//       ),
-//       contentPadding: const EdgeInsets.symmetric(
-//         horizontal: 12,
-//         vertical: 12,
-//       ),
-//     );
-//   }
-// }
-
 
 
 
@@ -1165,6 +999,75 @@ class _AddShopDialogState extends State<AddShopDialog> {
     }
   }
 
+  Future<void> _scanAddressFromCamera() async {
+    if (_isOcrProcessing) return;
+
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _isOcrProcessing = true;
+    });
+
+    try {
+      final XFile? pickedImage = await _imagePicker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 90,
+      );
+
+      if (pickedImage == null) return;
+
+      final InputImage inputImage = InputImage.fromFilePath(pickedImage.path);
+
+      final RecognizedText recognizedText =
+      await _textRecognizer.processImage(inputImage);
+
+      final String addressText = _extractAddressText(recognizedText.text);
+
+      debugPrint("ADDRESS OCR RAW TEXT => ${recognizedText.text}");
+      debugPrint("ADDRESS OCR FINAL TEXT => $addressText");
+
+      if (!mounted) return;
+
+      if (addressText.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("No address found. Please try again."),
+          ),
+        );
+        return;
+      }
+
+      _addressController.text = addressText;
+
+      _addressController.selection = TextSelection.fromPosition(
+        TextPosition(offset: _addressController.text.length),
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Address added from OCR."),
+        ),
+      );
+    } catch (e, s) {
+      debugPrint("ADDRESS OCR ERROR => $e");
+      debugPrint("$s");
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Address OCR failed: $e"),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isOcrProcessing = false;
+        });
+      }
+    }
+  }
+
   String _extractBestShopName(String rawText) {
     final List<String> lines = rawText
         .split("\n")
@@ -1185,11 +1088,31 @@ class _AddShopDialogState extends State<AddShopDialog> {
     return _cleanOcrLine(lines.first);
   }
 
+  String _extractAddressText(String rawText) {
+    final List<String> lines = rawText
+        .split("\n")
+        .map((line) => _cleanAddressLine(line))
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    if (lines.isEmpty) return "";
+
+    return lines.join(", ");
+  }
+
   String _cleanOcrLine(String text) {
     return text
         .replaceAll(RegExp(r'\s+'), ' ')
         .replaceAll(RegExp(r'^[^A-Za-z0-9]+'), '')
         .replaceAll(RegExp(r'[^A-Za-z0-9]+$'), '')
+        .trim();
+  }
+
+  String _cleanAddressLine(String text) {
+    return text
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^[,.\-:; ]+'), '')
+        .replaceAll(RegExp(r'[,.\-:; ]+$'), '')
         .trim();
   }
 
@@ -1227,27 +1150,6 @@ class _AddShopDialogState extends State<AddShopDialog> {
                 ),
                 validator: _requiredValidator,
               ),
-
-              // const SizedBox(height: 8),
-              //
-              // SizedBox(
-              //   width: double.infinity,
-              //   child: OutlinedButton.icon(
-              //     onPressed: _isOcrProcessing ? null : _scanShopNameFromCamera,
-              //     icon: _isOcrProcessing
-              //         ? const SizedBox(
-              //       height: 16,
-              //       width: 16,
-              //       child: CircularProgressIndicator(strokeWidth: 2),
-              //     )
-              //         : const Icon(Icons.camera_alt_outlined),
-              //     label: Text(
-              //       _isOcrProcessing
-              //           ? "Scanning shop name..."
-              //           : "Scan Shop Name From Camera",
-              //     ),
-              //   ),
-              // ),
 
               const SizedBox(height: 10),
 
@@ -1291,10 +1193,28 @@ class _AddShopDialogState extends State<AddShopDialog> {
               TextFormField(
                 controller: _addressController,
                 maxLines: 3,
+                style: const TextStyle(
+                  fontSize: 16,
+                ),
                 textInputAction: TextInputAction.done,
                 decoration: _inputDecoration(
                   label: "Address",
                   hintText: "Enter shop address",
+                ).copyWith(
+                  suffixIcon: _isOcrProcessing
+                      ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                      : IconButton(
+                    tooltip: "Scan address",
+                    onPressed: _scanAddressFromCamera,
+                    icon: const Icon(Icons.document_scanner_outlined),
+                  ),
                 ),
                 validator: _requiredValidator,
               ),
