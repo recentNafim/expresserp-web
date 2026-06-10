@@ -13,9 +13,9 @@ import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/sys_admin_forms/sys_admin_c_7_screen/bloc/locator_create_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/sys_admin_forms/sys_admin_c_7_screen/bloc/org_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/sys_admin_forms/sys_admin_c_7_screen/bloc/sub_inv_bloc.dart';
+import 'package:pran_rfl_erp/presentations/forms/sys_admin_forms/sys_admin_c_8_screen/bloc/locator_create_bloc.dart';
+import 'package:pran_rfl_erp/presentations/forms/sys_admin_forms/sys_admin_c_8_screen/bloc/org_bloc.dart';
+import 'package:pran_rfl_erp/presentations/forms/sys_admin_forms/sys_admin_c_8_screen/bloc/sub_inv_bloc.dart';
 
 class InvC3Screen extends StatelessWidget {
   const InvC3Screen({super.key, required this.fromName});
