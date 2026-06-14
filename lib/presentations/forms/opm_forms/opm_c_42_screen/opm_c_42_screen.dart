@@ -49,10 +49,16 @@
 //
 //   bool _isLoading = false;
 //   bool _isSubmitting = false;
+//   bool _isRecipeLoading = false;
+//
 //   String? _errorMessage;
+//   String? _recipeErrorMessage;
 //
 //   List<ConvartBatchModel> _batchList = [];
 //   ConvartBatchModel? _selectedBatch;
+//
+//   List<FpoRecipeModel> _recipeList = [];
+//   FpoRecipeModel? _selectedRecipe;
 //
 //   @override
 //   void initState() {
@@ -103,6 +109,11 @@
 //     setState(() {
 //       _isLoading = true;
 //       _errorMessage = null;
+//
+//       _selectedBatch = null;
+//       _recipeList = [];
+//       _selectedRecipe = null;
+//       _recipeErrorMessage = null;
 //     });
 //
 //     try {
@@ -133,16 +144,98 @@
 //     }
 //   }
 //
+//   Future<void> _loadRecipeList({
+//     required ConvartBatchModel batch,
+//   }) async {
+//     if (_isRecipeLoading) return;
+//
+//     final String itemCode = batch.itemCode.trim();
+//     final String orgCode = batch.organizationCode.trim();
+//
+//     if (itemCode.isEmpty) {
+//       _showMessage("Item code not found", isError: true);
+//       return;
+//     }
+//
+//     if (orgCode.isEmpty) {
+//       _showMessage("Organization code not found", isError: true);
+//       return;
+//     }
+//
+//     final int selectedBatchId = batch.batchId;
+//
+//     setState(() {
+//       _isRecipeLoading = true;
+//       _recipeErrorMessage = null;
+//       _recipeList = [];
+//       _selectedRecipe = null;
+//     });
+//
+//     try {
+//       final List<FpoRecipeModel> result =
+//       await OpmC42ApiService.getRecipeList(
+//         baseUrl: _baseUrl,
+//         itemCode: itemCode,
+//         orgCode: orgCode,
+//       );
+//
+//       if (!mounted) return;
+//
+//       if (_selectedBatch?.batchId != selectedBatchId) {
+//         return;
+//       }
+//
+//       setState(() {
+//         _recipeList = result;
+//         _selectedRecipe = result.length == 1 ? result.first : null;
+//         _isRecipeLoading = false;
+//       });
+//
+//       if (result.isEmpty) {
+//         _showMessage("No recipe found for this item", isError: true);
+//       }
+//     } catch (e) {
+//       if (!mounted) return;
+//
+//       if (_selectedBatch?.batchId != selectedBatchId) {
+//         return;
+//       }
+//
+//       final String message = e.toString().replaceFirst("Exception: ", "");
+//
+//       setState(() {
+//         _isRecipeLoading = false;
+//         _recipeErrorMessage = message;
+//         _recipeList = [];
+//         _selectedRecipe = null;
+//       });
+//
+//       _showMessage(message, isError: true);
+//     }
+//   }
+//
 //   Future<void> _createFpoBatch() async {
 //     if (_isSubmitting) return;
 //
 //     final ConvartBatchModel? selectedBatch = _selectedBatch;
+//     final FpoRecipeModel? selectedRecipe = _selectedRecipe;
+//
 //     final String userId = loggedUser?.userId.toString() ?? "";
 //     final String batchSize = _batchSizeController.text.trim();
 //     final String numBatches = _numBatchesController.text.trim();
 //
 //     if (selectedBatch == null) {
 //       _showMessage("Please select a batch first", isError: true);
+//       return;
+//     }
+//
+//     if (_isRecipeLoading) {
+//       _showMessage("Please wait, recipe is loading", isError: true);
+//       return;
+//     }
+//
+//     if (selectedRecipe == null) {
+//       _showMessage("Please select a recipe first", isError: true);
 //       return;
 //     }
 //
@@ -187,7 +280,9 @@
 //         userName: userId,
 //         batchSizeIn: batchSize,
 //         numBatchesIn: numBatches,
-//         validityRuleIdIn: selectedBatch.recipeValidityRuleId,
+//
+//         // Dropdown theke selected recipe validity rule id pass hobe
+//         validityRuleIdIn: selectedRecipe.recipeValidityRuleId,
 //       );
 //
 //       if (!mounted) return;
@@ -199,6 +294,7 @@
 //       await _showCreateFpoSuccessDialog(
 //         result: result,
 //         selectedBatch: selectedBatch,
+//         selectedRecipe: selectedRecipe,
 //         batchSize: batchSize,
 //         numBatches: numBatches,
 //       );
@@ -223,6 +319,7 @@
 //   Future<void> _showCreateFpoSuccessDialog({
 //     required CreateFpoBatchResult result,
 //     required ConvartBatchModel selectedBatch,
+//     required FpoRecipeModel selectedRecipe,
 //     required String batchSize,
 //     required String numBatches,
 //   }) async {
@@ -262,20 +359,19 @@
 //                 ),
 //                 const SizedBox(height: 12),
 //
-//                 // _successInfoRow(
-//                 //   "Created Count:",
-//                 //   result.createdBatchCount.toString(),
-//                 // ),
-//                 // _successInfoRow("Job Order No:", jobOrderNo),
-//                 // _successInfoRow("Organization:", organizationCode),
-//                 // _successInfoRow("Item Code:", selectedBatch.itemCode),
-//                 // _successInfoRow("Item:", selectedBatch.description),
-//                 // _successInfoRow("Batch Size:", batchSize),
-//                 // _successInfoRow("No. of Batches:", numBatches),
+//                 _successInfoRow(
+//                   "Recipe Version:",
+//                   selectedRecipe.recipeVersion.toString(),
+//                 ),
+//                 _successInfoRow(
+//                   "Validity Rule ID:",
+//                   selectedRecipe.recipeValidityRuleId.toString(),
+//                 ),
+//                 _successInfoRow("Recipe UOM:", selectedRecipe.primaryUomCode),
 //
-//                 // const SizedBox(height: 10),
-//                 // const Divider(height: 1),
-//                 // const SizedBox(height: 10),
+//                 const SizedBox(height: 10),
+//                 const Divider(height: 1),
+//                 const SizedBox(height: 10),
 //
 //                 if (result.createdBatches.isEmpty)
 //                   const Text(
@@ -309,28 +405,11 @@
 //                             ),
 //                           ),
 //                           const SizedBox(height: 8),
-//
-//                           // API response created_batches object-er sob data
 //                           _successInfoRow("Batch ID:", batch.batchId),
 //                           _successInfoRow("Batch No:", batch.batchNo),
-//                           _successInfoRow(
-//                             "Batch Status:",
-//                             batch.batchStatus,
-//                           ),
+//                           _successInfoRow("Batch Status:", batch.batchStatus),
 //                           _successInfoRow("FPO ID:", batch.fpoId),
-//                           // _successInfoRow(
-//                           //   "Organization ID:",
-//                           //   batch.organizationId,
-//                           // ),
 //                           _successInfoRow("Product Qty:", batch.productQty),
-//                           // _successInfoRow(
-//                           //   "Plan Start Date:",
-//                           //   batch.planStartDate,
-//                           // ),
-//                           // _successInfoRow(
-//                           //   "Plan Complete Date:",
-//                           //   batch.planCmpltDate,
-//                           // ),
 //                         ],
 //                       ),
 //                     );
@@ -462,6 +541,10 @@
 //
 //   String _batchDisplayText(ConvartBatchModel item) {
 //     return "${item.jobOrderNo} | ${item.organizationCode} | Batch: ${item.batchNo} | Item: ${item.itemCode}";
+//   }
+//
+//   String _recipeDisplayText(FpoRecipeModel item) {
+//     return "Version: ${item.recipeVersion} | Rule ID: ${item.recipeValidityRuleId} | UOM: ${item.primaryUomCode}";
 //   }
 //
 //   Widget _buildSearchableBatchDropdown() {
@@ -632,9 +715,15 @@
 //                             onTap: () {
 //                               setState(() {
 //                                 _selectedBatch = item;
+//
+//                                 _recipeList = [];
+//                                 _selectedRecipe = null;
+//                                 _recipeErrorMessage = null;
 //                               });
 //
 //                               Navigator.pop(sheetContext);
+//
+//                               _loadRecipeList(batch: item);
 //                             },
 //                           );
 //                         },
@@ -692,7 +781,14 @@
 //             ),
 //           ],
 //         ),
+//
 //         const SizedBox(height: 16),
+//
+//         // Create FPO Batch button-er upor Recipe Dropdown
+//         _buildRecipeDropdown(),
+//
+//         const SizedBox(height: 16),
+//
 //         SizedBox(
 //           width: double.infinity,
 //           height: 48,
@@ -717,6 +813,100 @@
 //             ),
 //           ),
 //         ),
+//       ],
+//     );
+//   }
+//
+//   Widget _buildRecipeDropdown() {
+//     final FpoRecipeModel? dropdownValue =
+//     _selectedRecipe != null &&
+//         _recipeList.any(
+//               (item) =>
+//           item.recipeValidityRuleId ==
+//               _selectedRecipe!.recipeValidityRuleId,
+//         )
+//         ? _selectedRecipe
+//         : null;
+//
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         DropdownButtonFormField<FpoRecipeModel>(
+//           value: dropdownValue,
+//           isExpanded: true,
+//           decoration: InputDecoration(
+//             labelText: "Select Recipe",
+//             hintText: "Select Recipe",
+//             border: OutlineInputBorder(
+//               borderRadius: BorderRadius.circular(8),
+//             ),
+//             contentPadding: const EdgeInsets.symmetric(
+//               horizontal: 12,
+//               vertical: 12,
+//             ),
+//             suffixIcon: _isRecipeLoading
+//                 ? const Padding(
+//               padding: EdgeInsets.all(12),
+//               child: SizedBox(
+//                 height: 18,
+//                 width: 18,
+//                 child: CircularProgressIndicator(strokeWidth: 2),
+//               ),
+//             )
+//                 : null,
+//           ),
+//           hint: Text(
+//             _isRecipeLoading
+//                 ? "Loading recipe..."
+//                 : _recipeList.isEmpty
+//                 ? "No recipe found"
+//                 : "Select Recipe",
+//             maxLines: 1,
+//             overflow: TextOverflow.ellipsis,
+//           ),
+//           items: _recipeList.map((FpoRecipeModel item) {
+//             return DropdownMenuItem<FpoRecipeModel>(
+//               value: item,
+//               child: Text(
+//                 _recipeDisplayText(item),
+//                 maxLines: 1,
+//                 overflow: TextOverflow.ellipsis,
+//               ),
+//             );
+//           }).toList(),
+//           onChanged: (_isRecipeLoading || _isSubmitting || _recipeList.isEmpty)
+//               ? null
+//               : (FpoRecipeModel? value) {
+//             setState(() {
+//               _selectedRecipe = value;
+//             });
+//           },
+//         ),
+//         if (_recipeErrorMessage != null) ...[
+//           const SizedBox(height: 6),
+//           Row(
+//             children: [
+//               Expanded(
+//                 child: Text(
+//                   _recipeErrorMessage!,
+//                   style: const TextStyle(
+//                     color: Colors.red,
+//                     fontSize: 12,
+//                   ),
+//                 ),
+//               ),
+//               TextButton.icon(
+//                 onPressed: _selectedBatch == null || _isRecipeLoading
+//                     ? null
+//                     : () {
+//                   _loadRecipeList(batch: _selectedBatch!);
+//                 },
+//                 icon: const Icon(Icons.refresh, size: 16),
+//                 label: const Text("Retry"),
+//               ),
+//             ],
+//           ),
+//         ],
 //       ],
 //     );
 //   }
@@ -835,14 +1025,97 @@
 //       }
 //
 //       return list
-//           .whereType<Map<String, dynamic>>()
-//           .map((Map<String, dynamic> json) {
-//         return ConvartBatchModel.fromJson(json);
-//       }).toList();
+//           .where((item) => item is Map)
+//           .map((item) {
+//         return ConvartBatchModel.fromJson(
+//           Map<String, dynamic>.from(item as Map),
+//         );
+//       })
+//           .toList();
 //     } on TimeoutException {
 //       throw Exception("Request timeout. Please try again.");
 //     } on FormatException {
 //       throw Exception("Invalid JSON response from server.");
+//     } catch (e) {
+//       throw Exception(e.toString().replaceFirst("Exception: ", ""));
+//     }
+//   }
+//
+//   static Future<List<FpoRecipeModel>> getRecipeList({
+//     required String baseUrl,
+//     required String itemCode,
+//     required String orgCode,
+//   }) async {
+//     final Uri uri = Uri.parse(
+//       "$baseUrl/ords/rpro/opm/batch/firm_plan_order_get_data",
+//     ).replace(
+//       queryParameters: {
+//         "P_ITEM_CODE": itemCode,
+//         "P_ORG_CODE": orgCode,
+//       },
+//     );
+//
+//     debugPrint("✅ OPM-C-42 RECIPE LIST POST API URL => $uri");
+//     debugPrint("✅ OPM-C-42 RECIPE P_ITEM_CODE => $itemCode");
+//     debugPrint("✅ OPM-C-42 RECIPE P_ORG_CODE => $orgCode");
+//
+//     try {
+//       final http.Response response = await http.post(uri).timeout(
+//         const Duration(seconds: 30),
+//       );
+//
+//       debugPrint("✅ OPM-C-42 RECIPE LIST STATUS => ${response.statusCode}");
+//       debugPrint("✅ OPM-C-42 RECIPE LIST BODY => ${response.body}");
+//
+//       if (response.statusCode != 200) {
+//         throw Exception("Server error: ${response.statusCode}");
+//       }
+//
+//       if (response.body.trim().isEmpty) {
+//         return [];
+//       }
+//
+//       final dynamic decodedBody = jsonDecode(response.body);
+//
+//       if (decodedBody is! Map<String, dynamic>) {
+//         throw Exception("Invalid recipe response format");
+//       }
+//
+//       final int statusCode = _toInt(decodedBody["status_code"]);
+//       final String message = decodedBody["message"]?.toString() ?? "";
+//       final String errorMessage =
+//           decodedBody["error_message"]?.toString() ?? "";
+//
+//       if (statusCode != 200) {
+//         throw Exception(
+//           errorMessage.isNotEmpty
+//               ? errorMessage
+//               : message.isNotEmpty
+//               ? message
+//               : "Something went wrong",
+//         );
+//       }
+//
+//       final dynamic list = decodedBody["Recipe List"] ??
+//           decodedBody["recipe_list"] ??
+//           decodedBody["RECIPE_LIST"];
+//
+//       if (list is! List) {
+//         return [];
+//       }
+//
+//       return list
+//           .where((item) => item is Map)
+//           .map((item) {
+//         return FpoRecipeModel.fromJson(
+//           Map<String, dynamic>.from(item as Map),
+//         );
+//       })
+//           .toList();
+//     } on TimeoutException {
+//       throw Exception("Recipe request timeout. Please try again.");
+//     } on FormatException {
+//       throw Exception("Invalid recipe JSON response from server.");
 //     } catch (e) {
 //       throw Exception(e.toString().replaceFirst("Exception: ", ""));
 //     }
@@ -952,6 +1225,77 @@
 //   }
 // }
 //
+// class FpoRecipeModel {
+//   final String organizationCode;
+//   final int recipeVersion;
+//   final int recipeValidityRuleId;
+//   final String primaryUomCode;
+//   final String itemCode;
+//
+//   const FpoRecipeModel({
+//     required this.organizationCode,
+//     required this.recipeVersion,
+//     required this.recipeValidityRuleId,
+//     required this.primaryUomCode,
+//     required this.itemCode,
+//   });
+//
+//   factory FpoRecipeModel.fromJson(Map<String, dynamic> json) {
+//     return FpoRecipeModel(
+//       organizationCode: _readString(
+//         json,
+//         [
+//           "ORGANIZATION_code",
+//           "ORGANIZATION_CODE",
+//           "organization_code",
+//           "organizationCode",
+//         ],
+//       ),
+//       recipeVersion: _toInt(json["RECIPE_VERSION"]),
+//       recipeValidityRuleId: _toInt(json["RECIPE_VALIDITY_RULE_ID"]),
+//       primaryUomCode: _readString(
+//         json,
+//         [
+//           "PRIMARY_UOM_CODE",
+//           "primary_uom_code",
+//           "primaryUomCode",
+//         ],
+//       ),
+//       itemCode: _readString(
+//         json,
+//         [
+//           "ITEM_CODE",
+//           "item_code",
+//           "itemCode",
+//         ],
+//       ),
+//     );
+//   }
+//
+//   static String _readString(
+//       Map<String, dynamic> json,
+//       List<String> keys, {
+//         String fallback = "",
+//       }) {
+//     for (final String key in keys) {
+//       final dynamic value = json[key];
+//
+//       if (value != null && value.toString().trim().isNotEmpty) {
+//         return value.toString();
+//       }
+//     }
+//
+//     return fallback;
+//   }
+//
+//   static int _toInt(dynamic value) {
+//     if (value == null) return 0;
+//     if (value is int) return value;
+//     if (value is double) return value.toInt();
+//     return int.tryParse(value.toString()) ?? 0;
+//   }
+// }
+//
 // class CreateFpoBatchResult {
 //   final String message;
 //   final int createdBatchCount;
@@ -993,8 +1337,12 @@
 //
 //     if (createdBatchesJson is List) {
 //       for (final dynamic item in createdBatchesJson) {
-//         if (item is Map<String, dynamic>) {
-//           createdBatches.add(CreatedBatchInfo.fromJson(item));
+//         if (item is Map) {
+//           createdBatches.add(
+//             CreatedBatchInfo.fromJson(
+//               Map<String, dynamic>.from(item),
+//             ),
+//           );
 //         }
 //       }
 //     }
@@ -1212,11 +1560,6 @@
 //     return num.tryParse(value.toString()) ?? 0;
 //   }
 // }
-
-
-
-
-
 
 
 
@@ -1461,6 +1804,11 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
       return;
     }
 
+    if (selectedRecipe.recipeValidityRuleId <= 0) {
+      _showMessage("Invalid selected recipe validity rule id", isError: true);
+      return;
+    }
+
     if (userId.isEmpty) {
       _showMessage("Logged user not found", isError: true);
       return;
@@ -1489,6 +1837,13 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
       return;
     }
 
+    final int selectedRecipeValidityRuleId =
+        selectedRecipe.recipeValidityRuleId;
+
+    debugPrint(
+      "✅ SELECTED RECIPE_VALIDITY_RULE_ID => $selectedRecipeValidityRuleId",
+    );
+
     setState(() {
       _isSubmitting = true;
     });
@@ -1503,8 +1858,8 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
         batchSizeIn: batchSize,
         numBatchesIn: numBatches,
 
-        // Dropdown theke selected recipe validity rule id pass hobe
-        validityRuleIdIn: selectedRecipe.recipeValidityRuleId,
+        // ✅ selected dropdown er RECIPE_VALIDITY_RULE_ID ekhane pass hocche
+        validityRuleIdIn: selectedRecipeValidityRuleId,
       );
 
       if (!mounted) return;
@@ -1545,14 +1900,6 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
     required String batchSize,
     required String numBatches,
   }) async {
-    final String jobOrderNo = result.jobOrderNo.trim().isNotEmpty
-        ? result.jobOrderNo
-        : selectedBatch.jobOrderNo;
-
-    final String organizationCode = result.organizationCode.trim().isNotEmpty
-        ? result.organizationCode
-        : selectedBatch.organizationCode;
-
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -2040,8 +2387,7 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
   }
 
   Widget _buildRecipeDropdown() {
-    final FpoRecipeModel? dropdownValue =
-    _selectedRecipe != null &&
+    final FpoRecipeModel? dropdownValue = _selectedRecipe != null &&
         _recipeList.any(
               (item) =>
           item.recipeValidityRuleId ==
@@ -2102,6 +2448,10 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
             setState(() {
               _selectedRecipe = value;
             });
+
+            debugPrint(
+              "✅ DROPDOWN SELECTED RECIPE_VALIDITY_RULE_ID => ${value?.recipeValidityRuleId}",
+            );
           },
         ),
         if (_recipeErrorMessage != null) ...[
@@ -2246,14 +2596,11 @@ class OpmC42ApiService {
         return [];
       }
 
-      return list
-          .where((item) => item is Map)
-          .map((item) {
+      return list.where((item) => item is Map).map((item) {
         return ConvartBatchModel.fromJson(
           Map<String, dynamic>.from(item as Map),
         );
-      })
-          .toList();
+      }).toList();
     } on TimeoutException {
       throw Exception("Request timeout. Please try again.");
     } on FormatException {
@@ -2326,14 +2673,11 @@ class OpmC42ApiService {
         return [];
       }
 
-      return list
-          .where((item) => item is Map)
-          .map((item) {
+      return list.where((item) => item is Map).map((item) {
         return FpoRecipeModel.fromJson(
           Map<String, dynamic>.from(item as Map),
         );
-      })
-          .toList();
+      }).toList();
     } on TimeoutException {
       throw Exception("Recipe request timeout. Please try again.");
     } on FormatException {
@@ -2352,6 +2696,10 @@ class OpmC42ApiService {
     required String numBatchesIn,
     required int validityRuleIdIn,
   }) async {
+    debugPrint(
+      "✅ FINAL PARAM p_validity_rule_id_in FROM SELECTED RECIPE => $validityRuleIdIn",
+    );
+
     final Uri uri = Uri.parse(
       "$baseUrl/ords/rpro/opm/batch/FPOcreate",
     ).replace(
@@ -2361,7 +2709,10 @@ class OpmC42ApiService {
         "p_user_name": userName,
         "p_batch_size_in": batchSizeIn,
         "p_num_batches_in": numBatchesIn,
+
+        // ✅ ekhane selected recipe dropdown er RECIPE_VALIDITY_RULE_ID boshbe
         "p_validity_rule_id_in": validityRuleIdIn.toString(),
+
         "p_responsibility_key": "null",
         "p_commit_flag": "null",
         "p_plan_start_date_in": "null",
