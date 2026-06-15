@@ -814,11 +814,26 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                             final userBatchQrData = state.userBatchQrDataList[index];
                             return UserQrPrintWidget(
                               userBatchQrData: userBatchQrData,
-                              onPressed: () {
+                              // onPressed: () {
+                              //   final userOrg = context
+                              //       .read<VariableStateHandlerCubit<UserOrg>>()
+                              //       .state!;
+                              //   context.pushNamed(
+                              //     PrintQrScreen.routeName,
+                              //     extra: {
+                              //       "userBatchQrData": userBatchQrData,
+                              //       "userQrPrintBlocCtx": context,
+                              //       "userOrg": userOrg,
+                              //     },
+                              //   );
+                              // },
+
+                              onPressed: () async {
                                 final userOrg = context
                                     .read<VariableStateHandlerCubit<UserOrg>>()
                                     .state!;
-                                context.pushNamed(
+
+                                final bool? isPrinted = await context.pushNamed<bool>(
                                   PrintQrScreen.routeName,
                                   extra: {
                                     "userBatchQrData": userBatchQrData,
@@ -826,7 +841,23 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                                     "userOrg": userOrg,
                                   },
                                 );
+
+                                if (!context.mounted) return;
+
+                                if (isPrinted == true) {
+                                  context.read<UserQrPrintBloc>().add(
+                                    GetUserQrPrintData(
+                                      userid: loggedUser.userId,
+                                      orgid: userOrg.organizationId.toString(),
+                                    ),
+                                  );
+                                }
                               },
+
+
+
+
+
                             );
                           },
                         );
