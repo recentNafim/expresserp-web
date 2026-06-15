@@ -2111,6 +2111,81 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
               const SizedBox(height: 12),
 
+              // ValueListenableBuilder<Box>(
+              //   valueListenable: _chalanBox.listenable(),
+              //   builder: (context, box, _) {
+              //     if (box.isEmpty) {
+              //       return const Center(child: Text("No items added"));
+              //     }
+              //
+              //     final items = box.values.toList().cast<Map>();
+              //
+              //     return ListView.separated(
+              //       shrinkWrap: true,
+              //       physics: const NeverScrollableScrollPhysics(),
+              //       itemCount: items.length,
+              //       separatorBuilder: (_, __) =>
+              //       const SizedBox(height: 10),
+              //       itemBuilder: (_, i) {
+              //         final data = items[i];
+              //         final itemName = (data['itemname'] as String?) ?? "-";
+              //         final lotNo = (data['lotno'] as String?) ?? "-";
+              //         final goodQty = (data['goodQty'] ?? "-").toString();
+              //         final locatorName =
+              //         (data['locatorName'] ?? "").toString();
+              //         final uom =
+              //         (data['uom'] ?? data['UOM'] ?? '-').toString();
+              //
+              //         return Container(
+              //           padding: const EdgeInsets.all(14),
+              //           decoration: BoxDecoration(
+              //             color: Colors.white.withOpacity(0.65),
+              //             borderRadius: BorderRadius.circular(12),
+              //             border: Border.all(color: Colors.black12),
+              //           ),
+              //           child: Column(
+              //             crossAxisAlignment: CrossAxisAlignment.start,
+              //             children: [
+              //               Text(
+              //                 itemName,
+              //                 style: const TextStyle(
+              //                   fontSize: 16,
+              //                   fontWeight: FontWeight.bold,
+              //                 ),
+              //               ),
+              //               if (locatorName.isNotEmpty) ...[
+              //                 const SizedBox(height: 6),
+              //                 Text(
+              //                   "Locator: $locatorName",
+              //                   style: const TextStyle(
+              //                     fontSize: 12,
+              //                     color: Colors.black54,
+              //                   ),
+              //                 ),
+              //               ],
+              //               const SizedBox(height: 10),
+              //               Row(
+              //                 children: [
+              //                   Expanded(
+              //                     child: _buildInfoTile("Lot No", lotNo),
+              //                   ),
+              //                   Expanded(
+              //                     child: _buildInfoTile(
+              //                       "Good Qty",
+              //                       "$goodQty $uom",
+              //                     ),
+              //                   ),
+              //                 ],
+              //               ),
+              //             ],
+              //           ),
+              //         );
+              //       },
+              //     );
+              //   },
+              // ),
+
+
               ValueListenableBuilder<Box>(
                 valueListenable: _chalanBox.listenable(),
                 builder: (context, box, _) {
@@ -2120,66 +2195,214 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
                   final items = box.values.toList().cast<Map>();
 
+                  Future<void> deleteItem(int index) async {
+                    final shouldDelete = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text("Delete Item"),
+                        content: const Text("Are you sure you want to delete this item?"),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            child: const Text("No"),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            child: const Text(
+                              "Yes",
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (shouldDelete != true) return;
+
+                    final key = box.keyAt(index);
+                    await box.delete(key);
+
+                    if (box.isEmpty) {
+                      _resetShipmentNo();
+                    }
+
+                    if (mounted) {
+                      setState(() {});
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Item deleted successfully"),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    }
+                  }
+
                   return ListView.separated(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: items.length,
-                    separatorBuilder: (_, __) =>
-                    const SizedBox(height: 10),
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
                       final data = items[i];
                       final itemName = (data['itemname'] as String?) ?? "-";
                       final lotNo = (data['lotno'] as String?) ?? "-";
                       final goodQty = (data['goodQty'] ?? "-").toString();
-                      final locatorName =
-                      (data['locatorName'] ?? "").toString();
-                      final uom =
-                      (data['uom'] ?? data['UOM'] ?? '-').toString();
+                      final locatorName = (data['locatorName'] ?? "").toString();
+                      final uom = (data['uom'] ?? data['UOM'] ?? '-').toString();
 
-                      return Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.65),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.black12),
+                      // return Dismissible(
+                      //   key: ValueKey(box.keyAt(i)),
+                      //   direction: DismissDirection.endToStart,
+                      //   confirmDismiss: (_) async {
+                      //     await deleteItem(i);
+                      //     return false;
+                      //   },
+                      //   background: Container(
+                      //     alignment: Alignment.centerRight,
+                      //     padding: const EdgeInsets.only(right: 20),
+                      //     decoration: BoxDecoration(
+                      //       color: Colors.red,
+                      //       borderRadius: BorderRadius.circular(12),
+                      //     ),
+                      //     child: const Icon(
+                      //       Icons.delete,
+                      //       color: Colors.white,
+                      //     ),
+                      //   ),
+                      //   child: Container(
+                      //     padding: const EdgeInsets.all(14),
+                      //     decoration: BoxDecoration(
+                      //       color: Colors.white.withOpacity(0.65),
+                      //       borderRadius: BorderRadius.circular(12),
+                      //       border: Border.all(color: Colors.black12),
+                      //     ),
+                      //     child: Column(
+                      //       crossAxisAlignment: CrossAxisAlignment.start,
+                      //       children: [
+                      //         Row(
+                      //           children: [
+                      //             Expanded(
+                      //               child: Text(
+                      //                 itemName,
+                      //                 style: const TextStyle(
+                      //                   fontSize: 16,
+                      //                   fontWeight: FontWeight.bold,
+                      //                 ),
+                      //               ),
+                      //             ),
+                      //             IconButton(
+                      //               onPressed: () => deleteItem(i),
+                      //               icon: const Icon(
+                      //                 Icons.delete_outline,
+                      //                 color: Colors.red,
+                      //               ),
+                      //             ),
+                      //           ],
+                      //         ),
+                      //
+                      //         if (locatorName.isNotEmpty) ...[
+                      //           const SizedBox(height: 6),
+                      //           Text(
+                      //             "Locator: $locatorName",
+                      //             style: const TextStyle(
+                      //               fontSize: 12,
+                      //               color: Colors.black54,
+                      //             ),
+                      //           ),
+                      //         ],
+                      //
+                      //         const SizedBox(height: 10),
+                      //
+                      //         Row(
+                      //           children: [
+                      //             Expanded(
+                      //               child: _buildInfoTile("Lot No", lotNo),
+                      //             ),
+                      //             Expanded(
+                      //               child: _buildInfoTile(
+                      //                 "Good Qty",
+                      //                 "$goodQty $uom",
+                      //               ),
+                      //             ),
+                      //           ],
+                      //         ),
+                      //       ],
+                      //     ),
+                      //   ),
+                      // );
+
+
+                      return Dismissible(
+                        key: ValueKey(box.keyAt(i)),
+                        direction: DismissDirection.startToEnd, // left to right
+                        confirmDismiss: (_) async {
+                          await deleteItem(i);
+                          return false;
+                        },
+                        background: Container(
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.only(left: 20),
+                          decoration: BoxDecoration(
+                            color: Colors.red,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.delete,
+                            color: Colors.white,
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              itemName,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (locatorName.isNotEmpty) ...[
-                              const SizedBox(height: 6),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.65),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.black12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                "Locator: $locatorName",
+                                itemName,
                                 style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.black54,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ],
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _buildInfoTile("Lot No", lotNo),
-                                ),
-                                Expanded(
-                                  child: _buildInfoTile(
-                                    "Good Qty",
-                                    "$goodQty $uom",
+
+                              if (locatorName.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  "Locator: $locatorName",
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black54,
                                   ),
                                 ),
                               ],
-                            ),
-                          ],
+
+                              const SizedBox(height: 10),
+
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildInfoTile("Lot No", lotNo),
+                                  ),
+                                  Expanded(
+                                    child: _buildInfoTile(
+                                      "Good Qty",
+                                      "$goodQty $uom",
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       );
+
+
+
+
                     },
                   );
                 },
