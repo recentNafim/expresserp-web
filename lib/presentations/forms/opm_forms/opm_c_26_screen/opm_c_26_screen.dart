@@ -1,6 +1,4 @@
 //
-//
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -341,6 +339,44 @@
 //     if (f.name.isNotEmpty) return f.name;
 //     final p = f.path.replaceAll("\\", "/");
 //     return p.split("/").last;
+//   }
+//
+//
+//   /// ✅ Detail API now receives image as:
+//   /// data:image/jpeg;base64,BASE64_STRING
+//   String _imageMimeType(XFile file) {
+//     final mime = file.mimeType;
+//     if (mime != null && mime.trim().isNotEmpty) return mime.trim();
+//
+//     final name = file.name.toLowerCase();
+//     final path = file.path.toLowerCase();
+//     final value = name.isNotEmpty ? name : path;
+//
+//     if (value.endsWith(".png")) return "image/png";
+//     if (value.endsWith(".webp")) return "image/webp";
+//     if (value.endsWith(".gif")) return "image/gif";
+//     if (value.endsWith(".heic")) return "image/heic";
+//     if (value.endsWith(".heif")) return "image/heif";
+//
+//     return "image/jpeg";
+//   }
+//
+//   Future<String> _xFileToDataUriBase64(XFile? file) async {
+//     if (file == null) return "";
+//
+//     final bytes = await file.readAsBytes();
+//     if (bytes.isEmpty) {
+//       throw Exception("Selected image is empty or corrupted");
+//     }
+//
+//     final mimeType = _imageMimeType(file);
+//     final encoded = base64Encode(bytes);
+//     return "data:$mimeType;base64,$encoded";
+//   }
+//
+//   XFile? _productImageByIndex(List<XFile> images, int index) {
+//     if (images.length > index) return images[index];
+//     return null;
 //   }
 //
 //   String _cleanCustomerName(dynamic v) {
@@ -1266,10 +1302,16 @@
 //         _showError("Select Packaging Type");
 //         return false;
 //       }
+//
 //       if (_selectedPackagings.contains("Other")) {
 //         _showError(
 //           'Other selected. Please tap "Add" and create/select a packaging type.',
 //         );
+//         return false;
+//       }
+//
+//       if (_packagingImage == null) {
+//         _showError("Upload Packaging Image");
 //         return false;
 //       }
 //     }
@@ -1469,81 +1511,111 @@
 //
 //
 //   Future<Map<String, dynamic>> _apiSaveDetail(
-//       SampleEntry entry, int headerId) async {
+//       SampleEntry entry,
+//       int headerId,
+//       ) async {
 //     final dt = _parseReceivedDate(entry.receivedDate);
 //     final receivingDate = DateFormat("yyyy-MM-dd").format(dt);
 //
-//     final picture =
-//     entry.productImages.isNotEmpty ? entry.productImages.first : null;
+//     final picture1Base64 = await _xFileToDataUriBase64(
+//       _productImageByIndex(entry.productImages, 0),
+//     );
+//     final picture2Base64 = await _xFileToDataUriBase64(
+//       _productImageByIndex(entry.productImages, 1),
+//     );
+//     final picture3Base64 = await _xFileToDataUriBase64(
+//       _productImageByIndex(entry.productImages, 2),
+//     );
 //
-//     final dimensionValue =
-//     "${entry.dimension} ${entry.dimensionUnit}".trim();
+//     final packagingImageBase64 =
+//     entry.hasPackagingLabel && entry.packagingImage != null
+//         ? await _xFileToDataUriBase64(entry.packagingImage)
+//         : "";
 //
-//     debugPrint('++++++++++++++Item COde SKU: ${entry.sku}++++++++++++++++++++++++');
+//     final trackingMarkImageBase64 =
+//     entry.hasTrackingMark && entry.trackingMarkImage != null
+//         ? await _xFileToDataUriBase64(entry.trackingMarkImage)
+//         : "";
 //
-//     final body = {
-//       "p_header_id": headerId,
-//       "p_item_code": entry.sku,
+//     final dimensionValue = "${entry.dimension} ${entry.dimensionUnit}".trim();
+//
+//     debugPrint("++++++++++++++ Item Code SKU: ${entry.sku} ++++++++++++++++++++++++");
+//     debugPrint("DETAIL API p_picture length: ${picture1Base64.length}");
+//     debugPrint("DETAIL API p_picture2 length: ${picture2Base64.length}");
+//     debugPrint("DETAIL API p_picture3 length: ${picture3Base64.length}");
+//     debugPrint("DETAIL API packaging image length: ${packagingImageBase64.length}");
+//     debugPrint("DETAIL API tracking mark image length: ${trackingMarkImageBase64.length}");
+//
+//     /// ✅ API changed:
+//     /// Content-Type: application/x-www-form-urlencoded
+//     /// body must be Map<String, String>, not jsonEncode(body)
+//     final Map<String, String> body = {
+//       "p_header_id": headerId.toString(),
+//       "p_item_code": entry.sku.trim(),
 //       "p_item_name":
-//       entry.productName.isEmpty ? "Sample Item" : entry.productName,
+//       entry.productName.trim().isEmpty ? "Sample Item" : entry.productName.trim(),
 //       "p_item_description": "",
 //       "p_specifications": "",
+//       "p_qty": entry.qty.toString(),
+//       "p_unit": "PCS",
 //       "p_purpose_of_sample": "",
 //       "p_jo": "",
 //       "p_qr": "N",
-//       "p_qty": entry.qty,
-//       "p_unit": "PCS",
-//       "p_picture": _fileNameOrEmpty(picture),
-//       "p_previous_locator_id": _sampleLocationCtrl.text,
-//       "p_color_code": "",
-//       "p_current_locator_id": _sampleLocationCtrl.text,
-//       "p_customer_name": entry.retailer,
-//       "p_receiving_date": receivingDate,
-//       "p_product_department": entry.department,
-//       "p_packaging_type":
-//       entry.hasPackagingLabel ? entry.packagingType : "",
-//       "p_packaging_image":
-//       entry.hasPackagingLabel ? _fileNameOrEmpty(entry.packagingImage) : "",
-//       "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
-//       "p_track_mark_image":
-//       entry.hasTrackingMark ? _fileNameOrEmpty(entry.trackingMarkImage) : "",
-//       "p_remark": entry.remarks,
 //
-//       // ✅ newly added
+//       /// ✅ New API image fields
+//       /// Format: data:image/jpeg;base64,xxxx
+//       "p_picture": picture1Base64,
+//       "p_picture2": picture2Base64,
+//       "p_picture3": picture3Base64,
+//
+//       "p_previous_locator_id": _sampleLocationCtrl.text.trim(),
+//       "p_color_code": "",
+//       "p_current_locator_id": _sampleLocationCtrl.text.trim(),
+//       "p_customer_name": entry.retailer.trim(),
+//       "p_receiving_date": receivingDate,
+//       "p_product_department": entry.department.trim(),
+//       "p_packaging_type": entry.hasPackagingLabel ? entry.packagingType.trim() : "",
+//       "p_packaging_image": packagingImageBase64,
+//
+//       /// UI te tracking mark code field nai, tai YES/NO pathano hocche.
+//       /// Jodi API strictly TM-001 type value chai, then UI te separate text field add korte hobe.
+//       "p_track_mark": entry.hasTrackingMark ? "YES" : "NO",
+//       "p_track_mark_image": trackingMarkImageBase64,
+//
+//       "p_remark": entry.remarks.trim(),
 //       "p_weight": "${entry.weight} ${entry.weightUnit}".trim(),
 //       "p_dimention": dimensionValue,
 //     };
 //
 //     final res = await http.post(
 //       Uri.parse(_dtlUrl),
-//       headers: _headers,
-//       body: jsonEncode(body),
+//       headers: const {
+//         "Content-Type": "application/x-www-form-urlencoded",
+//         "Accept": "application/json",
+//       },
+//       body: body,
 //     );
 //
 //     final j = _safeJson(res.body);
 //
+//     debugPrint("DETAIL API STATUS: ${res.statusCode}");
+//     debugPrint("DETAIL API RESPONSE: ${res.body}");
+//
 //     if (res.statusCode != 200) {
 //       throw Exception(
-//         "Detail API failed (${res.statusCode}): ${j["message"] ?? j["raw"] ?? res.body}",
+//         "Detail API failed (${res.statusCode}): ${j["message"] ?? j["errmsg"] ?? j["raw"] ?? res.body}",
 //       );
 //     }
 //
 //     final sc = (j["status_code"] ?? j["STATUS_CODE"])?.toString();
 //     if (sc != null && sc != "200") {
 //       throw Exception(
-//         "Detail API error: ${j["message"] ?? j["raw"] ?? res.body}",
+//         "Detail API error: ${j["message"] ?? j["errmsg"] ?? j["raw"] ?? res.body}",
 //       );
 //     }
 //
 //     return j;
 //   }
-//
-//
-//
-//
-//
-//
-//
 //
 //   Future<void> _submit() async {
 //     final ok = _formKey.currentState?.validate() ?? false;
@@ -1557,8 +1629,16 @@
 //
 //       final headerId = await _apiSaveHeader(entryForApi);
 //       final detailJson = await _apiSaveDetail(entryForApi, headerId);
-//       final detailId =
-//       int.tryParse((detailJson["id"] ?? detailJson["ID"])?.toString() ?? "");
+//       final detailId = int.tryParse(
+//         (detailJson["id"] ??
+//             detailJson["ID"] ??
+//             detailJson["detail_id"] ??
+//             detailJson["DETAIL_ID"] ??
+//             detailJson["info"] ??
+//             detailJson["INFO"])
+//             ?.toString() ??
+//             "",
+//       );
 //
 //       final savedEntry = _buildEntry(
 //         SampleStatus.complete,
@@ -2397,14 +2477,6 @@
 //     );
 //   }
 // }
-
-
-
-
-
-
-
-
 
 
 
@@ -3993,7 +4065,13 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       "p_track_mark_image": trackingMarkImageBase64,
 
       "p_remark": entry.remarks.trim(),
-      "p_weight": "${entry.weight} ${entry.weightUnit}".trim(),
+
+      /// ✅ API changed:
+      /// WEIGHT column e only numeric value jabe
+      /// WEIGHT_UNIT column e selected unit jabe
+      "p_weight": entry.weight.toString(),
+      "p_weight_unit": entry.weightUnit.trim(),
+
       "p_dimention": dimensionValue,
     };
 

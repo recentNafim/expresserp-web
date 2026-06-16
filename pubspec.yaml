@@ -4,7 +4,7 @@ description: "A new Flutter project."
 publish_to: 'none'
 
 
-version: 1.2.03+65
+version: 1.2.05+67
 
 environment:
   sdk: ^3.8.1
@@ -61,7 +61,6 @@ flutter:
   
   assets:
     - assets/images/
-  #   - images/a_dot_ham.jpeg
 
 
   # example:
