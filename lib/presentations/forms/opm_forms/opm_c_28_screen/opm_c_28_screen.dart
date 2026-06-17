@@ -1,4 +1,14 @@
 //
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
 // import 'dart:developer';
 //
 // import 'package:flutter/material.dart';
@@ -87,6 +97,9 @@
 //   TextEditingController hrTextController = TextEditingController();
 //   FocusNode hrFocusNode = FocusNode();
 //
+//   TextEditingController qrSearchController = TextEditingController();
+//   String qrSearchText = "";
+//
 //   List<UserMachine> machineList = [];
 //   GlobalKey<FormState> fromkey = GlobalKey();
 //   late UserInfoModel loggedUser;
@@ -108,6 +121,7 @@
 //     timeTextController.dispose();
 //     hrTextController.dispose();
 //     hrFocusNode.dispose();
+//     qrSearchController.dispose();
 //     super.dispose();
 //   }
 //
@@ -249,6 +263,59 @@
 //         ),
 //       );
 //     }
+//   }
+//
+//   void _addSearchValue(List<String> values, dynamic value) {
+//     if (value == null) return;
+//
+//     if (value is Map) {
+//       for (final item in value.values) {
+//         _addSearchValue(values, item);
+//       }
+//       return;
+//     }
+//
+//     if (value is Iterable && value is! String) {
+//       for (final item in value) {
+//         _addSearchValue(values, item);
+//       }
+//       return;
+//     }
+//
+//     final text = value.toString().trim().toLowerCase();
+//     if (text.isNotEmpty && text != "null") {
+//       values.add(text);
+//     }
+//   }
+//
+//   void _addSafeSearchValue(
+//       List<String> values,
+//       dynamic Function() getter,
+//       ) {
+//     try {
+//       _addSearchValue(values, getter());
+//     } catch (_) {
+//       // Ignore missing model fields safely.
+//     }
+//   }
+//
+//   String _qrSearchableText(dynamic data) {
+//     final values = <String>[];
+//
+//     // ✅ These are the exact fields used inside UserQrPrintWidget.
+//     _addSafeSearchValue(values, () => data.jobno);
+//     _addSafeSearchValue(values, () => data.itemname);
+//     _addSafeSearchValue(values, () => data.goodQty);
+//     _addSafeSearchValue(values, () => data.locLocator);
+//
+//     // ✅ Extra fallback: also search all toJson() values if available.
+//     try {
+//       _addSearchValue(values, data.toJson());
+//     } catch (_) {
+//       _addSearchValue(values, data.toString());
+//     }
+//
+//     return values.toSet().join(" ");
 //   }
 //
 //   @override
@@ -802,6 +869,50 @@
 //                 ),
 //                 const SizedBox(height: 10),
 //
+//                 TextField(
+//                   controller: qrSearchController,
+//                   decoration: InputDecoration(
+//                     hintText: "Search Job Order / Item / Locator",
+//                     prefixIcon: const Icon(Icons.search),
+//                     suffixIcon: qrSearchText.isNotEmpty
+//                         ? IconButton(
+//                       icon: const Icon(Icons.clear),
+//                       onPressed: () {
+//                         qrSearchController.clear();
+//                         setState(() {
+//                           qrSearchText = "";
+//                         });
+//                       },
+//                     )
+//                         : null,
+//                     contentPadding: const EdgeInsets.symmetric(
+//                       horizontal: 12,
+//                       vertical: 10,
+//                     ),
+//                     border: OutlineInputBorder(
+//                       borderRadius: BorderRadius.circular(10),
+//                     ),
+//                     enabledBorder: OutlineInputBorder(
+//                       borderRadius: BorderRadius.circular(10),
+//                       borderSide: BorderSide(color: appTheme.primary),
+//                     ),
+//                     focusedBorder: OutlineInputBorder(
+//                       borderRadius: BorderRadius.circular(10),
+//                       borderSide: BorderSide(
+//                         color: appTheme.primary,
+//                         width: 1.5,
+//                       ),
+//                     ),
+//                   ),
+//                   onChanged: (value) {
+//                     setState(() {
+//                       qrSearchText = value.trim().toLowerCase();
+//                     });
+//                   },
+//                 ),
+//
+//                 const SizedBox(height: 10),
+//
 //                 SizedBox(
 //                   height: 300,
 //                   child: BlocBuilder<UserQrPrintBloc, UserQrPrintState>(
@@ -809,11 +920,30 @@
 //                       if (state is UserQrPrintSuccess) {
 //                         final qrDataList = state.userBatchQrDataList.reversed.toList();
 //
+//                         final filteredQrDataList = qrSearchText.isEmpty
+//                             ? qrDataList
+//                             : qrDataList.where((data) {
+//                           return _qrSearchableText(data).contains(qrSearchText);
+//                         }).toList();
+//
+//                         if (filteredQrDataList.isEmpty) {
+//                           return const Center(
+//                             child: Text(
+//                               "No data found",
+//                               style: TextStyle(
+//                                 fontSize: 16,
+//                                 fontWeight: FontWeight.w600,
+//                               ),
+//                             ),
+//                           );
+//                         }
+//
 //                         return ListView.separated(
-//                           itemCount: qrDataList.length,
-//                           separatorBuilder: (context, index) => const SizedBox(height: 10),
+//                           itemCount: filteredQrDataList.length,
+//                           separatorBuilder: (context, index) =>
+//                           const SizedBox(height: 10),
 //                           itemBuilder: (context, index) {
-//                             final userBatchQrData = qrDataList[index];
+//                             final userBatchQrData = filteredQrDataList[index];
 //
 //                             return UserQrPrintWidget(
 //                               userBatchQrData: userBatchQrData,
@@ -851,75 +981,6 @@
 //                     },
 //                   ),
 //                 ),
-//
-//
-//
-//                 // SizedBox(
-//                 //   height: 300,
-//                 //   child: BlocBuilder<UserQrPrintBloc, UserQrPrintState>(
-//                 //     builder: (context, state) {
-//                 //       if (state is UserQrPrintSuccess) {
-//                 //         return ListView.separated(
-//                 //
-//                 //           itemCount: state.userBatchQrDataList.length,
-//                 //           separatorBuilder: (context, index) =>
-//                 //           const SizedBox(height: 10),
-//                 //           itemBuilder: (context, index) {
-//                 //             final userBatchQrData = state.userBatchQrDataList[index];
-//                 //             return UserQrPrintWidget(
-//                 //               userBatchQrData: userBatchQrData,
-//                 //               // onPressed: () {
-//                 //               //   final userOrg = context
-//                 //               //       .read<VariableStateHandlerCubit<UserOrg>>()
-//                 //               //       .state!;
-//                 //               //   context.pushNamed(
-//                 //               //     PrintQrScreen.routeName,
-//                 //               //     extra: {
-//                 //               //       "userBatchQrData": userBatchQrData,
-//                 //               //       "userQrPrintBlocCtx": context,
-//                 //               //       "userOrg": userOrg,
-//                 //               //     },
-//                 //               //   );
-//                 //               // },
-//                 //
-//                 //               onPressed: () async {
-//                 //                 final userOrg = context
-//                 //                     .read<VariableStateHandlerCubit<UserOrg>>()
-//                 //                     .state!;
-//                 //
-//                 //                 final bool? isPrinted = await context.pushNamed<bool>(
-//                 //                   PrintQrScreen.routeName,
-//                 //                   extra: {
-//                 //                     "userBatchQrData": userBatchQrData,
-//                 //                     "userQrPrintBlocCtx": context,
-//                 //                     "userOrg": userOrg,
-//                 //                   },
-//                 //                 );
-//                 //
-//                 //                 if (!context.mounted) return;
-//                 //
-//                 //                 if (isPrinted == true) {
-//                 //                   context.read<UserQrPrintBloc>().add(
-//                 //                     GetUserQrPrintData(
-//                 //                       userid: loggedUser.userId,
-//                 //                       orgid: userOrg.organizationId.toString(),
-//                 //                     ),
-//                 //                   );
-//                 //                 }
-//                 //               },
-//                 //
-//                 //
-//                 //
-//                 //
-//                 //
-//                 //             );
-//                 //           },
-//                 //         );
-//                 //       }
-//                 //       return Container();
-//                 //     },
-//                 //   ),
-//                 // ),
 //                 const SizedBox(height: 10),
 //               ],
 //             ),
@@ -930,7 +991,6 @@
 //     );
 //   }
 // }
-
 
 
 
@@ -1123,6 +1183,10 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
 
   dynamic _onSelectOrg(UserOrg? value) {
     FocusManager.instance.primaryFocus?.unfocus();
+
+    // ✅ Org change হলে previous search clear হবে
+    qrSearchController.clear();
+    qrSearchText = "";
 
     context.read<UserQrPrintBloc>().add(
       GetUserQrPrintData(
@@ -1798,67 +1862,75 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                     );
                   },
                 ),
-                const SizedBox(height: 10),
+                BlocBuilder<UserQrPrintBloc, UserQrPrintState>(
+                  builder: (context, state) {
+                    if (state is! UserQrPrintSuccess) {
+                      // ✅ List show না হলে search field hide থাকবে
+                      return const SizedBox.shrink();
+                    }
 
-                TextField(
-                  controller: qrSearchController,
-                  decoration: InputDecoration(
-                    hintText: "Search Job Order / Item / Locator",
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: qrSearchText.isNotEmpty
-                        ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        qrSearchController.clear();
-                        setState(() {
-                          qrSearchText = "";
-                        });
-                      },
-                    )
-                        : null,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: appTheme.primary),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(
-                        color: appTheme.primary,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                  onChanged: (value) {
-                    setState(() {
-                      qrSearchText = value.trim().toLowerCase();
-                    });
-                  },
-                ),
+                    final qrDataList = state.userBatchQrDataList.reversed.toList();
 
-                const SizedBox(height: 10),
+                    if (qrDataList.isEmpty) {
+                      // ✅ Original list empty হলে search field hide থাকবে
+                      return const SizedBox.shrink();
+                    }
 
-                SizedBox(
-                  height: 300,
-                  child: BlocBuilder<UserQrPrintBloc, UserQrPrintState>(
-                    builder: (context, state) {
-                      if (state is UserQrPrintSuccess) {
-                        final qrDataList = state.userBatchQrDataList.reversed.toList();
+                    final filteredQrDataList = qrSearchText.isEmpty
+                        ? qrDataList
+                        : qrDataList.where((data) {
+                      return _qrSearchableText(data).contains(qrSearchText);
+                    }).toList();
 
-                        final filteredQrDataList = qrSearchText.isEmpty
-                            ? qrDataList
-                            : qrDataList.where((data) {
-                          return _qrSearchableText(data).contains(qrSearchText);
-                        }).toList();
-
-                        if (filteredQrDataList.isEmpty) {
-                          return const Center(
+                    return Column(
+                      children: [
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: qrSearchController,
+                          decoration: InputDecoration(
+                            hintText: "Search Job Order / Item / Locator",
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: qrSearchText.isNotEmpty
+                                ? IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                qrSearchController.clear();
+                                setState(() {
+                                  qrSearchText = "";
+                                });
+                              },
+                            )
+                                : null,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: appTheme.primary),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: appTheme.primary,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          onChanged: (value) {
+                            setState(() {
+                              qrSearchText = value.trim().toLowerCase();
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 300,
+                          child: filteredQrDataList.isEmpty
+                              ? const Center(
                             child: Text(
                               "No data found",
                               style: TextStyle(
@@ -1866,51 +1938,50 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                          );
-                        }
+                          )
+                              : ListView.separated(
+                            itemCount: filteredQrDataList.length,
+                            separatorBuilder: (context, index) =>
+                            const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final userBatchQrData = filteredQrDataList[index];
 
-                        return ListView.separated(
-                          itemCount: filteredQrDataList.length,
-                          separatorBuilder: (context, index) =>
-                          const SizedBox(height: 10),
-                          itemBuilder: (context, index) {
-                            final userBatchQrData = filteredQrDataList[index];
+                              return UserQrPrintWidget(
+                                userBatchQrData: userBatchQrData,
+                                onPressed: () async {
+                                  final userOrg = context
+                                      .read<VariableStateHandlerCubit<UserOrg>>()
+                                      .state!;
 
-                            return UserQrPrintWidget(
-                              userBatchQrData: userBatchQrData,
-                              onPressed: () async {
-                                final userOrg = context
-                                    .read<VariableStateHandlerCubit<UserOrg>>()
-                                    .state!;
-
-                                final bool? isPrinted = await context.pushNamed<bool>(
-                                  PrintQrScreen.routeName,
-                                  extra: {
-                                    "userBatchQrData": userBatchQrData,
-                                    "userQrPrintBlocCtx": context,
-                                    "userOrg": userOrg,
-                                  },
-                                );
-
-                                if (!context.mounted) return;
-
-                                if (isPrinted == true) {
-                                  context.read<UserQrPrintBloc>().add(
-                                    GetUserQrPrintData(
-                                      userid: loggedUser.userId,
-                                      orgid: userOrg.organizationId.toString(),
-                                    ),
+                                  final bool? isPrinted =
+                                  await context.pushNamed<bool>(
+                                    PrintQrScreen.routeName,
+                                    extra: {
+                                      "userBatchQrData": userBatchQrData,
+                                      "userQrPrintBlocCtx": context,
+                                      "userOrg": userOrg,
+                                    },
                                   );
-                                }
-                              },
-                            );
-                          },
-                        );
-                      }
 
-                      return Container();
-                    },
-                  ),
+                                  if (!context.mounted) return;
+
+                                  if (isPrinted == true) {
+                                    context.read<UserQrPrintBloc>().add(
+                                      GetUserQrPrintData(
+                                        userid: loggedUser.userId,
+                                        orgid: userOrg.organizationId
+                                            .toString(),
+                                      ),
+                                    );
+                                  }
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 10),
               ],
