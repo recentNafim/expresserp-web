@@ -3941,8 +3941,8 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
       "CUSTOMERCODE": entry.retailer,
       "CUSTOMERNAME": entry.retailer,
       "CRTDATE": crtDate,
-      "NOTE":
-      entry.remarks.isEmpty ? "Sample receiving header" : entry.remarks,
+      "NOTE":"",
+      // entry.remarks.isEmpty ? "" : entry.remarks,
       "ASSIGNEE": widget.fromName,
       "USERID": loggedUser.userId.toString(),
     };
