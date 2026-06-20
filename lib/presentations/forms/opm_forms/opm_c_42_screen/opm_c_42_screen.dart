@@ -1943,15 +1943,15 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
                   selectedRecipe.recipeVersion.toString(),
                 ),
                 if (selectedRecipe.recipeDescription.trim().isNotEmpty)
-                  _successInfoRow(
-                    "Recipe Description:",
+                  Text(
+                    "Recipe Description:\n"+
                     selectedRecipe.recipeDescription,
                   ),
-                _successInfoRow(
-                  "Validity Rule ID:",
-                  selectedRecipe.recipeValidityRuleId.toString(),
-                ),
-                _successInfoRow("Recipe UOM:", selectedRecipe.primaryUomCode),
+                // _successInfoRow(
+                //   "Validity Rule ID:",
+                //   selectedRecipe.recipeValidityRuleId.toString(),
+                // ),
+                // _successInfoRow("Recipe UOM:", selectedRecipe.primaryUomCode),
 
                 const SizedBox(height: 10),
                 const Divider(height: 1),
@@ -1989,23 +1989,23 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          _successInfoRow("Batch ID:", batch.batchId),
+                          // _successInfoRow("Batch ID:", batch.batchId),
                           _successInfoRow("Batch No:", batch.batchNo),
                           _successInfoRow("Batch Status:", batch.batchStatus),
-                          _successInfoRow("FPO ID:", batch.fpoId),
-                          _successInfoRow(
-                            "Organization ID:",
-                            batch.organizationId,
-                          ),
+                          // _successInfoRow("FPO ID:", batch.fpoId),
+                          // _successInfoRow(
+                          //   "Organization ID:",
+                          //   batch.organizationId,
+                          // ),
                           _successInfoRow("Product Qty:", batch.productQty),
                           _successInfoRow(
                             "Plan Start Date:",
                             batch.planStartDate,
                           ),
-                          _successInfoRow(
-                            "Plan Complete Date:",
-                            batch.planCmpltDate,
-                          ),
+                          // _successInfoRow(
+                          //   "Plan Complete Date:",
+                          //   batch.planCmpltDate,
+                          // ),
                         ],
                       ),
                     );
