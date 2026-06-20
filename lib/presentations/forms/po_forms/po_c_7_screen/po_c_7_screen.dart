@@ -1,4 +1,9 @@
 //
+//
+//
+//
+//
+//
 // import 'package:flutter/material.dart';
 // import 'package:flutter/services.dart';
 // import 'package:flutter_bloc/flutter_bloc.dart';
@@ -93,6 +98,8 @@
 //   final String poLabel;
 //   final String orgLabel;
 //
+//   bool isSelected = false;
+//
 //   final TextEditingController goodQtyController = TextEditingController();
 //   final TextEditingController badQtyController = TextEditingController();
 //   final TextEditingController totalQtyController = TextEditingController();
@@ -145,6 +152,10 @@
 //
 //   int P_org = 0;
 //   int selectedOrg = 0;
+//
+//   int get _selectedPendingCount {
+//     return _pendingItems.where((item) => item.isSelected).length;
+//   }
 //
 //   int _wholeNumber(dynamic value) {
 //     if (value == null) return 0;
@@ -452,7 +463,13 @@
 //       return "Please add at least one item";
 //     }
 //
-//     for (final item in _pendingItems) {
+//     final selectedItems = _pendingItems.where((item) => item.isSelected).toList();
+//
+//     if (selectedItems.isEmpty) {
+//       return "Please select at least one pending item";
+//     }
+//
+//     for (final item in selectedItems) {
 //       final goodQty = item.goodQty;
 //       final badQty = item.badQty;
 //       final totalQty = item.totalQty;
@@ -488,13 +505,15 @@
 //       return;
 //     }
 //
+//     final selectedItems = _pendingItems.where((item) => item.isSelected).toList();
+//
 //     setState(() {
 //       _isSavingPendingList = true;
 //       _savedCount = 0;
-//       _totalSaveCount = _pendingItems.length;
+//       _totalSaveCount = selectedItems.length;
 //       _saveQueue
 //         ..clear()
-//         ..addAll(_pendingItems);
+//         ..addAll(selectedItems);
 //       _currentSavingItem = null;
 //     });
 //
@@ -512,7 +531,7 @@
 //         _totalSaveCount = 0;
 //       });
 //
-//       _showMessage("All items saved successfully");
+//       _showMessage("Selected items saved successfully");
 //
 //       context.read<GrnQrListBloc>().add(
 //         GrnQrListGet(
@@ -573,6 +592,121 @@
 //     super.dispose();
 //   }
 //
+//   BoxDecoration _cardDecoration({
+//     Color? color,
+//     Color? borderColor,
+//     double radius = 16,
+//   }) {
+//     return BoxDecoration(
+//       color: color ?? Colors.white,
+//       borderRadius: BorderRadius.circular(radius),
+//       border: Border.all(
+//         color: borderColor ?? Colors.blueGrey.withOpacity(0.12),
+//       ),
+//       boxShadow: [
+//         BoxShadow(
+//           color: Colors.black.withOpacity(0.06),
+//           blurRadius: 12,
+//           offset: const Offset(0, 5),
+//         ),
+//       ],
+//     );
+//   }
+//
+//   Widget _sectionHeader({
+//     required IconData icon,
+//     required String title,
+//     String? count,
+//   }) {
+//     return Padding(
+//       padding: const EdgeInsets.only(bottom: 8),
+//       child: Row(
+//         children: [
+//           Container(
+//             padding: const EdgeInsets.all(8),
+//             decoration: BoxDecoration(
+//               color: appTheme.primary.withOpacity(0.10),
+//               borderRadius: BorderRadius.circular(10),
+//             ),
+//             child: Icon(
+//               icon,
+//               color: appTheme.primary,
+//               size: 20,
+//             ),
+//           ),
+//           const SizedBox(width: 8),
+//           Expanded(
+//             child: Text(
+//               title,
+//               style: textTheme.bodyMedium!.copyWith(
+//                 color: appTheme.primary,
+//                 fontWeight: FontWeight.w800,
+//                 fontSize: 16,
+//               ),
+//             ),
+//           ),
+//           if (count != null)
+//             Container(
+//               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+//               decoration: BoxDecoration(
+//                 color: appTheme.primary,
+//                 borderRadius: BorderRadius.circular(20),
+//               ),
+//               child: Text(
+//                 count,
+//                 style: textTheme.bodySmall!.copyWith(
+//                   color: appTheme.white,
+//                   fontWeight: FontWeight.bold,
+//                 ),
+//               ),
+//             ),
+//         ],
+//       ),
+//     );
+//   }
+//
+//   Widget _infoChip({
+//     required IconData icon,
+//     required String text,
+//     Color? color,
+//   }) {
+//     final chipColor = color ?? appTheme.primary;
+//
+//     return Container(
+//       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+//       decoration: BoxDecoration(
+//         color: chipColor.withOpacity(0.10),
+//         borderRadius: BorderRadius.circular(20),
+//         border: Border.all(
+//           color: chipColor.withOpacity(0.22),
+//         ),
+//       ),
+//       child: Row(
+//         mainAxisSize: MainAxisSize.min,
+//         children: [
+//           Icon(
+//             icon,
+//             size: 14,
+//             color: chipColor,
+//           ),
+//           const SizedBox(width: 4),
+//           Flexible(
+//             child: Text(
+//               text,
+//               maxLines: 1,
+//               overflow: TextOverflow.ellipsis,
+//               style: textTheme.bodySmall!.copyWith(
+//                 color: chipColor,
+//                 fontWeight: FontWeight.w700,
+//                 fontSize: 11,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+//
 //   Widget _qtyTextField({
 //     required String label,
 //     required TextEditingController controller,
@@ -593,13 +727,29 @@
 //       decoration: InputDecoration(
 //         labelText: label,
 //         isDense: true,
+//         filled: true,
+//         fillColor: readOnly ? Colors.grey.withOpacity(0.10) : Colors.white,
 //         contentPadding: const EdgeInsets.symmetric(
 //           horizontal: 10,
-//           vertical: 8,
+//           vertical: 9,
 //         ),
-//         border: OutlineInputBorder(
-//           borderRadius: BorderRadius.circular(8),
+//         enabledBorder: OutlineInputBorder(
+//           borderRadius: BorderRadius.circular(12),
+//           borderSide: BorderSide(
+//             color: appTheme.primary.withOpacity(0.45),
+//           ),
 //         ),
+//         focusedBorder: OutlineInputBorder(
+//           borderRadius: BorderRadius.circular(12),
+//           borderSide: BorderSide(
+//             color: appTheme.primary,
+//             width: 1.5,
+//           ),
+//         ),
+//       ),
+//       style: textTheme.bodyMedium!.copyWith(
+//         color: appTheme.primary,
+//         fontWeight: FontWeight.bold,
 //       ),
 //       onChanged: onChanged,
 //     );
@@ -607,337 +757,419 @@
 //
 //   Widget _pendingItemList() {
 //     final bool keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+//     final selectedCount = _selectedPendingCount;
 //
 //     if (_pendingItems.isEmpty) {
 //       return Container(
 //         width: double.infinity,
-//         padding: const EdgeInsets.all(12),
-//         decoration: BoxDecoration(
-//           color: Colors.grey.withOpacity(0.12),
-//           borderRadius: BorderRadius.circular(8),
-//           border: Border.all(color: Colors.black12),
+//         padding: const EdgeInsets.all(18),
+//         decoration: _cardDecoration(
+//           color: const Color(0xffF7FAFF),
+//           borderColor: appTheme.primary.withOpacity(0.12),
 //         ),
-//         child: Text(
-//           "No item added yet",
-//           style: textTheme.bodySmall!.copyWith(
-//             color: Colors.black54,
-//           ),
+//         child: Column(
+//           children: [
+//             Icon(
+//               Icons.playlist_add_circle_outlined,
+//               color: appTheme.primary.withOpacity(0.55),
+//               size: 38,
+//             ),
+//             const SizedBox(height: 8),
+//             Text(
+//               "No pending item added yet",
+//               style: textTheme.bodyMedium!.copyWith(
+//                 color: appTheme.primary,
+//                 fontWeight: FontWeight.w700,
+//               ),
+//             ),
+//             const SizedBox(height: 4),
+//             Text(
+//               "Select a PO item and tap Add",
+//               style: textTheme.bodySmall!.copyWith(
+//                 color: Colors.black54,
+//               ),
+//             ),
+//           ],
 //         ),
 //       );
 //     }
 //
-//     return ConstrainedBox(
-//       constraints: BoxConstraints(
-//         maxHeight: keyboardOpen ? 420 : 230,
-//       ),
-//       child: ListView.separated(
-//         shrinkWrap: true,
-//         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-//         itemCount: _pendingItems.length,
-//         separatorBuilder: (_, __) => const SizedBox(height: 8),
-//         itemBuilder: (context, index) {
-//           final item = _pendingItems[index];
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         _sectionHeader(
+//           icon: Icons.pending_actions,
+//           title: "Pending Receive Items",
+//           count: "$selectedCount/${_pendingItems.length}",
+//         ),
+//         ConstrainedBox(
+//           constraints: BoxConstraints(
+//             maxHeight: keyboardOpen ? 430 : 260,
+//           ),
+//           child: ListView.separated(
+//             shrinkWrap: true,
+//             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+//             itemCount: _pendingItems.length,
+//             separatorBuilder: (_, __) => const SizedBox(height: 10),
+//             itemBuilder: (context, index) {
+//               final item = _pendingItems[index];
 //
-//           return Dismissible(
-//             key: ValueKey(item.localId),
-//             direction: _isSavingPendingList
-//                 ? DismissDirection.none
-//                 : DismissDirection.startToEnd,
-//             background: Container(
-//               padding: const EdgeInsets.symmetric(horizontal: 16),
-//               alignment: Alignment.centerLeft,
-//               decoration: BoxDecoration(
-//                 color: Colors.red,
-//                 borderRadius: BorderRadius.circular(8),
-//               ),
-//               child: const Icon(
-//                 Icons.delete,
-//                 color: Colors.white,
-//               ),
-//             ),
-//             onDismissed: (_) {
-//               setState(() {
-//                 _pendingItems.removeWhere((e) => e.localId == item.localId);
-//               });
-//
-//               _disposePendingItem(item);
-//
-//               _showMessage(
-//                 "Item deleted from list",
-//                 color: Colors.red,
-//               );
-//             },
-//             child: Container(
-//               padding: const EdgeInsets.all(10),
-//               decoration: BoxDecoration(
-//                 color: const Color.fromARGB(255, 235, 242, 255),
-//                 borderRadius: BorderRadius.circular(8),
-//                 border: Border.all(color: Colors.black12),
-//               ),
-//               child: Column(
-//                 crossAxisAlignment: CrossAxisAlignment.start,
-//                 children: [
-//                   Text(
-//                     item.itemLabel,
-//                     style: textTheme.bodyMedium!.copyWith(
-//                       color: appTheme.primary,
-//                       fontWeight: FontWeight.bold,
-//                     ),
+//               return Dismissible(
+//                 key: ValueKey(item.localId),
+//                 direction: _isSavingPendingList
+//                     ? DismissDirection.none
+//                     : DismissDirection.startToEnd,
+//                 background: Container(
+//                   padding: const EdgeInsets.symmetric(horizontal: 18),
+//                   alignment: Alignment.centerLeft,
+//                   decoration: BoxDecoration(
+//                     color: Colors.red,
+//                     borderRadius: BorderRadius.circular(18),
 //                   ),
-//                   const SizedBox(height: 4),
-//                   Text(
-//                     item.poLabel,
-//                     style: textTheme.bodySmall!.copyWith(
-//                       color: appTheme.primary,
-//                       fontWeight: FontWeight.w600,
-//                     ),
-//                   ),
-//                   const SizedBox(height: 4),
-//                   Text(
-//                     "${item.orgLabel} | Max Qty: ${item.maxQty}",
-//                     style: textTheme.bodySmall!.copyWith(
-//                       color: appTheme.primary,
-//                     ),
-//                   ),
-//                   const SizedBox(height: 10),
-//                   Row(
+//                   child: Row(
 //                     children: [
-//                       Expanded(
-//                         child: _qtyTextField(
-//                           label: "Good Qty",
-//                           controller: item.goodQtyController,
-//                           onChanged: (_) {
-//                             item.updateTotalQty();
-//                             setState(() {});
-//                           },
-//                         ),
+//                       const Icon(
+//                         Icons.delete_forever,
+//                         color: Colors.white,
 //                       ),
 //                       const SizedBox(width: 8),
-//                       Expanded(
-//                         child: _qtyTextField(
-//                           label: "Bad Qty",
-//                           controller: item.badQtyController,
-//                           onChanged: (_) {
-//                             item.updateTotalQty();
-//                             setState(() {});
-//                           },
-//                         ),
-//                       ),
-//                       const SizedBox(width: 8),
-//                       Expanded(
-//                         child: _qtyTextField(
-//                           label: "Total",
-//                           controller: item.totalQtyController,
-//                           readOnly: true,
-//                           onChanged: (_) {},
+//                       Text(
+//                         "Delete",
+//                         style: textTheme.bodyMedium!.copyWith(
+//                           color: Colors.white,
+//                           fontWeight: FontWeight.bold,
 //                         ),
 //                       ),
 //                     ],
 //                   ),
-//                 ],
-//               ),
-//             ),
-//           );
-//         },
-//       ),
+//                 ),
+//                 onDismissed: (_) {
+//                   setState(() {
+//                     _pendingItems.removeWhere((e) => e.localId == item.localId);
+//                   });
+//
+//                   _disposePendingItem(item);
+//
+//                   _showMessage(
+//                     "Item deleted from list",
+//                     color: Colors.red,
+//                   );
+//                 },
+//                 child: GestureDetector(
+//                   onTap: _isSavingPendingList
+//                       ? null
+//                       : () {
+//                     setState(() {
+//                       item.isSelected = !item.isSelected;
+//                     });
+//                   },
+//                   child: Container(
+//                     padding: const EdgeInsets.all(14),
+//                     decoration: _cardDecoration(
+//                       color: item.isSelected
+//                           ? const Color(0xffE7F0FF)
+//                           : const Color(0xffF2F7FF),
+//                       borderColor: item.isSelected
+//                           ? appTheme.primary.withOpacity(0.45)
+//                           : appTheme.primary.withOpacity(0.16),
+//                       radius: 18,
+//                     ),
+//                     child: Column(
+//                       crossAxisAlignment: CrossAxisAlignment.start,
+//                       children: [
+//                         Row(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             Checkbox(
+//                               value: item.isSelected,
+//                               activeColor: appTheme.primary,
+//                               onChanged: _isSavingPendingList
+//                                   ? null
+//                                   : (value) {
+//                                 setState(() {
+//                                   item.isSelected = value ?? false;
+//                                 });
+//                               },
+//                             ),
+//                             Container(
+//                               width: 34,
+//                               height: 34,
+//                               alignment: Alignment.center,
+//                               decoration: BoxDecoration(
+//                                 color: item.isSelected
+//                                     ? appTheme.primary
+//                                     : appTheme.primary.withOpacity(0.35),
+//                                 borderRadius: BorderRadius.circular(12),
+//                               ),
+//                               child: Text(
+//                                 "${index + 1}",
+//                                 style: textTheme.bodySmall!.copyWith(
+//                                   color: appTheme.white,
+//                                   fontWeight: FontWeight.bold,
+//                                 ),
+//                               ),
+//                             ),
+//                             const SizedBox(width: 10),
+//                             Expanded(
+//                               child: Text(
+//                                 item.itemLabel,
+//                                 maxLines: 2,
+//                                 overflow: TextOverflow.ellipsis,
+//                                 style: textTheme.bodyMedium!.copyWith(
+//                                   color: appTheme.primary,
+//                                   fontWeight: FontWeight.w900,
+//                                   fontSize: 15,
+//                                   height: 1.25,
+//                                 ),
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                         const SizedBox(height: 10),
+//                         Wrap(
+//                           spacing: 8,
+//                           runSpacing: 6,
+//                           children: [
+//                             _infoChip(
+//                               icon: Icons.receipt_long,
+//                               text: item.poLabel,
+//                             ),
+//                             _infoChip(
+//                               icon: Icons.inventory_2_outlined,
+//                               text: "Max Qty: ${item.maxQty}",
+//                               color: Colors.deepOrange,
+//                             ),
+//                           ],
+//                         ),
+//                         const SizedBox(height: 12),
+//                         Row(
+//                           children: [
+//                             Expanded(
+//                               child: _qtyTextField(
+//                                 label: "Good Qty",
+//                                 controller: item.goodQtyController,
+//                                 onChanged: (_) {
+//                                   item.updateTotalQty();
+//                                   setState(() {});
+//                                 },
+//                               ),
+//                             ),
+//                             const SizedBox(width: 8),
+//                             Expanded(
+//                               child: _qtyTextField(
+//                                 label: "Bad Qty",
+//                                 controller: item.badQtyController,
+//                                 onChanged: (_) {
+//                                   item.updateTotalQty();
+//                                   setState(() {});
+//                                 },
+//                               ),
+//                             ),
+//                             const SizedBox(width: 8),
+//                             Expanded(
+//                               child: _qtyTextField(
+//                                 label: "Total",
+//                                 controller: item.totalQtyController,
+//                                 readOnly: true,
+//                                 onChanged: (_) {},
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                         const SizedBox(height: 8),
+//                         Align(
+//                           alignment: Alignment.centerRight,
+//                           child: Text(
+//                             item.isSelected
+//                                 ? "Selected for save"
+//                                 : "Tap to select • Swipe right to delete",
+//                             style: textTheme.bodySmall!.copyWith(
+//                               color: item.isSelected
+//                                   ? appTheme.primary
+//                                   : Colors.black45,
+//                               fontSize: 11,
+//                               fontWeight: item.isSelected
+//                                   ? FontWeight.bold
+//                                   : FontWeight.normal,
+//                             ),
+//                           ),
+//                         ),
+//                       ],
+//                     ),
+//                   ),
+//                 ),
+//               );
+//             },
+//           ),
+//         ),
+//       ],
 //     );
 //   }
 //
 //   Widget _savedQrList() {
-//     return BlocBuilder<GrnQrListBloc, GrnQrListState>(
-//       builder: (context, state) {
-//         if (state.isLoading) {
-//           return const Center(child: CircularProgressIndicator());
-//         }
+//     return Container(
+//       decoration: _cardDecoration(
+//         color: const Color(0xffF7FAFF),
+//         borderColor: appTheme.primary.withOpacity(0.12),
+//         radius: 18,
+//       ),
+//       padding: const EdgeInsets.all(10),
+//       child: Column(
+//         children: [
+//           _sectionHeader(
+//             icon: Icons.qr_code_2,
+//             title: "Saved QR List",
+//           ),
+//           Expanded(
+//             child: BlocBuilder<GrnQrListBloc, GrnQrListState>(
+//               builder: (context, state) {
+//                 if (state.isLoading) {
+//                   return const Center(child: CircularProgressIndicator());
+//                 }
 //
-//         if (state.isSuccess) {
-//           return ListView.separated(
-//             itemBuilder: (context, index) {
-//               final data = state.grnQrList[index];
+//                 if (state.isSuccess) {
+//                   if (state.grnQrList.isEmpty) {
+//                     return Center(
+//                       child: Text(
+//                         "No saved QR found",
+//                         style: textTheme.bodySmall!.copyWith(
+//                           color: Colors.black54,
+//                         ),
+//                       ),
+//                     );
+//                   }
 //
-//               return Container(
-//                 padding: const EdgeInsets.all(8),
-//                 decoration: BoxDecoration(
-//                   color: const Color.fromARGB(255, 209, 222, 245),
-//                   borderRadius: BorderRadius.circular(8),
-//                 ),
-//                 child: Column(
-//                   crossAxisAlignment: CrossAxisAlignment.start,
-//                   children: [
-//                     Row(
-//                       mainAxisAlignment:
-//                       MainAxisAlignment.spaceBetween,
-//                       children: [
-//                         Flexible(
-//                           child: Column(
-//                             crossAxisAlignment:
-//                             CrossAxisAlignment.start,
-//                             children: [
-//                               Text(
-//                                 "Item Name",
-//                                 style: textTheme.bodyMedium!.copyWith(
-//                                   fontSize: 15,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                               Text(
-//                                 data.itemName.toString(),
-//                                 style: textTheme.bodySmall!.copyWith(
-//                                   fontSize: 10,
-//                                   fontWeight: FontWeight.bold,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                             ],
+//                   return ListView.separated(
+//                     itemBuilder: (context, index) {
+//                       final data = state.grnQrList[index];
+//
+//                       return Container(
+//                         padding: const EdgeInsets.all(12),
+//                         decoration: BoxDecoration(
+//                           color: const Color(0xffDCEAFF),
+//                           borderRadius: BorderRadius.circular(16),
+//                           border: Border.all(
+//                             color: appTheme.primary.withOpacity(0.12),
 //                           ),
 //                         ),
-//                       ],
-//                     ),
-//                     Row(
-//                       mainAxisAlignment:
-//                       MainAxisAlignment.spaceBetween,
-//                       children: [
-//                         Flexible(
-//                           child: Column(
-//                             crossAxisAlignment:
-//                             CrossAxisAlignment.start,
-//                             children: [
-//                               Text(
-//                                 "Job Order",
-//                                 style: textTheme.bodyMedium!.copyWith(
-//                                   fontSize: 15,
-//                                   color: appTheme.primary,
-//                                 ),
+//                         child: Row(
+//                           children: [
+//                             Container(
+//                               width: 42,
+//                               height: 42,
+//                               decoration: BoxDecoration(
+//                                 color: appTheme.primary,
+//                                 borderRadius: BorderRadius.circular(14),
 //                               ),
-//                               Text(
-//                                 data.jobOrderNo.toString(),
-//                                 style: textTheme.bodySmall!.copyWith(
-//                                   fontSize: 10,
-//                                   fontWeight: FontWeight.bold,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                             ],
-//                           ),
-//                         ),
-//                         const SizedBox(width: 10),
-//                         Flexible(
-//                           child: Column(
-//                             crossAxisAlignment:
-//                             CrossAxisAlignment.end,
-//                             children: [
-//                               Text(
-//                                 "Organization",
-//                                 style: textTheme.bodyMedium!.copyWith(
-//                                   fontSize: 15,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                               Text(
-//                                 "${data.organizationCode}-${data.organizationName}",
-//                                 textAlign: TextAlign.end,
-//                                 style: textTheme.bodySmall!.copyWith(
-//                                   fontSize: 10,
-//                                   fontWeight: FontWeight.bold,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                             ],
-//                           ),
-//                         ),
-//                       ],
-//                     ),
-//                     Row(
-//                       mainAxisAlignment:
-//                       MainAxisAlignment.spaceBetween,
-//                       children: [
-//                         Flexible(
-//                           child: Column(
-//                             crossAxisAlignment:
-//                             CrossAxisAlignment.start,
-//                             children: [
-//                               Text(
-//                                 "Trn Id",
-//                                 style: textTheme.bodyMedium!.copyWith(
-//                                   fontSize: 15,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                               Text(
-//                                 data.lotNumber ?? "",
-//                                 style: textTheme.bodySmall!.copyWith(
-//                                   fontSize: 10,
-//                                   fontWeight: FontWeight.bold,
-//                                   color: appTheme.primary,
-//                                 ),
-//                               ),
-//                             ],
-//                           ),
-//                         ),
-//                         ElevatedButton(
-//                           style: ElevatedButton.styleFrom().copyWith(
-//                             padding: const WidgetStatePropertyAll<
-//                                 EdgeInsetsGeometry>(
-//                               EdgeInsets.symmetric(
-//                                 horizontal: 10,
-//                                 vertical: 5,
-//                               ),
-//                             ),
-//                             minimumSize:
-//                             WidgetStateProperty.all<Size>(
-//                               const Size(80, 30),
-//                             ),
-//                             backgroundColor:
-//                             WidgetStatePropertyAll(
-//                               appTheme.tertiary,
-//                             ),
-//                           ),
-//                           onPressed: () {
-//                             context.pushNamed(
-//                               PrintGrnQrScreen.routeName,
-//                               extra: {
-//                                 "grnQrData": data,
-//                                 "grnQrPrintBlocCtx": context,
-//                               },
-//                             );
-//                           },
-//                           child: Row(
-//                             children: [
-//                               Text(
-//                                 "Print ",
-//                                 style: textTheme.bodyMedium!.copyWith(
-//                                   fontSize: 14,
-//                                   color: appTheme.white,
-//                                 ),
-//                               ),
-//                               Icon(
+//                               child: Icon(
 //                                 Icons.qr_code,
 //                                 color: appTheme.white,
-//                                 size: 20,
+//                                 size: 24,
 //                               ),
-//                             ],
-//                           ),
+//                             ),
+//                             const SizedBox(width: 10),
+//                             Expanded(
+//                               child: Column(
+//                                 crossAxisAlignment: CrossAxisAlignment.start,
+//                                 children: [
+//                                   Text(
+//                                     data.itemName.toString(),
+//                                     maxLines: 1,
+//                                     overflow: TextOverflow.ellipsis,
+//                                     style: textTheme.bodyMedium!.copyWith(
+//                                       color: appTheme.primary,
+//                                       fontWeight: FontWeight.w900,
+//                                       fontSize: 13,
+//                                     ),
+//                                   ),
+//                                   const SizedBox(height: 4),
+//                                   Text(
+//                                     "JO: ${data.jobOrderNo ?? '-'}",
+//                                     maxLines: 1,
+//                                     overflow: TextOverflow.ellipsis,
+//                                     style: textTheme.bodySmall!.copyWith(
+//                                       color: appTheme.primary,
+//                                       fontWeight: FontWeight.w700,
+//                                       fontSize: 11,
+//                                     ),
+//                                   ),
+//                                   const SizedBox(height: 2),
+//                                   Text(
+//                                     "Trn: ${data.lotNumber ?? '-'}",
+//                                     maxLines: 1,
+//                                     overflow: TextOverflow.ellipsis,
+//                                     style: textTheme.bodySmall!.copyWith(
+//                                       color: Colors.black54,
+//                                       fontSize: 11,
+//                                     ),
+//                                   ),
+//                                 ],
+//                               ),
+//                             ),
+//                             const SizedBox(width: 8),
+//                             ElevatedButton(
+//                               style: ElevatedButton.styleFrom(
+//                                 backgroundColor: appTheme.tertiary,
+//                                 padding: const EdgeInsets.symmetric(
+//                                   horizontal: 10,
+//                                   vertical: 8,
+//                                 ),
+//                                 minimumSize: const Size(0, 34),
+//                                 shape: RoundedRectangleBorder(
+//                                   borderRadius: BorderRadius.circular(12),
+//                                 ),
+//                               ),
+//                               onPressed: () {
+//                                 context.pushNamed(
+//                                   PrintGrnQrScreen.routeName,
+//                                   extra: {
+//                                     "grnQrData": data,
+//                                     "grnQrPrintBlocCtx": context,
+//                                   },
+//                                 );
+//                               },
+//                               child: Row(
+//                                 mainAxisSize: MainAxisSize.min,
+//                                 children: [
+//                                   Text(
+//                                     "Print",
+//                                     style: textTheme.bodySmall!.copyWith(
+//                                       color: appTheme.white,
+//                                       fontWeight: FontWeight.bold,
+//                                     ),
+//                                   ),
+//                                   const SizedBox(width: 4),
+//                                   Icon(
+//                                     Icons.print,
+//                                     color: appTheme.white,
+//                                     size: 16,
+//                                   ),
+//                                 ],
+//                               ),
+//                             ),
+//                           ],
 //                         ),
-//                       ],
-//                     ),
-//                   ],
-//                 ),
-//               );
-//             },
-//             separatorBuilder: (context, index) {
-//               return const SizedBox(height: 10);
-//             },
-//             itemCount: state.grnQrList.length,
-//           );
-//         }
+//                       );
+//                     },
+//                     separatorBuilder: (context, index) {
+//                       return const SizedBox(height: 8);
+//                     },
+//                     itemCount: state.grnQrList.length,
+//                   );
+//                 }
 //
-//         return Container();
-//       },
+//                 return Container();
+//               },
+//             ),
+//           ),
+//         ],
+//       ),
 //     );
 //   }
 //
 //   Widget _topInputSection() {
 //     final bool keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+//     final selectedCount = _selectedPendingCount;
 //
 //     return ListView(
 //       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -946,282 +1178,305 @@
 //       ),
 //       children: [
 //         const SizedBox(height: 10),
-//         Form(
-//           key: _fromKey,
-//           child: Column(
-//             children: [
-//               Row(
-//                 children: [
-//                   Expanded(
-//                     child:
-//                     BlocBuilder<OperationUnitBloc, OperationUnitState>(
-//                       builder: (context, state) {
-//                         return CustomDropdownSearch<OperationUnit>(
-//                           hintText: "Select OU",
-//                           enabled: state is OperationUnitSuccess &&
-//                               !_isSavingPendingList,
-//                           value: context
-//                               .watch<
-//                               VariableStateHandlerCubit<
-//                                   OperationUnit>>()
-//                               .state,
-//                           items: state is OperationUnitSuccess
-//                               ? state.operationUnit
-//                               : [],
-//                           onChanged: (value) {
-//                             if (value != null) {
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<
-//                                       OperationUnit>>()
-//                                   .update(value);
+//         Container(
+//           padding: const EdgeInsets.all(12),
+//           decoration: _cardDecoration(
+//             color: Colors.white,
+//             borderColor: appTheme.primary.withOpacity(0.10),
+//             radius: 18,
+//           ),
+//           child: Form(
+//             key: _fromKey,
+//             child: Column(
+//               children: [
+//                 _sectionHeader(
+//                   icon: Icons.assignment_add,
+//                   title: "Receive Information",
+//                 ),
+//                 Row(
+//                   children: [
+//                     Expanded(
+//                       child: BlocBuilder<OperationUnitBloc, OperationUnitState>(
+//                         builder: (context, state) {
+//                           return CustomDropdownSearch<OperationUnit>(
+//                             hintText: "Select OU",
+//                             enabled: state is OperationUnitSuccess &&
+//                                 !_isSavingPendingList,
+//                             value: context
+//                                 .watch<
+//                                 VariableStateHandlerCubit<OperationUnit>>()
+//                                 .state,
+//                             items: state is OperationUnitSuccess
+//                                 ? state.operationUnit
+//                                 : [],
+//                             onChanged: (value) {
+//                               if (value != null) {
+//                                 context
+//                                     .read<
+//                                     VariableStateHandlerCubit<
+//                                         OperationUnit>>()
+//                                     .update(value);
 //
-//                               context
-//                                   .read<GrnPurchaseReqListBloc>()
-//                                   .add(
-//                                 GrnPurchaseReqListGet(
-//                                   orgId: value.organizationId ?? 0,
-//                                 ),
-//                               );
+//                                 context.read<GrnPurchaseReqListBloc>().add(
+//                                   GrnPurchaseReqListGet(
+//                                     orgId: value.organizationId ?? 0,
+//                                   ),
+//                                 );
 //
-//                               context.read<GrnOrgListBloc>().add(
-//                                 GrnOrgListGet(
-//                                   ouId: value.organizationId ?? 0,
-//                                   userId:
-//                                   loggedUser.userId.toString(),
-//                                 ),
-//                               );
+//                                 context.read<GrnOrgListBloc>().add(
+//                                   GrnOrgListGet(
+//                                     ouId: value.organizationId ?? 0,
+//                                     userId: loggedUser.userId.toString(),
+//                                   ),
+//                                 );
 //
-//                               P_org = value.organizationId ?? 0;
-//                             }
-//                           },
-//                           validator: (value) {
-//                             if (value == null) {
-//                               return "Please Select OU";
-//                             }
+//                                 P_org = value.organizationId ?? 0;
+//                               }
+//                             },
+//                             validator: (value) {
+//                               if (value == null) {
+//                                 return "Please Select OU";
+//                               }
 //
-//                             return null;
-//                           },
-//                         );
-//                       },
+//                               return null;
+//                             },
+//                           );
+//                         },
+//                       ),
 //                     ),
-//                   ),
-//                   const SizedBox(width: 10),
-//                   Expanded(
-//                     child: BlocBuilder<GrnOrgListBloc, GrnOrgListState>(
-//                       builder: (context, state) {
-//                         return CustomDropdownSearch<UserOrg>(
-//                           hintText: "Select Org",
-//                           enabled: state is GrnOrgListSuccess &&
-//                               !_isSavingPendingList,
-//                           value: context
-//                               .watch<
-//                               VariableStateHandlerCubit<UserOrg>>()
-//                               .state,
-//                           items: state is GrnOrgListSuccess
-//                               ? state.grnOrg
-//                               : [],
-//                           onChanged: (value) {
-//                             if (value != null) {
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<UserOrg>>()
-//                                   .update(value);
+//                     const SizedBox(width: 10),
+//                     Expanded(
+//                       child: BlocBuilder<GrnOrgListBloc, GrnOrgListState>(
+//                         builder: (context, state) {
+//                           return CustomDropdownSearch<UserOrg>(
+//                             hintText: "Select Org",
+//                             enabled: state is GrnOrgListSuccess &&
+//                                 !_isSavingPendingList,
+//                             value: context
+//                                 .watch<VariableStateHandlerCubit<UserOrg>>()
+//                                 .state,
+//                             items: state is GrnOrgListSuccess
+//                                 ? state.grnOrg
+//                                 : [],
+//                             onChanged: (value) {
+//                               if (value != null) {
+//                                 context
+//                                     .read<VariableStateHandlerCubit<UserOrg>>()
+//                                     .update(value);
 //
-//                               selectedOrg = value.organizationId ?? 0;
+//                                 selectedOrg = value.organizationId ?? 0;
 //
-//                               context.read<GrnQrListBloc>().add(
-//                                 GrnQrListGet(
-//                                   userId:
-//                                   loggedUser.userId.toString(),
-//                                   qrType: "GRN_QR",
-//                                 ),
-//                               );
+//                                 context.read<GrnQrListBloc>().add(
+//                                   GrnQrListGet(
+//                                     userId: loggedUser.userId.toString(),
+//                                     qrType: "GRN_QR",
+//                                   ),
+//                                 );
 //
-//                               context.read<GrnPOListBloc>().add(
-//                                 GrnPOListGet(
-//                                   orgId: P_org,
-//                                   P_ORGANIZATION_ID:
-//                                   value.organizationId ?? 0,
-//                                 ),
-//                               );
-//                             }
-//                           },
-//                           validator: (value) {
-//                             return null;
-//                           },
-//                         );
-//                       },
+//                                 context.read<GrnPOListBloc>().add(
+//                                   GrnPOListGet(
+//                                     orgId: P_org,
+//                                     P_ORGANIZATION_ID:
+//                                     value.organizationId ?? 0,
+//                                   ),
+//                                 );
+//                               }
+//                             },
+//                             validator: (value) {
+//                               return null;
+//                             },
+//                           );
+//                         },
+//                       ),
 //                     ),
-//                   ),
-//                 ],
-//               ),
-//               const SizedBox(height: 10),
-//               Row(
-//                 children: [
-//                   Expanded(
-//                     child: BlocBuilder<GrnPurchaseReqListBloc,
-//                         GrnPurchaseReqListState>(
-//                       builder: (context, state) {
-//                         return CustomDropdownSearch<
-//                             GrnPurchaseReqNumber>(
-//                           hintText: "Select PR",
-//                           enabled:
-//                           state is GrnPurchaseReqListSuccess &&
-//                               !_isSavingPendingList,
-//                           value: context
-//                               .watch<
-//                               VariableStateHandlerCubit<
-//                                   GrnPurchaseReqNumber>>()
-//                               .state,
-//                           items: state is GrnPurchaseReqListSuccess
-//                               ? state.purchaseReqNumber
-//                               : [],
-//                           onChanged: (value) {
-//                             if (value != null) {
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<GrnJO>>()
-//                                   .reset();
+//                   ],
+//                 ),
+//                 const SizedBox(height: 10),
+//                 Row(
+//                   children: [
+//                     Expanded(
+//                       child: BlocBuilder<GrnPurchaseReqListBloc,
+//                           GrnPurchaseReqListState>(
+//                         builder: (context, state) {
+//                           return CustomDropdownSearch<GrnPurchaseReqNumber>(
+//                             hintText: "Select PR",
+//                             enabled: state is GrnPurchaseReqListSuccess &&
+//                                 !_isSavingPendingList,
+//                             value: context
+//                                 .watch<
+//                                 VariableStateHandlerCubit<
+//                                     GrnPurchaseReqNumber>>()
+//                                 .state,
+//                             items: state is GrnPurchaseReqListSuccess
+//                                 ? state.purchaseReqNumber
+//                                 : [],
+//                             onChanged: (value) {
+//                               if (value != null) {
+//                                 context
+//                                     .read<VariableStateHandlerCubit<GrnJO>>()
+//                                     .reset();
 //
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<
-//                                       GrnPurchaseReqNumber>>()
-//                                   .update(value);
+//                                 context
+//                                     .read<
+//                                     VariableStateHandlerCubit<
+//                                         GrnPurchaseReqNumber>>()
+//                                     .update(value);
 //
-//                               context
-//                                   .read<GrnJobOrderListBloc>()
-//                                   .add(
-//                                 GrnJobOrderListGet(
-//                                   reqNo:
-//                                   value.purchaseReqNumber ?? "",
-//                                 ),
-//                               );
-//                             }
-//                           },
-//                           validator: (value) {
-//                             return null;
-//                           },
-//                         );
-//                       },
+//                                 context.read<GrnJobOrderListBloc>().add(
+//                                   GrnJobOrderListGet(
+//                                     reqNo: value.purchaseReqNumber ?? "",
+//                                   ),
+//                                 );
+//                               }
+//                             },
+//                             validator: (value) {
+//                               return null;
+//                             },
+//                           );
+//                         },
+//                       ),
 //                     ),
-//                   ),
-//                   const SizedBox(width: 10),
-//                   Expanded(
-//                     child: BlocBuilder<GrnJobOrderListBloc,
-//                         GrnJobOrderListState>(
-//                       builder: (context, state) {
-//                         return CustomDropdownSearch<GrnJO>(
-//                           hintText: "Select JO",
-//                           enabled: state is GrnJobOrderListSuccess &&
-//                               !_isSavingPendingList,
-//                           items: state is GrnJobOrderListSuccess
-//                               ? state.grnJOList
-//                               : [],
-//                           value: context
-//                               .watch<
-//                               VariableStateHandlerCubit<GrnJO>>()
-//                               .state,
-//                           onChanged: (value) {
-//                             if (value != null) {
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<GrnPO>>()
-//                                   .reset();
+//                     const SizedBox(width: 10),
+//                     Expanded(
+//                       child: BlocBuilder<GrnJobOrderListBloc,
+//                           GrnJobOrderListState>(
+//                         builder: (context, state) {
+//                           return CustomDropdownSearch<GrnJO>(
+//                             hintText: "Select JO",
+//                             enabled: state is GrnJobOrderListSuccess &&
+//                                 !_isSavingPendingList,
+//                             items: state is GrnJobOrderListSuccess
+//                                 ? state.grnJOList
+//                                 : [],
+//                             value: context
+//                                 .watch<VariableStateHandlerCubit<GrnJO>>()
+//                                 .state,
+//                             onChanged: (value) {
+//                               if (value != null) {
+//                                 context
+//                                     .read<VariableStateHandlerCubit<GrnPO>>()
+//                                     .reset();
 //
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<GrnJO>>()
-//                                   .update(value);
-//                             }
-//                           },
-//                           validator: (value) {
-//                             return null;
-//                           },
-//                         );
-//                       },
+//                                 context
+//                                     .read<VariableStateHandlerCubit<GrnJO>>()
+//                                     .update(value);
+//                               }
+//                             },
+//                             validator: (value) {
+//                               return null;
+//                             },
+//                           );
+//                         },
+//                       ),
 //                     ),
-//                   ),
-//                 ],
-//               ),
-//               const SizedBox(height: 10),
-//               Row(
-//                 children: [
-//                   Expanded(
-//                     child:
-//                     BlocBuilder<GrnPOListBloc, GrnPOListState>(
-//                       builder: (context, state) {
-//                         return CustomDropdownSearch<GrnPO>(
-//                           hintText: "Select PO Item",
-//                           enabled: state is GrnPOListSuccess &&
-//                               !_isSavingPendingList,
-//                           items: state is GrnPOListSuccess
-//                               ? state.grnPOList
-//                               : [],
-//                           value: context
-//                               .watch<
-//                               VariableStateHandlerCubit<GrnPO>>()
-//                               .state,
-//                           onChanged: (value) {
-//                             if (value != null) {
-//                               context
-//                                   .read<
-//                                   VariableStateHandlerCubit<GrnPO>>()
-//                                   .update(value);
-//                             }
-//                           },
-//                           validator: (value) {
-//                             if (value == null) {
-//                               return "Please Select PO Item";
-//                             }
+//                   ],
+//                 ),
+//                 const SizedBox(height: 10),
+//                 Row(
+//                   children: [
+//                     Expanded(
+//                       child: BlocBuilder<GrnPOListBloc, GrnPOListState>(
+//                         builder: (context, state) {
+//                           return CustomDropdownSearch<GrnPO>(
+//                             hintText: "Select PO Item",
+//                             enabled: state is GrnPOListSuccess &&
+//                                 !_isSavingPendingList,
+//                             items: state is GrnPOListSuccess
+//                                 ? state.grnPOList
+//                                 : [],
+//                             value: context
+//                                 .watch<VariableStateHandlerCubit<GrnPO>>()
+//                                 .state,
+//                             onChanged: (value) {
+//                               if (value != null) {
+//                                 context
+//                                     .read<VariableStateHandlerCubit<GrnPO>>()
+//                                     .update(value);
+//                               }
+//                             },
+//                             validator: (value) {
+//                               if (value == null) {
+//                                 return "Please Select PO Item";
+//                               }
 //
-//                             return null;
-//                           },
-//                         );
-//                       },
+//                               return null;
+//                             },
+//                           );
+//                         },
+//                       ),
 //                     ),
-//                   ),
-//                 ],
-//               ),
-//             ],
+//                   ],
+//                 ),
+//               ],
+//             ),
 //           ),
 //         ),
-//         const SizedBox(height: 10),
+//         const SizedBox(height: 14),
 //         BlocBuilder<GrnQrSaveBloc, GrnQrSaveState>(
 //           builder: (context, state) {
-//             return ElevatedButton(
-//               onPressed: state.isLoading || _isSavingPendingList
-//                   ? null
-//                   : _addSamePoNoItemsToPendingList,
-//               child: Text(
-//                 "Add",
-//                 style: textTheme.bodyMedium!.copyWith(
+//             return Center(
+//               child: ElevatedButton.icon(
+//                 style: ElevatedButton.styleFrom(
+//                   backgroundColor: appTheme.primary,
+//                   padding: const EdgeInsets.symmetric(
+//                     horizontal: 28,
+//                     vertical: 13,
+//                   ),
+//                   shape: RoundedRectangleBorder(
+//                     borderRadius: BorderRadius.circular(16),
+//                   ),
+//                   elevation: 5,
+//                 ),
+//                 onPressed: state.isLoading || _isSavingPendingList
+//                     ? null
+//                     : _addSamePoNoItemsToPendingList,
+//                 icon: Icon(
+//                   Icons.add_circle_outline,
 //                   color: appTheme.white,
+//                 ),
+//                 label: Text(
+//                   "Add Items",
+//                   style: textTheme.bodyMedium!.copyWith(
+//                     color: appTheme.white,
+//                     fontWeight: FontWeight.bold,
+//                   ),
 //                 ),
 //               ),
 //             );
 //           },
 //         ),
-//         const SizedBox(height: 10),
+//         const SizedBox(height: 14),
 //         _pendingItemList(),
-//         const SizedBox(height: 10),
+//         const SizedBox(height: 12),
 //         BlocBuilder<GrnQrSaveBloc, GrnQrSaveState>(
 //           builder: (context, state) {
 //             return SizedBox(
 //               width: double.infinity,
-//               child: ElevatedButton(
+//               child: ElevatedButton.icon(
+//                 style: ElevatedButton.styleFrom(
+//                   backgroundColor: appTheme.tertiary,
+//                   padding: const EdgeInsets.symmetric(vertical: 14),
+//                   shape: RoundedRectangleBorder(
+//                     borderRadius: BorderRadius.circular(16),
+//                   ),
+//                   elevation: 4,
+//                 ),
 //                 onPressed: state.isLoading ||
 //                     _isSavingPendingList ||
-//                     _pendingItems.isEmpty
+//                     selectedCount == 0
 //                     ? null
 //                     : _startSaveAllPendingItems,
-//                 child: Text(
+//                 icon: Icon(
+//                   Icons.save_alt,
+//                   color: appTheme.white,
+//                 ),
+//                 label: Text(
 //                   _isSavingPendingList
 //                       ? "Saving $_savedCount/$_totalSaveCount"
-//                       : "Save All",
+//                       : "Save Selected Items ($selectedCount)",
 //                   style: textTheme.bodyMedium!.copyWith(
 //                     color: appTheme.white,
+//                     fontWeight: FontWeight.bold,
 //                   ),
 //                 ),
 //               ),
@@ -1239,6 +1494,7 @@
 //
 //     return Scaffold(
 //       resizeToAvoidBottomInset: true,
+//       backgroundColor: const Color(0xffEEF4FF),
 //       appBar: CommonAppBar(appBartitle: "PO7${widget.fromName}"),
 //       body: BlocListener<GrnQrSaveBloc, GrnQrSaveState>(
 //         listenWhen: (prev, curr) =>
@@ -1283,7 +1539,7 @@
 //           }
 //         },
 //         child: SafeArea(
-//           child: Container(
+//           child: Padding(
 //             padding: const EdgeInsets.symmetric(horizontal: 10),
 //             child: Column(
 //               children: [
@@ -1291,10 +1547,12 @@
 //                   child: _topInputSection(),
 //                 ),
 //                 if (!keyboardOpen) ...[
-//                   Divider(color: Colors.black.withOpacity(0.15)),
-//                   Expanded(
+//                   const SizedBox(height: 8),
+//                   SizedBox(
+//                     height: 165,
 //                     child: _savedQrList(),
 //                   ),
+//                   const SizedBox(height: 8),
 //                 ],
 //               ],
 //             ),
@@ -1304,9 +1562,6 @@
 //     );
 //   }
 // }
-
-
-
 
 
 
@@ -1407,6 +1662,8 @@ class _PendingGrnQrItem {
   final String poLabel;
   final String orgLabel;
 
+  bool isSelected = false;
+
   final TextEditingController goodQtyController = TextEditingController();
   final TextEditingController badQtyController = TextEditingController();
   final TextEditingController totalQtyController = TextEditingController();
@@ -1459,6 +1716,25 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
 
   int P_org = 0;
   int selectedOrg = 0;
+
+  int get _selectedPendingCount {
+    return _pendingItems.where((item) => item.isSelected).length;
+  }
+
+  bool get _isAllPendingSelected {
+    return _pendingItems.isNotEmpty &&
+        _pendingItems.every((item) => item.isSelected);
+  }
+
+  void _toggleSelectAllPendingItems(bool value) {
+    if (_isSavingPendingList) return;
+
+    setState(() {
+      for (final item in _pendingItems) {
+        item.isSelected = value;
+      }
+    });
+  }
 
   int _wholeNumber(dynamic value) {
     if (value == null) return 0;
@@ -1766,7 +2042,13 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
       return "Please add at least one item";
     }
 
-    for (final item in _pendingItems) {
+    final selectedItems = _pendingItems.where((item) => item.isSelected).toList();
+
+    if (selectedItems.isEmpty) {
+      return "Please select at least one pending item";
+    }
+
+    for (final item in selectedItems) {
       final goodQty = item.goodQty;
       final badQty = item.badQty;
       final totalQty = item.totalQty;
@@ -1802,13 +2084,15 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
       return;
     }
 
+    final selectedItems = _pendingItems.where((item) => item.isSelected).toList();
+
     setState(() {
       _isSavingPendingList = true;
       _savedCount = 0;
-      _totalSaveCount = _pendingItems.length;
+      _totalSaveCount = selectedItems.length;
       _saveQueue
         ..clear()
-        ..addAll(_pendingItems);
+        ..addAll(selectedItems);
       _currentSavingItem = null;
     });
 
@@ -1826,7 +2110,7 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
         _totalSaveCount = 0;
       });
 
-      _showMessage("All items saved successfully");
+      _showMessage("Selected items saved successfully");
 
       context.read<GrnQrListBloc>().add(
         GrnQrListGet(
@@ -2052,6 +2336,7 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
 
   Widget _pendingItemList() {
     final bool keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+    final selectedCount = _selectedPendingCount;
 
     if (_pendingItems.isEmpty) {
       return Container(
@@ -2094,7 +2379,63 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
         _sectionHeader(
           icon: Icons.pending_actions,
           title: "Pending Receive Items",
-          count: _pendingItems.length.toString(),
+          count: "$selectedCount/${_pendingItems.length}",
+        ),
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: _cardDecoration(
+            color: Colors.white,
+            borderColor: appTheme.primary.withOpacity(0.12),
+            radius: 14,
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _isSavingPendingList
+                ? null
+                : () {
+              _toggleSelectAllPendingItems(!_isAllPendingSelected);
+            },
+            child: Row(
+              children: [
+                Checkbox(
+                  value: _isAllPendingSelected,
+                  activeColor: appTheme.primary,
+                  onChanged: _isSavingPendingList
+                      ? null
+                      : (value) {
+                    _toggleSelectAllPendingItems(value ?? false);
+                  },
+                ),
+                Expanded(
+                  child: Text(
+                    _isAllPendingSelected
+                        ? "Deselect All Items"
+                        : "Select All Items",
+                    style: textTheme.bodyMedium!.copyWith(
+                      color: appTheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: appTheme.primary.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    "$selectedCount selected",
+                    style: textTheme.bodySmall!.copyWith(
+                      color: appTheme.primary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
         ConstrainedBox(
           constraints: BoxConstraints(
@@ -2149,118 +2490,147 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
                     color: Colors.red,
                   );
                 },
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: _cardDecoration(
-                    color: const Color(0xffF2F7FF),
-                    borderColor: appTheme.primary.withOpacity(0.16),
-                    radius: 18,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: appTheme.primary,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              "${index + 1}",
-                              style: textTheme.bodySmall!.copyWith(
-                                color: appTheme.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              item.itemLabel,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodyMedium!.copyWith(
-                                color: appTheme.primary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                                height: 1.25,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          _infoChip(
-                            icon: Icons.receipt_long,
-                            text: item.poLabel,
-                          ),
-                          // _infoChip(
-                          //   icon: Icons.warehouse_outlined,
-                          //   text: item.orgLabel,
-                          // ),
-                          _infoChip(
-                            icon: Icons.inventory_2_outlined,
-                            text: "Max Qty: ${item.maxQty}",
-                            color: Colors.deepOrange,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _qtyTextField(
-                              label: "Good Qty",
-                              controller: item.goodQtyController,
-                              onChanged: (_) {
-                                item.updateTotalQty();
-                                setState(() {});
+                child: GestureDetector(
+                  onTap: _isSavingPendingList
+                      ? null
+                      : () {
+                    setState(() {
+                      item.isSelected = !item.isSelected;
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: _cardDecoration(
+                      color: item.isSelected
+                          ? const Color(0xffE7F0FF)
+                          : const Color(0xffF2F7FF),
+                      borderColor: item.isSelected
+                          ? appTheme.primary.withOpacity(0.45)
+                          : appTheme.primary.withOpacity(0.16),
+                      radius: 18,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Checkbox(
+                              value: item.isSelected,
+                              activeColor: appTheme.primary,
+                              onChanged: _isSavingPendingList
+                                  ? null
+                                  : (value) {
+                                setState(() {
+                                  item.isSelected = value ?? false;
+                                });
                               },
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _qtyTextField(
-                              label: "Bad Qty",
-                              controller: item.badQtyController,
-                              onChanged: (_) {
-                                item.updateTotalQty();
-                                setState(() {});
-                              },
+                            Container(
+                              width: 34,
+                              height: 34,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: item.isSelected
+                                    ? appTheme.primary
+                                    : appTheme.primary.withOpacity(0.35),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                "${index + 1}",
+                                style: textTheme.bodySmall!.copyWith(
+                                  color: appTheme.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _qtyTextField(
-                              label: "Total",
-                              controller: item.totalQtyController,
-                              readOnly: true,
-                              onChanged: (_) {},
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                item.itemLabel,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodyMedium!.copyWith(
+                                  color: appTheme.primary,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                  height: 1.25,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          "Swipe right to delete",
-                          style: textTheme.bodySmall!.copyWith(
-                            color: Colors.black45,
-                            fontSize: 11,
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _infoChip(
+                              icon: Icons.receipt_long,
+                              text: item.poLabel,
+                            ),
+                            _infoChip(
+                              icon: Icons.inventory_2_outlined,
+                              text: "Max Qty: ${item.maxQty}",
+                              color: Colors.deepOrange,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _qtyTextField(
+                                label: "Good Qty",
+                                controller: item.goodQtyController,
+                                onChanged: (_) {
+                                  item.updateTotalQty();
+                                  setState(() {});
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _qtyTextField(
+                                label: "Bad Qty",
+                                controller: item.badQtyController,
+                                onChanged: (_) {
+                                  item.updateTotalQty();
+                                  setState(() {});
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _qtyTextField(
+                                label: "Total",
+                                controller: item.totalQtyController,
+                                readOnly: true,
+                                onChanged: (_) {},
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            item.isSelected
+                                ? "Selected for save"
+                                : "Tap to select • Swipe right to delete",
+                            style: textTheme.bodySmall!.copyWith(
+                              color: item.isSelected
+                                  ? appTheme.primary
+                                  : Colors.black45,
+                              fontSize: 11,
+                              fontWeight: item.isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -2434,6 +2804,7 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
 
   Widget _topInputSection() {
     final bool keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
+    final selectedCount = _selectedPendingCount;
 
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -2725,9 +3096,8 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
                   ),
                   elevation: 4,
                 ),
-                onPressed: state.isLoading ||
-                    _isSavingPendingList ||
-                    _pendingItems.isEmpty
+                onPressed:
+                state.isLoading || _isSavingPendingList || selectedCount == 0
                     ? null
                     : _startSaveAllPendingItems,
                 icon: Icon(
@@ -2737,7 +3107,7 @@ class _POC7ScreenBodyState extends State<POC7ScreenBody> {
                 label: Text(
                   _isSavingPendingList
                       ? "Saving $_savedCount/$_totalSaveCount"
-                      : "Save All Items",
+                      : "Save Selected Items ($selectedCount)",
                   style: textTheme.bodyMedium!.copyWith(
                     color: appTheme.white,
                     fontWeight: FontWeight.bold,
