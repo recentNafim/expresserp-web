@@ -1,5 +1,3 @@
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -186,70 +184,152 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
     }
   }
 
-  Future<bool> _releaseBatch(PendingBatchModel data) async {
-    if (_isReleasingBatch) return false;
+  Future<bool> _showReleaseConfirmationDialog(PendingBatchModel data) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "Confirm Batch Release",
+                  style: TextStyle(fontSize: 18),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Are you sure you want to release this batch?",
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _dialogInfoRow("Batch No", data.batchNo),
+                _dialogInfoRow("Org Code", data.organizationCode),
+                _dialogInfoRow("Batch Step No", data.batchStepNoText),
+                _dialogInfoRow("Item Code", data.itemCode),
+                _dialogInfoRow("Job Order", data.jobOrderNo),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text("Confirm"),
+            ),
+          ],
+        );
+      },
+    );
+
+    return result ?? false;
+  }
+
+  Future<void> _releaseBatch(PendingBatchModel data) async {
+    if (_isReleasingBatch) return;
 
     if (data.organizationCode == "-" ||
         data.batchNo == "-" ||
         data.batchStepNo == null) {
-      _showSnackBar(
-        message: "Invalid batch data.",
-        isError: true,
+      await _showReleaseApiResponseDialog(
+        isSuccess: false,
+        responseData: {
+          "status_code": "-",
+          "return_status": "E",
+          "error_message": "Invalid batch data.",
+          "api_user_name": loggedUser.userId.toString(),
+          "batch_no": data.batchNo,
+          "org_code": data.organizationCode,
+          "batchstep_no": data.batchStepNoText,
+        },
       );
-      return false;
+      return;
     }
 
     setState(() {
       _isReleasingBatch = true;
     });
 
+    bool isSuccess = false;
+    Map<String, dynamic> responseData = {};
+
     try {
       final response = await http.post(_getBatchReleasePostUri(data));
 
-      if (!mounted) return false;
-
-      String message = "Batch released successfully.";
+      if (!mounted) return;
 
       try {
         final decodedData = jsonDecode(response.body);
 
         if (decodedData is Map<String, dynamic>) {
-          message = (decodedData["message"] ?? message).toString();
-
-          final statusCode = decodedData["status_code"];
-
-          if (response.statusCode == 200 &&
-              (statusCode == 200 || statusCode?.toString() == "200")) {
-            _showSnackBar(message: message);
-            await _getPendingBatchList();
-            return true;
-          }
+          responseData = decodedData;
+        } else {
+          responseData = {
+            "status_code": response.statusCode,
+            "return_status": "E",
+            "error_message": "Invalid API response format.",
+            "api_user_name": loggedUser.userId.toString(),
+            "batch_no": data.batchNo,
+            "org_code": data.organizationCode,
+            "batchstep_no": data.batchStepNoText,
+          };
         }
       } catch (_) {
-        // API response JSON na hole fallback message use korbe.
+        responseData = {
+          "status_code": response.statusCode,
+          "return_status": "E",
+          "error_message": response.body.isEmpty
+              ? "Empty response from server."
+              : response.body,
+          "api_user_name": loggedUser.userId.toString(),
+          "batch_no": data.batchNo,
+          "org_code": data.organizationCode,
+          "batchstep_no": data.batchStepNoText,
+        };
       }
 
-      if (response.statusCode == 200) {
-        _showSnackBar(message: message);
-        await _getPendingBatchList();
-        return true;
-      }
+      final apiStatusCode = responseData["status_code"]?.toString();
+      final returnStatus = responseData["return_status"]?.toString();
 
-      _showSnackBar(
-        message: "Batch release failed. Status: ${response.statusCode}",
-        isError: true,
-      );
-
-      return false;
+      isSuccess = response.statusCode == 200 &&
+          apiStatusCode == "200" &&
+          returnStatus == "S";
     } catch (e) {
-      if (!mounted) return false;
-
-      _showSnackBar(
-        message: "Batch release failed: $e",
-        isError: true,
-      );
-
-      return false;
+      responseData = {
+        "status_code": "-",
+        "return_status": "E",
+        "error_message": "Batch release failed: $e",
+        "api_user_name": loggedUser.userId.toString(),
+        "batch_no": data.batchNo,
+        "org_code": data.organizationCode,
+        "batchstep_no": data.batchStepNoText,
+      };
+      isSuccess = false;
     } finally {
       if (mounted) {
         setState(() {
@@ -257,18 +337,169 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
         });
       }
     }
+
+    if (!mounted) return;
+
+    await _showReleaseApiResponseDialog(
+      isSuccess: isSuccess,
+      responseData: responseData,
+    );
+
+    if (isSuccess) {
+      await _getPendingBatchList();
+    }
   }
 
-  void _showSnackBar({
-    required String message,
-    bool isError = false,
-  }) {
-    ScaffoldMessenger.of(context).clearSnackBars();
+  Future<void> _showReleaseApiResponseDialog({
+    required bool isSuccess,
+    required Map<String, dynamic> responseData,
+  }) async {
+    final message = _getResponseMessage(responseData);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.red : Colors.green,
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          title: Row(
+            children: [
+              Icon(
+                isSuccess ? Icons.check_circle_outline : Icons.error_outline,
+                color: isSuccess ? Colors.green : Colors.red,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isSuccess ? "Batch Release Successful" : "Batch Release Failed",
+                  style: const TextStyle(fontSize: 18),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isSuccess ? Colors.green.shade50 : Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isSuccess
+                          ? Colors.green.shade100
+                          : Colors.red.shade100,
+                    ),
+                  ),
+                  child: Text(
+                    message,
+                    style: TextStyle(
+                      color: isSuccess
+                          ? Colors.green.shade900
+                          : Colors.red.shade900,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _dialogInfoRow(
+                  "Status Code",
+                  responseData["status_code"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "Return Status",
+                  responseData["return_status"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "API User",
+                  responseData["api_user_name"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "EBS User",
+                  responseData["ebs_user_name"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "EBS User ID",
+                  responseData["ebs_user_id"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "Batch No",
+                  responseData["batch_no"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "Org Code",
+                  responseData["org_code"]?.toString() ?? "-",
+                ),
+                _dialogInfoRow(
+                  "Batch Step No",
+                  responseData["batchstep_no"]?.toString() ?? "-",
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isSuccess ? Colors.green : Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text("OK"),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _getResponseMessage(Map<String, dynamic> responseData) {
+    final successMessage = responseData["message"]?.toString().trim();
+    final errorMessage = responseData["error_message"]?.toString().trim();
+
+    if (successMessage != null && successMessage.isNotEmpty) {
+      return successMessage;
+    }
+
+    if (errorMessage != null && errorMessage.isNotEmpty) {
+      return errorMessage;
+    }
+
+    return "No message found from API response.";
+  }
+
+  Widget _dialogInfoRow(String title, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 115,
+            child: Text(
+              "$title:",
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -409,10 +640,17 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
                 ),
                 direction: DismissDirection.startToEnd,
                 confirmDismiss: (_) async {
+                  final confirmed =
+                  await _showReleaseConfirmationDialog(data);
+
+                  if (!confirmed) {
+                    return false;
+                  }
+
                   await _releaseBatch(data);
 
                   // false dile item instantly remove hobe na.
-                  // API success hole list refresh hoye latest data show korbe.
+                  // Success hole response dialog OK korar por list refresh hobe.
                   return false;
                 },
                 background: Container(
@@ -517,16 +755,16 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
                         value: data.actualQtyText,
                         icon: Icons.fact_check_outlined,
                       ),
-                      _infoRow(
-                        title: "Cost Alloc",
-                        value: data.costAllocText,
-                        icon: Icons.calculate_outlined,
-                      ),
-                      _infoRow(
-                        title: "Batch Step No",
-                        value: data.batchStepNoText,
-                        icon: Icons.stairs_outlined,
-                      ),
+                      // _infoRow(
+                      //   title: "Cost Alloc",
+                      //   value: data.costAllocText,
+                      //   icon: Icons.calculate_outlined,
+                      // ),
+                      // _infoRow(
+                      //   title: "Batch Step No",
+                      //   value: data.batchStepNoText,
+                      //   icon: Icons.stairs_outlined,
+                      // ),
                       _infoRow(
                         title: "Plan Start Date",
                         value: data.formattedPlanStartDate,
