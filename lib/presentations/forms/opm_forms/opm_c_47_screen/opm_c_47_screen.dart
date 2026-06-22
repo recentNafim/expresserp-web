@@ -960,26 +960,26 @@ class _AddShopBottomSheetState extends State<AddShopBottomSheet> {
                 onRefresh: _getCurrentLocationAndAddress,
               ),
               const SizedBox(height: 16),
-              TextFormField(
-                controller: _marketDistrictController,
-                textInputAction: TextInputAction.next,
-                decoration: _inputDecoration(
-                  label: "Market District Name",
-                  hintText: "Example: Dhaka",
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _marketThanaController,
-                textInputAction: TextInputAction.next,
-                decoration: _inputDecoration(
-                  label: "Market Thana Name",
-                  hintText: "Example: Badda",
-                ),
-                validator: _requiredValidator,
-              ),
-              const SizedBox(height: 12),
+              // TextFormField(
+              //   controller: _marketDistrictController,
+              //   textInputAction: TextInputAction.next,
+              //   decoration: _inputDecoration(
+              //     label: "Market District Name",
+              //     hintText: "Example: Dhaka",
+              //   ),
+              //   validator: _requiredValidator,
+              // ),
+              // const SizedBox(height: 12),
+              // TextFormField(
+              //   controller: _marketThanaController,
+              //   textInputAction: TextInputAction.next,
+              //   decoration: _inputDecoration(
+              //     label: "Market Thana Name",
+              //     hintText: "Example: Badda",
+              //   ),
+              //   validator: _requiredValidator,
+              // ),
+              // const SizedBox(height: 12),
               TextFormField(
                 controller: _shopNameController,
                 textInputAction: TextInputAction.next,
