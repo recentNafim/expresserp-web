@@ -1012,6 +1012,92 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
   int _currentCarouselIndex = 0;
 
+
+  Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
+    final RenderBox button =
+    buttonContext.findRenderObject() as RenderBox;
+
+    final RenderBox overlay =
+    Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+
+    final Offset buttonPosition = button.localToGlobal(
+      Offset.zero,
+      ancestor: overlay,
+    );
+
+    final String? selected = await showMenu<String>(
+      context: buttonContext,
+      color: appTheme.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(
+          buttonPosition.dx,
+          buttonPosition.dy + button.size.height,
+          button.size.width,
+          button.size.height,
+        ),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          value: "logout",
+          child: Row(
+            children: [
+              Icon(
+                Icons.logout,
+                color: appTheme.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                "Logout",
+                style: textTheme.bodyMedium!.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: "switch",
+          child: Row(
+            children: [
+              Icon(
+                Icons.swap_horiz,
+                color: appTheme.primary,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                "Switch",
+                style: textTheme.bodyMedium!.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (!mounted || selected == null) return;
+
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    if (!mounted) return;
+
+    if (selected == "logout") {
+      await _logout(switchCompany: false);
+    } else if (selected == "switch") {
+      await _logout(switchCompany: true);
+    }
+  }
+
+
+
+
   @override
   void initState() {
     super.initState();
@@ -1341,11 +1427,107 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                   ],
                                 ),
                               ),
+
+
+
+                              // BlocConsumer<LoginBloc, LoginState>(
+                              //   listener: (context, state) {
+                              //     if (state is LoginInitial) {
+                              //       final goCompany =
+                              //           _goCompanySelectAfterLogout;
+                              //       _goCompanySelectAfterLogout = false;
+                              //
+                              //       context.pushReplacementNamed(
+                              //         goCompany
+                              //             ? CompanySelectLoginScreen.routeName
+                              //             : LoginScreen.routeName,
+                              //       );
+                              //     }
+                              //   },
+                              //   builder: (context, state) {
+                              //     return Column(
+                              //       mainAxisSize: MainAxisSize.min,
+                              //       crossAxisAlignment: CrossAxisAlignment.end,
+                              //       children: [
+                              //         ElevatedButton(
+                              //           style:
+                              //           ElevatedButton.styleFrom().copyWith(
+                              //             padding:
+                              //             const WidgetStatePropertyAll<
+                              //                 EdgeInsetsGeometry>(
+                              //               EdgeInsets.symmetric(
+                              //                 horizontal: 10,
+                              //                 vertical: 10,
+                              //               ),
+                              //             ),
+                              //             minimumSize:
+                              //             WidgetStateProperty.all<Size>(
+                              //               const Size(80, 30),
+                              //             ),
+                              //             backgroundColor:
+                              //             const WidgetStatePropertyAll(
+                              //               Color.fromARGB(255, 151, 21, 11),
+                              //             ),
+                              //           ),
+                              //           onPressed: () async {
+                              //             await _logout(
+                              //               switchCompany: false,
+                              //             );
+                              //           },
+                              //           child: Text(
+                              //             state is LoginLoading
+                              //                 ? "Logging Out.."
+                              //                 : "Logout",
+                              //             style: textTheme.bodyMedium!.copyWith(
+                              //               color: appTheme.white,
+                              //             ),
+                              //           ),
+                              //         ),
+                              //         const SizedBox(height: 6),
+                              //         ElevatedButton(
+                              //           style:
+                              //           ElevatedButton.styleFrom().copyWith(
+                              //             padding:
+                              //             const WidgetStatePropertyAll<
+                              //                 EdgeInsetsGeometry>(
+                              //               EdgeInsets.symmetric(
+                              //                 horizontal: 10,
+                              //                 vertical: 10,
+                              //               ),
+                              //             ),
+                              //             minimumSize:
+                              //             WidgetStateProperty.all<Size>(
+                              //               const Size(80, 30),
+                              //             ),
+                              //             backgroundColor:
+                              //             const WidgetStatePropertyAll(
+                              //               Color.fromARGB(255, 151, 21, 11),
+                              //             ),
+                              //           ),
+                              //           onPressed: () async {
+                              //             await _logout(
+                              //               switchCompany: true,
+                              //             );
+                              //           },
+                              //           child: Text(
+                              //             "Switch",
+                              //             style: textTheme.bodyMedium!.copyWith(
+                              //               color: appTheme.white,
+                              //             ),
+                              //           ),
+                              //         ),
+                              //       ],
+                              //     );
+                              //   },
+                              // ),
+
+
                               BlocConsumer<LoginBloc, LoginState>(
                                 listener: (context, state) {
                                   if (state is LoginInitial) {
-                                    final goCompany =
-                                        _goCompanySelectAfterLogout;
+                                    if (!mounted) return;
+
+                                    final goCompany = _goCompanySelectAfterLogout;
                                     _goCompanySelectAfterLogout = false;
 
                                     context.pushReplacementNamed(
@@ -1356,81 +1538,40 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                   }
                                 },
                                 builder: (context, state) {
-                                  return Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      ElevatedButton(
-                                        style:
-                                        ElevatedButton.styleFrom().copyWith(
-                                          padding:
-                                          const WidgetStatePropertyAll<
-                                              EdgeInsetsGeometry>(
-                                            EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 10,
-                                            ),
-                                          ),
-                                          minimumSize:
-                                          WidgetStateProperty.all<Size>(
-                                            const Size(80, 30),
-                                          ),
-                                          backgroundColor:
-                                          const WidgetStatePropertyAll(
-                                            Color.fromARGB(255, 151, 21, 11),
-                                          ),
-                                        ),
-                                        onPressed: () async {
-                                          await _logout(
-                                            switchCompany: false,
-                                          );
-                                        },
-                                        child: Text(
-                                          state is LoginLoading
-                                              ? "Logging Out.."
-                                              : "Logout",
-                                          style: textTheme.bodyMedium!.copyWith(
-                                            color: appTheme.white,
-                                          ),
+                                  if (state is LoginLoading) {
+                                    return const SizedBox(
+                                      height: 36,
+                                      width: 36,
+                                      child: Padding(
+                                        padding: EdgeInsets.all(7),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
                                         ),
                                       ),
-                                      const SizedBox(height: 6),
-                                      ElevatedButton(
-                                        style:
-                                        ElevatedButton.styleFrom().copyWith(
-                                          padding:
-                                          const WidgetStatePropertyAll<
-                                              EdgeInsetsGeometry>(
-                                            EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 10,
-                                            ),
-                                          ),
-                                          minimumSize:
-                                          WidgetStateProperty.all<Size>(
-                                            const Size(80, 30),
-                                          ),
-                                          backgroundColor:
-                                          const WidgetStatePropertyAll(
-                                            Color.fromARGB(255, 151, 21, 11),
-                                          ),
-                                        ),
+                                    );
+                                  }
+
+                                  return Builder(
+                                    builder: (buttonContext) {
+                                      return IconButton(
+                                        tooltip: "Options",
                                         onPressed: () async {
-                                          await _logout(
-                                            switchCompany: true,
-                                          );
+                                          await _showAccountOptionMenu(buttonContext);
                                         },
-                                        child: Text(
-                                          "Switch",
-                                          style: textTheme.bodyMedium!.copyWith(
-                                            color: appTheme.white,
-                                          ),
+                                        icon: Icon(
+                                          Icons.more_vert,
+                                          color: appTheme.white,
+                                          size: 32,
                                         ),
-                                      ),
-                                    ],
+                                      );
+                                    },
                                   );
                                 },
                               ),
+
+
+
                             ],
                           );
                         },
