@@ -50,7 +50,7 @@ class _OpmC17ScreenBodyState extends State<OpmC17ScreenBody> {
     // final double itemWidth = (size.width - 30) / 2;
     return Scaffold(
       backgroundColor: Colors.blueGrey[50],
-      appBar: CommonAppBar(appBartitle: "opm17"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: 15,

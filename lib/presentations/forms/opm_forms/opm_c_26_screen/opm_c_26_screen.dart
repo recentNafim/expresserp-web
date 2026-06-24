@@ -1718,7 +1718,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: "opm26"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       bottomNavigationBar: SafeArea(
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),

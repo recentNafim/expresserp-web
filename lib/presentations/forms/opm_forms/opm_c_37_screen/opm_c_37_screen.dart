@@ -572,7 +572,7 @@ class _OpmC37BodyState extends State<_OpmC37Body> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: "opm37"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _fetchSampleList,

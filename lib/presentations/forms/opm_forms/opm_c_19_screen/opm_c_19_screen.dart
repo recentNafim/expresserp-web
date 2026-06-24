@@ -55,7 +55,7 @@ class _OpmC19ScreenBodyState extends State<OpmC19ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: "opm19"+widget.fromName), //Qr Reprint
+      appBar: CommonAppBar(appBartitle: widget.fromName), //Qr Reprint
       body: MultiBlocListener(
         listeners: [
           BlocListener<RePrintQrBloc, RePrintQrState>(

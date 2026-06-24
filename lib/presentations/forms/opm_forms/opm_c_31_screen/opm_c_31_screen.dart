@@ -760,7 +760,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: CommonAppBar(appBartitle: "opm31"+widget.fromName),
+      appBar: CommonAppBar(appBartitle: widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         margin: const EdgeInsets.fromLTRB(0, 8, 0, 50),
