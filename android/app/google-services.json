@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "873583463336",
+    "project_id": "expresserp",
+    "storage_bucket": "expresserp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:873583463336:android:a649b2a7702c34b86e6b9d",
+        "android_client_info": {
+          "package_name": "com.pranrfl.express_erp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7AHXEfxrqyf5HfTKeTqArM73BBQm6BqE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

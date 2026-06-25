@@ -45,6 +45,10 @@ dependencies:
   geocoding: ^4.0.0
   google_mlkit_text_recognition: ^0.15.1
   carousel_slider: ^5.1.2
+  firebase_core: ^4.11.0
+  firebase_messaging: ^16.4.1
+  flutter_local_notifications: ^20.1.0
+  firebase_notification_helper: ^0.0.3
 
 dev_dependencies:
   flutter_test:
