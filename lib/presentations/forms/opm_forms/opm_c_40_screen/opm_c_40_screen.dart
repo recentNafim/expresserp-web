@@ -29,7 +29,12 @@
 //   final int? organizationId;
 //   final int? slno;
 //
-//   String get value => subline;
+//   /// API te subline name na, selected subline er SLNO pathate hobe.
+//   String get slnoText => slno?.toString() ?? "";
+//
+//   /// Dropdown-er internal/controller value hisebe SLNO rakha hocche.
+//   String get value => slnoText;
+//
 //   String get displayName => subline;
 //   String get selectedText => subline;
 //
@@ -790,12 +795,16 @@
 //     final String hr = _hrController.text.trim();
 //
 //     final bool isPranCompany = _isPranCompany;
-//     final String subline = isPranCompany
-//         ? (_selectedSubline?.value ?? _sublineController.text).trim()
+//
+//     // IMPORTANT:
+//     // API te p_subline er moddhe subline name na,
+//     // selected subline er SLNO pathate hobe.
+//     final String sublineSlno = isPranCompany
+//         ? (_selectedSubline?.slnoText ?? _sublineController.text).trim()
 //         : "";
 //
-//     if (isPranCompany && subline.isEmpty) {
-//       _showSnackBar("Please select subline.");
+//     if (isPranCompany && sublineSlno.isEmpty) {
+//       _showSnackBar("Please select valid subline.");
 //       return;
 //     }
 //
@@ -807,7 +816,7 @@
 //     };
 //
 //     if (isPranCompany) {
-//       queryParams['p_subline'] = subline;
+//       queryParams['p_subline'] = sublineSlno;
 //     }
 //
 //     if (!mounted) return;
@@ -981,9 +990,10 @@
 //         ? recipe.pHr.trim()
 //         : _hrController.text.trim();
 //
+//     // FPO create er jonno-o subline field-e SLNO rakha hocche.
 //     final String subline = recipe.pSubline.trim().isNotEmpty
 //         ? recipe.pSubline.trim()
-//         : (_selectedSubline?.value ?? _sublineController.text).trim();
+//         : (_selectedSubline?.slnoText ?? _sublineController.text).trim();
 //
 //     if (shift.isEmpty) {
 //       _showSnackBar("Shift not found.");
@@ -1611,7 +1621,8 @@
 //               : (SublineItem? value) {
 //             setState(() {
 //               _selectedSubline = value;
-//               _sublineController.text = value?.value ?? "";
+//               // Controller-e selected subline er SLNO store hobe.
+//               _sublineController.text = value?.slnoText ?? "";
 //
 //               _recipeList = [];
 //               _recipeErrorMessage = null;
@@ -1624,10 +1635,10 @@
 //             if (!_isPranCompany) return null;
 //
 //             final String selectedValue =
-//             (value?.value ?? _sublineController.text).trim();
+//             (value?.slnoText ?? _sublineController.text).trim();
 //
 //             if (selectedValue.isEmpty) {
-//               return "Please select subline";
+//               return "Please select valid subline";
 //             }
 //
 //             return null;
@@ -2231,15 +2242,6 @@
 //     );
 //   }
 // }
-
-
-
-
-
-
-
-
-
 
 
 
@@ -3195,6 +3197,84 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     return "";
   }
 
+  String _readValueFromApiMessage(String message, String key) {
+    final RegExp regExp = RegExp(
+      '${RegExp.escape(key)}\\s*:\\s*([^,\\n]+)',
+      caseSensitive: false,
+    );
+
+    final RegExpMatch? match = regExp.firstMatch(message);
+
+    if (match == null) return "";
+
+    final String value = (match.group(1) ?? "").trim();
+
+    if (value.isEmpty || value.toLowerCase() == "null") {
+      return "";
+    }
+
+    return value;
+  }
+
+  String _buildFpoSuccessMessageForUi({
+    required String apiMessage,
+    required bool isPranCompany,
+    required String orgCode,
+    required String productNo,
+    required String recipeVersion,
+    required String pranJobNo,
+  }) {
+    final String safeMessage = apiMessage.trim().isNotEmpty
+        ? apiMessage.trim()
+        : "Batch created successfully.";
+
+    if (!isPranCompany) {
+      return safeMessage;
+    }
+
+    final String batchNo = _readValueFromApiMessage(safeMessage, "Batch No");
+    final String org = _readValueFromApiMessage(safeMessage, "Org");
+    final String product = _readValueFromApiMessage(safeMessage, "Product");
+    final String version = _readValueFromApiMessage(safeMessage, "Version");
+    final String apiSublineNo = _readValueFromApiMessage(safeMessage, "Subline");
+    final String apiJobNo = _readValueFromApiMessage(safeMessage, "Job Order No");
+
+    final List<String> lines = [
+      "Batch created successfully.",
+    ];
+
+    if (batchNo.isNotEmpty) {
+      lines.add("Batch No: $batchNo");
+    }
+
+    final String displayOrg = org.isNotEmpty ? org : orgCode;
+    if (displayOrg.trim().isNotEmpty) {
+      lines.add("Org: $displayOrg");
+    }
+
+    final String displayProduct = product.isNotEmpty ? product : productNo;
+    if (displayProduct.trim().isNotEmpty) {
+      lines.add("Product: $displayProduct");
+    }
+
+    final String displayVersion = version.isNotEmpty ? version : recipeVersion;
+    if (displayVersion.trim().isNotEmpty) {
+      lines.add("Version: $displayVersion");
+    }
+
+    // PRAN-er khetre API message-er "Subline" value-i user-er Job No hisebe show korte hobe.
+    // Example: Subline: 10106260332, Job Order No: 320 => UI te Job No: 10106260332
+    final String displayJobNo = apiSublineNo.trim().isNotEmpty
+        ? apiSublineNo.trim()
+        : (pranJobNo.trim().isNotEmpty ? pranJobNo.trim() : apiJobNo);
+
+    if (displayJobNo.trim().isNotEmpty) {
+      lines.add("Job No: $displayJobNo");
+    }
+
+    return lines.join("\n");
+  }
+
   Future<void> _createFpoFromRecipe(RecipeItem recipe) async {
     FocusScope.of(context).unfocus();
 
@@ -3255,6 +3335,14 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       _showSnackBar("Subline not found.");
       return;
     }
+
+    // API te subline-er SLNO pathano hoy, but UI te actual subline number Job No hisebe show korte hobe.
+    // Example: selected subline = 10106260332, SLNO = 320.
+    final String pranJobDisplayNo = isPranCompany
+        ? ((_selectedSubline?.displayName ?? '').trim().isNotEmpty
+        ? _selectedSubline!.displayName.trim()
+        : (recipe.pSubline.trim().isNotEmpty ? recipe.pSubline.trim() : subline))
+        : "";
 
     if (!mounted) return;
 
@@ -3351,8 +3439,17 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         );
       }
 
-      final String successMessage =
-      message.isNotEmpty ? message : "FPO created successfully.";
+      final String apiSuccessMessage =
+      message.isNotEmpty ? message : "Batch created successfully.";
+
+      final String successMessage = _buildFpoSuccessMessageForUi(
+        apiMessage: apiSuccessMessage,
+        isPranCompany: isPranCompany,
+        orgCode: recipe.organizationCode,
+        productNo: recipe.itemCode,
+        recipeVersion: recipe.recipeVersion,
+        pranJobNo: pranJobDisplayNo,
+      );
 
       if (!mounted) return;
 
@@ -3360,7 +3457,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         _fpoCreateSuccessMessage = successMessage;
       });
 
-      _showSnackBar(successMessage);
+      _showSnackBar("Batch created successfully.");
 
       await _showFpoResponseDialog(
         title: "Batch Created",
@@ -3419,6 +3516,8 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // Confirm dialog-e always selected Job Order-er JO No show korte hobe.
+                // PRAN-er subline/SLNO ekhane show kora jabe na, karon user dropdown theke JO select kore.
                 _infoRow("JO No", jobOrderNo),
                 _infoRow("Org Code", orgCode),
                 _infoRow("Product No", productNo),
@@ -3428,9 +3527,10 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 if (recipeValidityRuleId.trim().isNotEmpty)
                   _infoRow("Validity Rule ID", recipeValidityRuleId),
                 _infoRow("Batch Size", "$batchSize $batchUom"),
-                _infoRow("Shift", shift),
-                _infoRow("HR", hr),
-                if (_isPranCompany) _infoRow("Subline", subline),
+                if (!_isPranCompany) ...[
+                  _infoRow("Shift", shift),
+                  _infoRow("HR", hr),
+                ],
                 const SizedBox(height: 10),
                 const Text(
                   "Are you sure you want to create this batch?",
@@ -3486,7 +3586,15 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
               Expanded(child: Text(title)),
             ],
           ),
-          content: Text(message),
+          content: SingleChildScrollView(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontWeight: isSuccess ? FontWeight.w600 : FontWeight.w500,
+                height: 1.4,
+              ),
+            ),
+          ),
           actions: [
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -4113,10 +4221,10 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                               ),
                             _infoRow("Primary UOM", recipe.primaryUomCode),
                             _infoRow("Item Code", recipe.itemCode),
-                            _infoRow("Shift", recipe.pShift),
-                            _infoRow("HR", recipe.pHr),
-                            if (_isPranCompany)
-                              _infoRow("Subline", recipe.pSubline),
+                            if (!_isPranCompany) ...[
+                              _infoRow("Shift", recipe.pShift),
+                              _infoRow("HR", recipe.pHr),
+                            ],
                           ],
                         ),
                       ),
