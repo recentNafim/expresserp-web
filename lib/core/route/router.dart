@@ -77,6 +77,7 @@ import '../../presentations/forms/energy/energy_c_5_screen/energy_c_5_screen.dar
 import '../../presentations/forms/inv_forms/inv_c_15_screen/inv_c_15_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_16_screen/inv_c_16_screen.dart';
 // import '../../presentations/forms/inv_forms/inv_c_18_screen/inv_c_18_screen.dart';
+import '../../presentations/forms/inv_forms/inv_c_19_screen/inv_c_19_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_39_screen/inv_c_39_screen.dart';
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
 import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
@@ -97,6 +98,7 @@ import '../../presentations/forms/opm_forms/opm_c_47_screen/opm_c_47_screen.dart
 import '../../presentations/forms/po_forms/po_c_5_screen/po_c_5_screen.dart';
 import '../../presentations/forms/po_forms/po_c_6_screen/po_c_6_screen.dart';
 import '../../presentations/forms/po_forms/po_c_7_screen/po_c_7_screen.dart';
+import '../../presentations/forms/po_forms/po_c_8_screen/po_c_8_screen.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -719,6 +721,17 @@ class AppNavigation {
       ),
 
 
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: InvC19Screen.routePath,
+        name: InvC19Screen.routeName,
+        builder: (context, state) {
+          return InvC19Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+
 
 
 
@@ -893,6 +906,16 @@ class AppNavigation {
         name: PoC7Screen.routeName,
         builder: (context, state) {
           return PoC7Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: PoC8Screen.routePath,
+        name: PoC8Screen.routeName,
+        builder: (context, state) {
+          return PoC8Screen(fromName: state.extra as String);
         },
       ),
 
