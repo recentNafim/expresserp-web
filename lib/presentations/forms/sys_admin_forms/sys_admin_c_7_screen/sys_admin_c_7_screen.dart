@@ -1,7 +1,12 @@
 
 
+
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:http/http.dart' as http;
+
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
@@ -43,6 +48,12 @@ class _SysAdminC7ScreenBodyState extends State<SysAdminC7ScreenBody> {
   final TextEditingController companyNameController = TextEditingController();
   final TextEditingController baseUrlController = TextEditingController();
 
+  bool isLoading = false;
+
+  /// Tomar ORDS POST route
+  static const String companySetupPostUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/copmanylist/add_company";
+
   @override
   void initState() {
     super.initState();
@@ -56,20 +67,155 @@ class _SysAdminC7ScreenBodyState extends State<SysAdminC7ScreenBody> {
     super.dispose();
   }
 
-  void _submitForm() {
+  Future<void> _submitForm() async {
     if (!formKey.currentState!.validate()) {
       return;
     }
 
+    FocusScope.of(context).unfocus();
+
     final String companyName = companyNameController.text.trim();
     final String baseUrl = baseUrlController.text.trim();
 
-    debugPrint("Company Name => $companyName");
-    debugPrint("Base URL => $baseUrl");
+    /// jodi tomar UserInfoModel e userId field er name different hoy,
+    /// tahole sudhu ei line ta change korba.
+    final int? userId = int.tryParse(loggedUser.userId.toString());
 
+    if (userId == null) {
+      _showResponseDialog(
+        title: "Error",
+        message: "Valid user ID not found",
+        isSuccess: false,
+      );
+      return;
+    }
 
+    final Map<String, dynamic> requestBody = {
+      "companyName": companyName,
+      "baseUrl": baseUrl,
+      "userId": userId,
+    };
 
-    // ekhane API call / local save logic add korba
+    debugPrint("Company Setup Request => ${jsonEncode(requestBody)}");
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final http.Response response = await http.post(
+        Uri.parse(companySetupPostUrl),
+        headers: const {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: jsonEncode(requestBody),
+      );
+
+      debugPrint("Status Code => ${response.statusCode}");
+      debugPrint("Response Body => ${response.body}");
+
+      Map<String, dynamic> responseBody = {};
+
+      if (response.body.trim().isNotEmpty) {
+        responseBody = jsonDecode(response.body) as Map<String, dynamic>;
+      }
+
+      final int apiStatusCode = responseBody["status_code"] is int
+          ? responseBody["status_code"]
+          : int.tryParse(responseBody["status_code"].toString()) ??
+          response.statusCode;
+
+      final String message =
+          responseBody["message"]?.toString() ?? "Something went wrong";
+
+      if (apiStatusCode == 200) {
+        final String companyId = responseBody["company_id"]?.toString() ?? "";
+        final String companyNameRes =
+            responseBody["company_name"]?.toString() ?? companyName;
+        final String baseUrlRes =
+            responseBody["base_url"]?.toString() ?? baseUrl;
+        final String createdBy =
+            responseBody["created_by"]?.toString() ?? userId.toString();
+        final String creationDate =
+            responseBody["creation_date"]?.toString() ?? "";
+
+        companyNameController.clear();
+        baseUrlController.clear();
+
+        _showResponseDialog(
+          title: "Success",
+          message: "$message\n\n"
+              "Company ID: $companyId\n"
+              "Company Name: $companyNameRes\n"
+              "Base URL: $baseUrlRes\n"
+              "Created By: $createdBy\n"
+              "Creation Date: $creationDate",
+          isSuccess: true,
+        );
+      } else {
+        _showResponseDialog(
+          title: "Failed",
+          message: message,
+          isSuccess: false,
+        );
+      }
+    } catch (e) {
+      debugPrint("Company Setup API Error => $e");
+
+      _showResponseDialog(
+        title: "Error",
+        message: e.toString(),
+        isSuccess: false,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _showResponseDialog({
+    required String title,
+    required String message,
+    required bool isSuccess,
+  }) {
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Row(
+            children: [
+              Icon(
+                isSuccess ? Icons.check_circle : Icons.error,
+                color: isSuccess ? Colors.green : Colors.red,
+              ),
+              const SizedBox(width: 8),
+              Text(title),
+            ],
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+              },
+              child: const Text("OK"),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -139,7 +285,8 @@ class _SysAdminC7ScreenBodyState extends State<SysAdminC7ScreenBody> {
                     return "Please enter base URL";
                   }
 
-                  if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                  if (!url.startsWith("http://") &&
+                      !url.startsWith("https://")) {
                     return "Base URL must start with http:// or https://";
                   }
 
@@ -153,8 +300,17 @@ class _SysAdminC7ScreenBodyState extends State<SysAdminC7ScreenBody> {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  onPressed: _submitForm,
-                  child: const Text(
+                  onPressed: isLoading ? null : _submitForm,
+                  child: isLoading
+                      ? const SizedBox(
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.white,
+                    ),
+                  )
+                      : const Text(
                     "Submit",
                     style: TextStyle(
                       color: Colors.white,

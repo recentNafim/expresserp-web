@@ -1,90 +1,3 @@
-//
-//
-// import 'dart:convert';
-// import 'dart:developer';
-//
-// import 'package:flutter/material.dart';
-// import 'package:flutter/services.dart';
-// import 'package:flutter_bloc/flutter_bloc.dart';
-// import 'package:mobile_scanner/mobile_scanner.dart';
-// import 'package:http/http.dart' as http;
-//
-// import '../../../../app_data/models/user_info_model.dart';
-// import '../../../../app_dependency/di_container.dart';
-// import '../../../../common_widgets/common_app_bar_widget.dart';
-// import '../../../../common_widgets/read_qr_widget.dart';
-// import '../../../../common_widgets/user_details_widget.dart';
-// import '../../../../config/app_config.dart';
-// import '../../../../core/theme/app_theme.dart';
-// import '../../../../core/utils/healper_functions.dart';
-// import '../../../../global_blocs/cubit/logged_user_info_cubit.dart';
-//
-// class InvC19Screen extends StatefulWidget {
-//   const InvC19Screen({super.key, required this.fromName});
-//
-//   static const String routeName = "INV-C-19-SCREEN";
-//   static const String routePath = "/INV-C-19-SCREEN";
-//
-//   final String fromName;
-//
-//   @override
-//   State<InvC19Screen> createState() => _InvC19ScreenState();
-// }
-//
-// class _InvC19ScreenState extends State<InvC19Screen> {
-//   final MobileScannerController controller = MobileScannerController();
-//
-//
-//
-//
-//
-//   late UserInfoModel loggedUser;
-//
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//
-//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-//
-//
-//   }
-//
-//   @override
-//   void dispose() {
-//
-//     super.dispose();
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       appBar: CommonAppBar(appBartitle: widget.fromName),
-//       body: Padding(
-//         padding: const EdgeInsets.symmetric(horizontal: 12),
-//         child: Column(
-//           children: [
-//
-//
-//           ],
-//         ),
-//       ),
-//       bottomNavigationBar: const UserDetailsWidget(),
-//     );
-//   }
-//
-//
-//
-//
-// }
-//
-
-
-
-
-
-
-
 
 import 'dart:convert';
 import 'dart:developer';
@@ -93,10 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
-import '../../../../app_data/models/user_info_model.dart';
 import '../../../../common_widgets/common_app_bar_widget.dart';
 import '../../../../common_widgets/user_details_widget.dart';
-import '../../../../config/app_config.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../global_blocs/cubit/logged_user_info_cubit.dart';
 import 'cylinder_qr_pdf_print_service.dart';
@@ -114,8 +25,6 @@ class InvC19Screen extends StatefulWidget {
 }
 
 class _InvC19ScreenState extends State<InvC19Screen> {
-  late UserInfoModel loggedUser;
-
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
@@ -130,32 +39,44 @@ class _InvC19ScreenState extends State<InvC19Screen> {
   int _page = 1;
   final int _limit = 20;
 
-  /// If your AppConfig variable name is different,
-  /// only change this line.
-  String get _apiUrl => 'https://bpro.prangroup.com:8022/ords/rpro/cylinder/cylinder-list';
+  String get _apiUrl =>
+      'https://bpro.prangroup.com:8022/ords/rpro/cylinder/cylinder-list';
 
   @override
   void initState() {
     super.initState();
 
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    /// Logged user cubit load check.
+    /// Ei line na thakleo page cholbe, but user session validate er jonno rakha.
+    try {
+      context.read<LoggedUserInfoCubit>().state.userInfoModel;
+    } catch (e) {
+      log('Logged user read failed: $e');
+    }
 
     _fetchCylinderList(isInitialLoad: true);
 
-    _scrollController.addListener(() {
-      if (_scrollController.position.pixels >=
-          _scrollController.position.maxScrollExtent - 200 &&
-          !_isLoading &&
-          !_isMoreLoading &&
-          _hasMoreData) {
-        _fetchCylinderList(isLoadMore: true);
-      }
-    });
+    _scrollController.addListener(_scrollListener);
+  }
+
+  void _scrollListener() {
+    if (!_scrollController.hasClients) return;
+
+    final currentPosition = _scrollController.position.pixels;
+    final maxPosition = _scrollController.position.maxScrollExtent;
+
+    if (currentPosition >= maxPosition - 200 &&
+        !_isLoading &&
+        !_isMoreLoading &&
+        _hasMoreData) {
+      _fetchCylinderList(isLoadMore: true);
+    }
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
     super.dispose();
   }
@@ -168,17 +89,18 @@ class _InvC19ScreenState extends State<InvC19Screen> {
     if (_isLoading || _isMoreLoading) return;
 
     if (isInitialLoad || isRefresh) {
+      if (!mounted) return;
+
       setState(() {
         _page = 1;
         _hasMoreData = true;
         _errorMessage = null;
         _isLoading = true;
-
-        if (isRefresh || isInitialLoad) {
-          _cylinderList.clear();
-        }
+        _cylinderList.clear();
       });
     } else if (isLoadMore) {
+      if (!mounted) return;
+
       setState(() {
         _isMoreLoading = true;
       });
@@ -199,7 +121,7 @@ class _InvC19ScreenState extends State<InvC19Screen> {
 
       final response = await http.get(
         uri,
-        headers: {
+        headers: const {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
@@ -208,14 +130,38 @@ class _InvC19ScreenState extends State<InvC19Screen> {
       log('Cylinder List API Status: ${response.statusCode}');
       log('Cylinder List API Response: ${response.body}');
 
-      final decodedData = jsonDecode(response.body);
+      if (response.body.trim().isEmpty) {
+        throw Exception('Empty response from server');
+      }
 
-      if (response.statusCode == 200 &&
-          decodedData['status_code'].toString() == '200') {
-        final List dataList = decodedData['cylinder_list'] ?? [];
+      dynamic decodedData;
 
-        final newList =
-        dataList.map((e) => CylinderDataModel.fromJson(e)).toList();
+      try {
+        decodedData = jsonDecode(response.body);
+      } catch (_) {
+        throw Exception('Invalid JSON response from server');
+      }
+
+      if (decodedData is! Map<String, dynamic>) {
+        throw Exception('Invalid response format');
+      }
+
+      final statusCode = decodedData['status_code']?.toString();
+
+      if (response.statusCode == 200 && statusCode == '200') {
+        final dynamic rawList = decodedData['cylinder_list'];
+        final List dataList = rawList is List ? rawList : [];
+
+        final List<CylinderDataModel> newList = dataList
+            .whereType<Map>()
+            .map(
+              (e) => CylinderDataModel.fromJson(
+            Map<String, dynamic>.from(e),
+          ),
+        )
+            .toList();
+
+        if (!mounted) return;
 
         setState(() {
           if (_page == 1) {
@@ -233,24 +179,30 @@ class _InvC19ScreenState extends State<InvC19Screen> {
           _errorMessage = null;
         });
       } else {
+        if (!mounted) return;
+
         setState(() {
           _errorMessage =
               decodedData['message']?.toString() ?? 'Cylinder list load failed';
+          _hasMoreData = false;
         });
       }
     } catch (e) {
       log('Cylinder List API Error: $e');
 
+      if (!mounted) return;
+
       setState(() {
         _errorMessage = e.toString();
+        _hasMoreData = false;
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _isMoreLoading = false;
-        });
-      }
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _isMoreLoading = false;
+      });
     }
   }
 
@@ -271,23 +223,24 @@ class _InvC19ScreenState extends State<InvC19Screen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      /// Appbar ager design e rakha hoise.
+      /// Ei line change kora hoy nai.
       appBar: CommonAppBar(appBartitle: widget.fromName),
+
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Column(
           children: [
             const SizedBox(height: 12),
-
             _buildSearchSection(),
-
             const SizedBox(height: 12),
-
             Expanded(
               child: _buildBody(),
             ),
           ],
         ),
       ),
+
       bottomNavigationBar: const UserDetailsWidget(),
     );
   }
@@ -325,10 +278,14 @@ class _InvC19ScreenState extends State<InvC19Screen> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: appTheme.tertiary, width: 1.5),
+                borderSide: BorderSide(
+                  color: appTheme.tertiary,
+                  width: 1.5,
+                ),
               ),
             ),
             onChanged: (_) {
+              if (!mounted) return;
               setState(() {});
             },
           ),
@@ -375,7 +332,10 @@ class _InvC19ScreenState extends State<InvC19Screen> {
             Center(
               child: Text(
                 'No cylinder data found',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -395,7 +355,9 @@ class _InvC19ScreenState extends State<InvC19Screen> {
             if (_isMoreLoading) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(
+                  child: CircularProgressIndicator(),
+                ),
               );
             }
 
@@ -476,15 +438,26 @@ class _CylinderCard extends StatelessWidget {
   Future<void> _printCylinderQr(BuildContext context) async {
     try {
       await CylinderQrPdfPrintService.printCylinderQr(
-        CylinderQrPrintData(
-          name: item.itemName,
-          id: item.sl,
-          cylinderItemCode: item.cylinderItemCode,
-          baseCode: item.baseCode,
-          bu: item.bu,
-        ),
+
+
+          CylinderQrPrintData(
+            itemName: item.itemName ?? "",
+            cylinderItemCode: item.cylinderItemCode ?? "",
+            baseCode: item.baseCode ?? "",
+            bu: item.bu ?? "",
+            arrivalDate: item.arrivalDate ?? "",
+          )
+        // CylinderQrPrintData(
+        //   name: item.itemName,
+        //   id: item.sl,
+        //   cylinderItemCode: item.cylinderItemCode,
+        //   baseCode: item.baseCode,
+        //   bu: item.bu,
+        // ),
       );
     } catch (e) {
+      if (!context.mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('PDF print failed: $e'),
@@ -499,6 +472,7 @@ class _CylinderCard extends StatelessWidget {
     return Card(
       elevation: 2,
       surfaceTintColor: Colors.white,
+      color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
       ),
@@ -506,16 +480,16 @@ class _CylinderCard extends StatelessWidget {
         tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
 
-        title: Expanded(
-          child: Text(
-            item.itemName.isEmpty ? 'Unknown Item' : item.itemName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: appTheme.tertiary,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
+        /// Important:
+        /// ExpansionTile.title er moddhe Expanded/Flexible use kora jabe na.
+        title: Text(
+          item.itemName.isEmpty ? 'Unknown Item' : item.itemName,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: appTheme.tertiary,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
           ),
         ),
 
