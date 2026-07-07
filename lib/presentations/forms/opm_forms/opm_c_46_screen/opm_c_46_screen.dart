@@ -1501,7 +1501,7 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "opm46"+widget.fromName),
       body: Stack(
         children: [
           Form(

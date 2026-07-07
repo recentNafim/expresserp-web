@@ -468,7 +468,7 @@ class _OpmC44BodyState extends State<_OpmC44Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "opm44"+widget.fromName),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(14),

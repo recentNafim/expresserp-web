@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -1556,7 +1555,7 @@
 //   Widget build(BuildContext context) {
 //     return Scaffold(
 //       resizeToAvoidBottomInset: true,
-//       appBar: CommonAppBar(appBartitle: widget.fromName),
+//       appBar: CommonAppBar(appBartitle: "opm39"+widget.fromName),
 //       body: SafeArea(
 //         child: Form(
 //           key: _formKey,
@@ -1567,8 +1566,10 @@
 //               keyboardDismissBehavior:
 //               ScrollViewKeyboardDismissBehavior.onDrag,
 //               children: [
-//                 _buildSurveyTypeDropdown(),
-//                 const SizedBox(height: 16),
+//                 if (_selectedSurveyTypeId == null) ...[
+//                   _buildSurveyTypeDropdown(),
+//                   const SizedBox(height: 16),
+//                 ],
 //                 _buildDynamicFieldSection(),
 //                 const SizedBox(height: 16),
 //                 Row(
@@ -2228,9 +2229,6 @@
 
 
 
-
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -2293,6 +2291,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   final Map<String, _LovItem> _selectedLovValues = {};
   final Map<String, _LocationFieldValue> _locationValues = {};
   final Set<String> _loadingLocationFieldKeys = {};
+  final Set<String> _deletingFieldIds = {};
 
   final TextEditingController _addLabelNameController =
   TextEditingController();
@@ -2348,6 +2347,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     _selectedLovValues.clear();
     _locationValues.clear();
     _loadingLocationFieldKeys.clear();
+    _deletingFieldIds.clear();
     _disposeDynamicControllers();
   }
 
@@ -2630,6 +2630,174 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
       debugPrint("Survey field PUT error: $e");
       debugPrint("$s");
       rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _deleteSurveyTypeFieldData({
+    required String fieldId,
+  }) async {
+    final trimmedFieldId = fieldId.trim();
+
+    if (trimmedFieldId.isEmpty) {
+      throw Exception("Field ID is required for delete.");
+    }
+
+    final uri = Uri.parse(_surveyTypeFieldApiUrl).replace(
+      queryParameters: {
+        "p_id": trimmedFieldId,
+      },
+    );
+
+    try {
+      debugPrint("========== SURVEY TYPE FIELD DELETE API START ==========");
+      debugPrint("DELETE URL: $uri");
+
+      final response = await http
+          .delete(
+        uri,
+        headers: const {
+          "Accept": "application/json",
+        },
+      )
+          .timeout(const Duration(seconds: 30));
+
+      debugPrint("DELETE Status Code: ${response.statusCode}");
+      debugPrint("DELETE Response Body: ${response.body}");
+      debugPrint("========== SURVEY TYPE FIELD DELETE API END ==========");
+
+      if (response.body.trim().isEmpty) {
+        throw Exception("Server returned an empty response.");
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid server response format.");
+      }
+
+      final apiStatusCode = decoded["status_code"]?.toString();
+
+      if (response.statusCode != 200 || apiStatusCode != "200") {
+        throw Exception(
+          decoded["error_message"]?.toString() ??
+              decoded["message"]?.toString() ??
+              "Survey field delete failed.",
+        );
+      }
+
+      return decoded;
+    } catch (e, s) {
+      debugPrint("Survey field DELETE error: $e");
+      debugPrint("$s");
+      rethrow;
+    }
+  }
+
+  Future<void> _confirmAndDeleteSurveyField(_SurveyTypeField field) async {
+    final fieldId = field.id.trim();
+
+    if (fieldId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Field ID not found. Delete not possible."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (_deletingFieldIds.contains(fieldId)) return;
+
+    final selectedSurveyType = _getSelectedSurveyType();
+    final surveyTypeId = selectedSurveyType?.surveyTypeId.trim().isNotEmpty == true
+        ? selectedSurveyType!.surveyTypeId.trim()
+        : field.surveyTypeId.trim();
+
+    final label = field.labelName.trim().isEmpty
+        ? field.fieldName.trim()
+        : field.labelName.trim();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text("Delete Field"),
+          content: Text(
+            "Are you sure you want to delete '$label'?\n\n"
+                "This field will be removed from this survey form.",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text("Cancel"),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text("Delete"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    setState(() {
+      _deletingFieldIds.add(fieldId);
+    });
+
+    try {
+      final result = await _deleteSurveyTypeFieldData(fieldId: fieldId);
+      final message = result["message"]?.toString() ??
+          "Survey field deleted successfully.";
+
+      if (!mounted) return;
+
+      if (surveyTypeId.isNotEmpty) {
+        await _getSurveyTypeFieldList(surveyTypeId: surveyTypeId);
+      } else {
+        setState(() {
+          _surveyFieldList.removeWhere((item) => item.id.trim() == fieldId);
+          final controller = _dynamicControllers.remove(field.fieldKey);
+          controller?.dispose();
+          _selectedLovValues.remove(field.fieldKey);
+          _locationValues.remove(field.fieldKey);
+          _loadingLocationFieldKeys.remove(field.fieldKey);
+        });
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e, s) {
+      debugPrint("Delete field error: $e");
+      debugPrint("$s");
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Field delete failed: $e"),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _deletingFieldIds.remove(fieldId);
+        });
+      }
     }
   }
 
@@ -3780,6 +3948,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
         _isSaving ||
         _isAddingField ||
         _isAddingLovItem ||
+        _deletingFieldIds.isNotEmpty ||
         _loadingLocationFieldKeys.isNotEmpty;
   }
 
@@ -3787,7 +3956,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "opm39"+widget.fromName),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -4029,7 +4198,7 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
             padding: EdgeInsets.only(
               bottom: index == _surveyFieldList.length - 1 ? 0 : 12,
             ),
-            child: _buildDynamicField(field),
+            child: _buildDeletableDynamicField(field),
           );
         }),
         const SizedBox(height: 12),
@@ -4059,6 +4228,38 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
         )
             : const Icon(Icons.add),
       ),
+    );
+  }
+
+  Widget _buildDeletableDynamicField(_SurveyTypeField field) {
+    final fieldId = field.id.trim();
+    final isDeleting = fieldId.isNotEmpty && _deletingFieldIds.contains(fieldId);
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _buildDynamicField(field),
+        ),
+        const SizedBox(width: 8),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: IconButton(
+            tooltip: "Delete Field",
+            onPressed: (_isPageBusy || fieldId.isEmpty)
+                ? null
+                : () => _confirmAndDeleteSurveyField(field),
+            icon: isDeleting
+                ? const SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+                : const Icon(Icons.delete_outline),
+            color: Colors.red,
+          ),
+        ),
+      ],
     );
   }
 
@@ -4451,6 +4652,7 @@ class _LovItem {
     );
   }
 }
+
 
 
 

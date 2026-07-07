@@ -2486,7 +2486,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "opm45"+widget.fromName),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadPageData,
