@@ -41,6 +41,12 @@
 //   static const String _lovItemPutApiUrl =
 //       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
 //
+//   static const String _surveyDetailSaveApiUrl ="https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+//       // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
+//   //
+//   /// TODO: Logged user id dynamic korte chaile ekhane user id pass korbe.
+//   static const String _createdBy = "506618";
+//
 //   /// Jodi specific non-market survey type er under e field create korte chao,
 //   /// tahole ekhane SURVEY_TYPE_ID boshao.
 //   /// Empty thakle first non-market survey type auto use korbe.
@@ -606,6 +612,60 @@
 //     return decoded;
 //   }
 //
+//   Future<Map<String, dynamic>> _postSurveyDetailItemData({
+//     required Map<String, dynamic> body,
+//   }) async {
+//     debugPrint("========== SURVEY DETAIL SAVE POST API START ==========");
+//     debugPrint("POST URL: $_surveyDetailSaveApiUrl");
+//     debugPrint("POST Body: ${const JsonEncoder.withIndent("  ").convert(body)}");
+//
+//     final response = await http
+//         .post(
+//       Uri.parse(_surveyDetailSaveApiUrl),
+//       headers: const {
+//         "Content-Type": "application/json",
+//         "Accept": "application/json",
+//       },
+//       body: jsonEncode(body),
+//     )
+//         .timeout(const Duration(seconds: 30));
+//
+//     debugPrint("Survey Detail Save Status Code: ${response.statusCode}");
+//     debugPrint("Survey Detail Save Response Body: ${response.body}");
+//     debugPrint("========== SURVEY DETAIL SAVE POST API END ==========");
+//
+//     if (response.body.trim().isEmpty) {
+//       throw Exception("Server returned an empty response.");
+//     }
+//
+//     final responseText = response.body.trim().toLowerCase();
+//
+//     if (responseText.startsWith("<!doctype html") ||
+//         responseText.startsWith("<html")) {
+//       throw Exception(
+//         "Server returned HTML error page. Please check ORDS PL/SQL API.",
+//       );
+//     }
+//
+//     final decoded = jsonDecode(response.body);
+//
+//     if (decoded is! Map<String, dynamic>) {
+//       throw Exception("Invalid server response format.");
+//     }
+//
+//     final apiStatusCode = decoded["status_code"]?.toString();
+//
+//     if (response.statusCode != 200 || apiStatusCode != "200") {
+//       throw Exception(
+//         decoded["error_message"]?.toString() ??
+//             decoded["message"]?.toString() ??
+//             "Survey detail save failed.",
+//       );
+//     }
+//
+//     return decoded;
+//   }
+//
 //   _SurveyTypeField? _fieldByConfigKey(String key) {
 //     return _fieldByKey[key];
 //   }
@@ -912,39 +972,29 @@
 //       final body = {
 //         "SURVEY_TYPE_ID": _selectedSurveyTypeId ?? "",
 //         "SURVEY_TYPE_NAME": _selectedSurveyTypeName ?? "",
+//         "USER_ID": _createdBy,
+//         "CREATED_BY": _createdBy,
 //         "FIELD_VALUES": _buildFieldValues(),
 //       };
 //
-//       debugPrint("========== OPM C45 SURVEY DATA START ==========");
-//       debugPrint(const JsonEncoder.withIndent("  ").convert(body));
-//       debugPrint("========== OPM C45 SURVEY DATA END ==========");
+//       final result = await _postSurveyDetailItemData(body: body);
 //
 //       if (!mounted) return;
 //
-//       await showDialog(
-//         context: context,
-//         builder: (_) {
-//           return AlertDialog(
-//             title: const Text("Data Ready"),
-//             content: SizedBox(
-//               width: double.maxFinite,
-//               child: SingleChildScrollView(
-//                 child: Text(
-//                   const JsonEncoder.withIndent("  ").convert(body),
-//                 ),
-//               ),
-//             ),
-//             actions: [
-//               TextButton(
-//                 onPressed: () {
-//                   Navigator.pop(context);
-//                 },
-//                 child: const Text("OK"),
-//               ),
-//             ],
-//           );
-//         },
+//       final message = result["message"]?.toString() ??
+//           "Survey detail item saved successfully.";
+//       final entryId = result["entry_id"]?.toString() ?? "";
+//
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(
+//           content: Text(
+//             entryId.isEmpty ? message : "$message Entry ID: $entryId",
+//           ),
+//           backgroundColor: Colors.green,
+//         ),
 //       );
+//
+//       _clearForm();
 //     } catch (e, s) {
 //       debugPrint("Save error: $e");
 //       debugPrint("$s");
@@ -986,7 +1036,7 @@
 //   Widget build(BuildContext context) {
 //     return Scaffold(
 //       resizeToAvoidBottomInset: true,
-//       appBar: CommonAppBar(appBartitle: widget.fromName),
+//       appBar: CommonAppBar(appBartitle: "opm45"+widget.fromName),
 //       body: SafeArea(
 //         child: RefreshIndicator(
 //           onRefresh: _loadPageData,
@@ -1005,42 +1055,28 @@
 //                     fontWeight: FontWeight.w700,
 //                   ),
 //                 ),
-//
 //                 const SizedBox(height: 28),
-//
 //                 _buildLovField(_requiredFieldConfigs[0]),
-//
 //                 const SizedBox(height: 14),
-//
 //                 _buildLovField(_requiredFieldConfigs[1]),
-//
 //                 const SizedBox(height: 14),
-//
 //                 _buildLovField(_requiredFieldConfigs[2]),
-//
 //                 const SizedBox(height: 14),
-//
 //                 _buildTextField(
 //                   config: _requiredFieldConfigs[3],
 //                   controller: _addressNameController,
 //                 ),
-//
 //                 const SizedBox(height: 14),
-//
 //                 _buildNumberField(
 //                   config: _requiredFieldConfigs[4],
 //                   controller: _marketShareController,
 //                 ),
-//
 //                 const SizedBox(height: 14),
-//
 //                 _buildNumberField(
 //                   config: _requiredFieldConfigs[5],
 //                   controller: _marketSizeController,
 //                 ),
-//
 //                 const SizedBox(height: 24),
-//
 //                 Row(
 //                   children: [
 //                     Expanded(
@@ -1143,9 +1179,7 @@
 //             return null;
 //           },
 //         ),
-//
 //         const SizedBox(height: 8),
-//
 //         Align(
 //           alignment: Alignment.centerRight,
 //           child: OutlinedButton.icon(
@@ -1449,6 +1483,8 @@
 // }
 
 
+
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1492,7 +1528,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
 
   static const String _surveyDetailSaveApiUrl ="https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
-      // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
+  // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
   //
   /// TODO: Logged user id dynamic korte chaile ekhane user id pass korbe.
   static const String _createdBy = "506618";
@@ -1525,13 +1561,6 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       fieldApiName: "product_name",
     ),
     _RequiredFieldConfig(
-      key: "address_name",
-      labelName: "Address Name",
-      fieldName: "Address Name",
-      fieldType: "text",
-      fieldApiName: "address_name",
-    ),
-    _RequiredFieldConfig(
       key: "market_share",
       labelName: "Market Share",
       fieldName: "Market Share",
@@ -1547,7 +1576,23 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     ),
   ];
 
-  final TextEditingController _addressNameController = TextEditingController();
+  // UI theke Address Name remove kora hoise.
+  // But backend API ekhono Address Name required korte pare.
+  // Tai hidden payload hishebe Market Name ke Address Name value hishebe pathano hocche.
+  static const _RequiredFieldConfig _hiddenAddressNameConfig =
+  _RequiredFieldConfig(
+    key: "address_name",
+    labelName: "Address Name",
+    fieldName: "Address Name",
+    fieldType: "text",
+    fieldApiName: "address_name",
+  );
+
+  static const List<_RequiredFieldConfig> _allRequiredFieldConfigs = [
+    ..._requiredFieldConfigs,
+    _hiddenAddressNameConfig,
+  ];
+
   final TextEditingController _marketShareController = TextEditingController();
   final TextEditingController _marketSizeController = TextEditingController();
   final TextEditingController _addLovItemNameController =
@@ -1588,7 +1633,6 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
 
   @override
   void dispose() {
-    _addressNameController.dispose();
     _marketShareController.dispose();
     _marketSizeController.dispose();
     _addLovItemNameController.dispose();
@@ -1624,7 +1668,6 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       _selectedSurveyTypeId = null;
       _selectedSurveyTypeName = null;
       _selectedLovValues.clear();
-      _addressNameController.clear();
       _marketShareController.clear();
       _marketSizeController.clear();
     });
@@ -1863,7 +1906,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   }) async {
     bool createdAnyField = false;
 
-    for (final config in _requiredFieldConfigs) {
+    for (final config in _allRequiredFieldConfigs) {
       final existingField = _findFieldForConfig(existingFields, config);
 
       if (existingField != null) {
@@ -1899,7 +1942,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       ) {
     final result = <String, _SurveyTypeField>{};
 
-    for (final config in _requiredFieldConfigs) {
+    for (final config in _allRequiredFieldConfigs) {
       final field = _findFieldForConfig(fields, config);
 
       if (field != null) {
@@ -2370,16 +2413,98 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     );
   }
 
+  String _getAutoAddressNameValue() {
+    final selectedMarket = _selectedLovValues["market_name"];
+    final marketName = selectedMarket?.lovItemName.trim() ?? "";
+
+    if (marketName.isNotEmpty) {
+      return marketName;
+    }
+
+    return "N/A";
+  }
+
+  Map<String, dynamic> _buildFieldValueMap({
+    required _RequiredFieldConfig config,
+    required _SurveyTypeField? field,
+    required String value,
+    _LovItem? selectedLov,
+  }) {
+    return {
+      "ID": field?.id ?? "",
+      "SURVEY_TYPE_ID": field?.surveyTypeId ?? _selectedSurveyTypeId ?? "",
+      "SEQN_NO": field?.sequenceNo ?? "",
+      "LABEL_NAME": field?.labelName ?? config.labelName,
+      "FIELD_NAME": field?.fieldName ?? config.fieldName,
+      "FIELD_TYPE": field?.fieldType ?? config.fieldType,
+      "FIELD_API_NAME": field?.fieldApiName ?? config.fieldApiName,
+      "VALUE": value,
+      if (config.isLov) ...{
+        "LOV_ID": selectedLov?.lovId ?? "",
+        "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
+        "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
+      },
+    };
+  }
+
+  _SurveyTypeField? _findHiddenAddressNameField() {
+    final mappedField = _fieldByConfigKey(_hiddenAddressNameConfig.key);
+
+    if (mappedField != null) {
+      return mappedField;
+    }
+
+    return _findFieldForConfig(
+      _surveyFieldList,
+      _hiddenAddressNameConfig,
+    );
+  }
+
+  String _getSelectedLovItemNameByKey(String key) {
+    return _selectedLovValues[key]?.lovItemName.trim() ?? "";
+  }
+
+  Map<String, dynamic> _buildDirectSaveFields() {
+    final marketName = _getSelectedLovItemNameByKey("market_name");
+    final companyName = _getSelectedLovItemNameByKey("company_name");
+    final productName = _getSelectedLovItemNameByKey("product_name");
+    final addressName = _getAutoAddressNameValue();
+    final marketShare = _marketShareController.text.trim();
+    final marketSize = _marketSizeController.text.trim();
+
+    return {
+      // Different ORDS handlers sometimes read different naming styles.
+      // Extra JSON keys are ignored by APEX_JSON when not used.
+      "MARKET_NAME": marketName,
+      "marketName": marketName,
+      "market_name": marketName,
+      "COMPANY_NAME": companyName,
+      "companyName": companyName,
+      "company_name": companyName,
+      "PRODUCT_NAME": productName,
+      "productName": productName,
+      "product_name": productName,
+      "ADDRESS_NAME": addressName,
+      "addressName": addressName,
+      "address_name": addressName,
+      "Address Name": addressName,
+      "MARKET_SHARE": marketShare,
+      "marketShare": marketShare,
+      "market_share": marketShare,
+      "MARKET_SIZE": marketSize,
+      "marketSize": marketSize,
+      "market_size": marketSize,
+    };
+  }
+
   List<Map<String, dynamic>> _buildFieldValues() {
-    return _requiredFieldConfigs.map((config) {
+    final values = _requiredFieldConfigs.map((config) {
       final field = _fieldByConfigKey(config.key);
       final selectedLov = _selectedLovValues[config.key];
 
       String value = "";
 
-      if (config.key == "address_name") {
-        value = _addressNameController.text.trim();
-      } else if (config.key == "market_share") {
+      if (config.key == "market_share") {
         value = _marketShareController.text.trim();
       } else if (config.key == "market_size") {
         value = _marketSizeController.text.trim();
@@ -2387,22 +2512,29 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
         value = selectedLov?.lovItemName.trim() ?? "";
       }
 
-      return {
-        "ID": field?.id ?? "",
-        "SURVEY_TYPE_ID": field?.surveyTypeId ?? _selectedSurveyTypeId ?? "",
-        "SEQN_NO": field?.sequenceNo ?? "",
-        "LABEL_NAME": field?.labelName ?? config.labelName,
-        "FIELD_NAME": field?.fieldName ?? config.fieldName,
-        "FIELD_TYPE": field?.fieldType ?? config.fieldType,
-        "FIELD_API_NAME": field?.fieldApiName ?? config.fieldApiName,
-        "VALUE": value,
-        if (config.isLov) ...{
-          "LOV_ID": selectedLov?.lovId ?? "",
-          "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
-          "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
-        },
-      };
+      return _buildFieldValueMap(
+        config: config,
+        field: field,
+        value: value,
+        selectedLov: selectedLov,
+      );
     }).toList();
+
+    // Address Name UI theke remove kora hoyeche,
+    // kintu backend validation ekhono Address Name expect korche.
+    // Tai hidden value hishebe selected Market Name pathano hocche.
+    final addressNameValue = _getAutoAddressNameValue();
+    final addressField = _findHiddenAddressNameField();
+
+    values.add(
+      _buildFieldValueMap(
+        config: _hiddenAddressNameConfig,
+        field: addressField,
+        value: addressNameValue,
+      ),
+    );
+
+    return values;
   }
 
   Future<void> _saveData() async {
@@ -2419,11 +2551,14 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     try {
       FocusScope.of(context).unfocus();
 
+      final directFields = _buildDirectSaveFields();
+
       final body = {
         "SURVEY_TYPE_ID": _selectedSurveyTypeId ?? "",
         "SURVEY_TYPE_NAME": _selectedSurveyTypeName ?? "",
         "USER_ID": _createdBy,
         "CREATED_BY": _createdBy,
+        ...directFields,
         "FIELD_VALUES": _buildFieldValues(),
       };
 
@@ -2469,7 +2604,6 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   void _clearForm() {
     setState(() {
       _selectedLovValues.clear();
-      _addressNameController.clear();
       _marketShareController.clear();
       _marketSizeController.clear();
     });
@@ -2512,18 +2646,13 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
                 const SizedBox(height: 14),
                 _buildLovField(_requiredFieldConfigs[2]),
                 const SizedBox(height: 14),
-                _buildTextField(
-                  config: _requiredFieldConfigs[3],
-                  controller: _addressNameController,
-                ),
-                const SizedBox(height: 14),
                 _buildNumberField(
-                  config: _requiredFieldConfigs[4],
+                  config: _requiredFieldConfigs[3],
                   controller: _marketShareController,
                 ),
                 const SizedBox(height: 14),
                 _buildNumberField(
-                  config: _requiredFieldConfigs[5],
+                  config: _requiredFieldConfigs[4],
                   controller: _marketSizeController,
                 ),
                 const SizedBox(height: 24),
@@ -2652,42 +2781,6 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildTextField({
-    required _RequiredFieldConfig config,
-    required TextEditingController controller,
-  }) {
-    final field = _fieldByConfigKey(config.key);
-
-    return TextFormField(
-      controller: controller,
-      enabled: !_isPageBusy,
-      keyboardType: TextInputType.text,
-      textInputAction: TextInputAction.next,
-      decoration: InputDecoration(
-        labelText: config.labelName,
-        hintText: "Enter ${config.labelName}",
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
-      ),
-      validator: (value) {
-        if (field == null) {
-          return "${config.labelName} field not ready.";
-        }
-
-        final text = value?.trim() ?? "";
-
-        if (text.isEmpty) {
-          return "${config.labelName} is required.";
-        }
-
-        return null;
-      },
     );
   }
 
