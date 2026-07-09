@@ -1,4 +1,5 @@
 //
+//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -42,7 +43,7 @@
 //       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
 //
 //   static const String _surveyDetailSaveApiUrl ="https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
-//       // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
+//   // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
 //   //
 //   /// TODO: Logged user id dynamic korte chaile ekhane user id pass korbe.
 //   static const String _createdBy = "506618";
@@ -75,13 +76,6 @@
 //       fieldApiName: "product_name",
 //     ),
 //     _RequiredFieldConfig(
-//       key: "address_name",
-//       labelName: "Address Name",
-//       fieldName: "Address Name",
-//       fieldType: "text",
-//       fieldApiName: "address_name",
-//     ),
-//     _RequiredFieldConfig(
 //       key: "market_share",
 //       labelName: "Market Share",
 //       fieldName: "Market Share",
@@ -97,7 +91,23 @@
 //     ),
 //   ];
 //
-//   final TextEditingController _addressNameController = TextEditingController();
+//   // UI theke Address Name remove kora hoise.
+//   // But backend API ekhono Address Name required korte pare.
+//   // Tai hidden payload hishebe Market Name ke Address Name value hishebe pathano hocche.
+//   static const _RequiredFieldConfig _hiddenAddressNameConfig =
+//   _RequiredFieldConfig(
+//     key: "address_name",
+//     labelName: "Address Name",
+//     fieldName: "Address Name",
+//     fieldType: "text",
+//     fieldApiName: "address_name",
+//   );
+//
+//   static const List<_RequiredFieldConfig> _allRequiredFieldConfigs = [
+//     ..._requiredFieldConfigs,
+//     _hiddenAddressNameConfig,
+//   ];
+//
 //   final TextEditingController _marketShareController = TextEditingController();
 //   final TextEditingController _marketSizeController = TextEditingController();
 //   final TextEditingController _addLovItemNameController =
@@ -138,7 +148,6 @@
 //
 //   @override
 //   void dispose() {
-//     _addressNameController.dispose();
 //     _marketShareController.dispose();
 //     _marketSizeController.dispose();
 //     _addLovItemNameController.dispose();
@@ -174,7 +183,6 @@
 //       _selectedSurveyTypeId = null;
 //       _selectedSurveyTypeName = null;
 //       _selectedLovValues.clear();
-//       _addressNameController.clear();
 //       _marketShareController.clear();
 //       _marketSizeController.clear();
 //     });
@@ -413,7 +421,7 @@
 //   }) async {
 //     bool createdAnyField = false;
 //
-//     for (final config in _requiredFieldConfigs) {
+//     for (final config in _allRequiredFieldConfigs) {
 //       final existingField = _findFieldForConfig(existingFields, config);
 //
 //       if (existingField != null) {
@@ -449,7 +457,7 @@
 //       ) {
 //     final result = <String, _SurveyTypeField>{};
 //
-//     for (final config in _requiredFieldConfigs) {
+//     for (final config in _allRequiredFieldConfigs) {
 //       final field = _findFieldForConfig(fields, config);
 //
 //       if (field != null) {
@@ -920,16 +928,98 @@
 //     );
 //   }
 //
+//   String _getAutoAddressNameValue() {
+//     final selectedMarket = _selectedLovValues["market_name"];
+//     final marketName = selectedMarket?.lovItemName.trim() ?? "";
+//
+//     if (marketName.isNotEmpty) {
+//       return marketName;
+//     }
+//
+//     return "N/A";
+//   }
+//
+//   Map<String, dynamic> _buildFieldValueMap({
+//     required _RequiredFieldConfig config,
+//     required _SurveyTypeField? field,
+//     required String value,
+//     _LovItem? selectedLov,
+//   }) {
+//     return {
+//       "ID": field?.id ?? "",
+//       "SURVEY_TYPE_ID": field?.surveyTypeId ?? _selectedSurveyTypeId ?? "",
+//       "SEQN_NO": field?.sequenceNo ?? "",
+//       "LABEL_NAME": field?.labelName ?? config.labelName,
+//       "FIELD_NAME": field?.fieldName ?? config.fieldName,
+//       "FIELD_TYPE": field?.fieldType ?? config.fieldType,
+//       "FIELD_API_NAME": field?.fieldApiName ?? config.fieldApiName,
+//       "VALUE": value,
+//       if (config.isLov) ...{
+//         "LOV_ID": selectedLov?.lovId ?? "",
+//         "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
+//         "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
+//       },
+//     };
+//   }
+//
+//   _SurveyTypeField? _findHiddenAddressNameField() {
+//     final mappedField = _fieldByConfigKey(_hiddenAddressNameConfig.key);
+//
+//     if (mappedField != null) {
+//       return mappedField;
+//     }
+//
+//     return _findFieldForConfig(
+//       _surveyFieldList,
+//       _hiddenAddressNameConfig,
+//     );
+//   }
+//
+//   String _getSelectedLovItemNameByKey(String key) {
+//     return _selectedLovValues[key]?.lovItemName.trim() ?? "";
+//   }
+//
+//   Map<String, dynamic> _buildDirectSaveFields() {
+//     final marketName = _getSelectedLovItemNameByKey("market_name");
+//     final companyName = _getSelectedLovItemNameByKey("company_name");
+//     final productName = _getSelectedLovItemNameByKey("product_name");
+//     final addressName = _getAutoAddressNameValue();
+//     final marketShare = _marketShareController.text.trim();
+//     final marketSize = _marketSizeController.text.trim();
+//
+//     return {
+//       // Different ORDS handlers sometimes read different naming styles.
+//       // Extra JSON keys are ignored by APEX_JSON when not used.
+//       "MARKET_NAME": marketName,
+//       "marketName": marketName,
+//       "market_name": marketName,
+//       "COMPANY_NAME": companyName,
+//       "companyName": companyName,
+//       "company_name": companyName,
+//       "PRODUCT_NAME": productName,
+//       "productName": productName,
+//       "product_name": productName,
+//       "ADDRESS_NAME": addressName,
+//       "addressName": addressName,
+//       "address_name": addressName,
+//       "Address Name": addressName,
+//       "MARKET_SHARE": marketShare,
+//       "marketShare": marketShare,
+//       "market_share": marketShare,
+//       "MARKET_SIZE": marketSize,
+//       "marketSize": marketSize,
+//       "market_size": marketSize,
+//     };
+//   }
+//
 //   List<Map<String, dynamic>> _buildFieldValues() {
-//     return _requiredFieldConfigs.map((config) {
+//     final values = _requiredFieldConfigs.map((config) {
 //       final field = _fieldByConfigKey(config.key);
 //       final selectedLov = _selectedLovValues[config.key];
 //
 //       String value = "";
 //
-//       if (config.key == "address_name") {
-//         value = _addressNameController.text.trim();
-//       } else if (config.key == "market_share") {
+//       if (config.key == "market_share") {
 //         value = _marketShareController.text.trim();
 //       } else if (config.key == "market_size") {
 //         value = _marketSizeController.text.trim();
@@ -937,22 +1027,29 @@
 //         value = selectedLov?.lovItemName.trim() ?? "";
 //       }
 //
-//       return {
-//         "ID": field?.id ?? "",
-//         "SURVEY_TYPE_ID": field?.surveyTypeId ?? _selectedSurveyTypeId ?? "",
-//         "SEQN_NO": field?.sequenceNo ?? "",
-//         "LABEL_NAME": field?.labelName ?? config.labelName,
-//         "FIELD_NAME": field?.fieldName ?? config.fieldName,
-//         "FIELD_TYPE": field?.fieldType ?? config.fieldType,
-//         "FIELD_API_NAME": field?.fieldApiName ?? config.fieldApiName,
-//         "VALUE": value,
-//         if (config.isLov) ...{
-//           "LOV_ID": selectedLov?.lovId ?? "",
-//           "LOV_ITEM_NO": selectedLov?.lovItemNo ?? "",
-//           "LOV_ITEM_NAME": selectedLov?.lovItemName ?? "",
-//         },
-//       };
+//       return _buildFieldValueMap(
+//         config: config,
+//         field: field,
+//         value: value,
+//         selectedLov: selectedLov,
+//       );
 //     }).toList();
+//
+//     // Address Name UI theke remove kora hoyeche,
+//     // kintu backend validation ekhono Address Name expect korche.
+//     // Tai hidden value hishebe selected Market Name pathano hocche.
+//     final addressNameValue = _getAutoAddressNameValue();
+//     final addressField = _findHiddenAddressNameField();
+//
+//     values.add(
+//       _buildFieldValueMap(
+//         config: _hiddenAddressNameConfig,
+//         field: addressField,
+//         value: addressNameValue,
+//       ),
+//     );
+//
+//     return values;
 //   }
 //
 //   Future<void> _saveData() async {
@@ -969,11 +1066,14 @@
 //     try {
 //       FocusScope.of(context).unfocus();
 //
+//       final directFields = _buildDirectSaveFields();
+//
 //       final body = {
 //         "SURVEY_TYPE_ID": _selectedSurveyTypeId ?? "",
 //         "SURVEY_TYPE_NAME": _selectedSurveyTypeName ?? "",
 //         "USER_ID": _createdBy,
 //         "CREATED_BY": _createdBy,
+//         ...directFields,
 //         "FIELD_VALUES": _buildFieldValues(),
 //       };
 //
@@ -1019,7 +1119,6 @@
 //   void _clearForm() {
 //     setState(() {
 //       _selectedLovValues.clear();
-//       _addressNameController.clear();
 //       _marketShareController.clear();
 //       _marketSizeController.clear();
 //     });
@@ -1062,18 +1161,13 @@
 //                 const SizedBox(height: 14),
 //                 _buildLovField(_requiredFieldConfigs[2]),
 //                 const SizedBox(height: 14),
-//                 _buildTextField(
-//                   config: _requiredFieldConfigs[3],
-//                   controller: _addressNameController,
-//                 ),
-//                 const SizedBox(height: 14),
 //                 _buildNumberField(
-//                   config: _requiredFieldConfigs[4],
+//                   config: _requiredFieldConfigs[3],
 //                   controller: _marketShareController,
 //                 ),
 //                 const SizedBox(height: 14),
 //                 _buildNumberField(
-//                   config: _requiredFieldConfigs[5],
+//                   config: _requiredFieldConfigs[4],
 //                   controller: _marketSizeController,
 //                 ),
 //                 const SizedBox(height: 24),
@@ -1202,42 +1296,6 @@
 //           ),
 //         ),
 //       ],
-//     );
-//   }
-//
-//   Widget _buildTextField({
-//     required _RequiredFieldConfig config,
-//     required TextEditingController controller,
-//   }) {
-//     final field = _fieldByConfigKey(config.key);
-//
-//     return TextFormField(
-//       controller: controller,
-//       enabled: !_isPageBusy,
-//       keyboardType: TextInputType.text,
-//       textInputAction: TextInputAction.next,
-//       decoration: InputDecoration(
-//         labelText: config.labelName,
-//         hintText: "Enter ${config.labelName}",
-//         border: const OutlineInputBorder(),
-//         contentPadding: const EdgeInsets.symmetric(
-//           horizontal: 12,
-//           vertical: 12,
-//         ),
-//       ),
-//       validator: (value) {
-//         if (field == null) {
-//           return "${config.labelName} field not ready.";
-//         }
-//
-//         final text = value?.trim() ?? "";
-//
-//         if (text.isEmpty) {
-//           return "${config.labelName} is required.";
-//         }
-//
-//         return null;
-//       },
 //     );
 //   }
 //
@@ -1484,7 +1542,6 @@
 
 
 
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1527,7 +1584,12 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   static const String _lovItemPutApiUrl =
       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
 
-  static const String _surveyDetailSaveApiUrl ="https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+  static const String _surveyDetailSaveApiUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+
+  static const String _marketListGetApiUrl =
+      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+
   // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
   //
   /// TODO: Logged user id dynamic korte chaile ekhane user id pass korbe.
@@ -1604,6 +1666,9 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   final Map<String, _SurveyTypeField> _fieldByKey = {};
   final Map<String, _LovItem> _selectedLovValues = {};
 
+  final List<_MarketListItem> _marketList = [];
+  _MarketListItem? _selectedMarket;
+
   final Set<String> _createdFieldRequestKeys = {};
 
   String? _selectedSurveyTypeId;
@@ -1612,8 +1677,10 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   bool _isLoadingPage = false;
   bool _isSaving = false;
   bool _isAddingLovItem = false;
+  bool _isLoadingMarketList = false;
 
   String? _pageError;
+  String? _marketListError;
 
   ButtonStyle get _positiveButtonStyle {
     return ElevatedButton.styleFrom(
@@ -1627,7 +1694,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadPageData();
+      _refreshPageData();
     });
   }
 
@@ -1656,6 +1723,13 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
         description.contains("marketsurvay");
   }
 
+  Future<void> _refreshPageData() async {
+    await Future.wait([
+      _loadPageData(),
+      _loadMarketList(),
+    ]);
+  }
+
   Future<void> _loadPageData() async {
     if (_isLoadingPage) return;
 
@@ -1668,6 +1742,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       _selectedSurveyTypeId = null;
       _selectedSurveyTypeName = null;
       _selectedLovValues.clear();
+      _selectedMarket = null;
       _marketShareController.clear();
       _marketSizeController.clear();
     });
@@ -1731,6 +1806,117 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       setState(() {
         _isLoadingPage = false;
         _pageError = "Page data load failed: $e";
+      });
+    }
+  }
+
+  Future<void> _loadMarketList() async {
+    if (_isLoadingMarketList) return;
+
+    setState(() {
+      _isLoadingMarketList = true;
+      _marketListError = null;
+    });
+
+    try {
+      final uri = Uri.parse(_marketListGetApiUrl).replace(
+        queryParameters: {
+          "p_user_id": _createdBy,
+        },
+      );
+
+      debugPrint("========== MARKET LIST GET API START ==========");
+      debugPrint("GET URL: $uri");
+
+      final response = await http
+          .get(
+        uri,
+        headers: const {
+          "Accept": "application/json",
+        },
+      )
+          .timeout(const Duration(seconds: 30));
+
+      debugPrint("Market List Status Code: ${response.statusCode}");
+      debugPrint("Market List Response Body: ${response.body}");
+      debugPrint("========== MARKET LIST GET API END ==========");
+
+      if (response.statusCode != 200) {
+        throw Exception(
+          "Market list API failed. Status: ${response.statusCode}",
+        );
+      }
+
+      if (response.body.trim().isEmpty) {
+        throw Exception("Market list API returned empty response.");
+      }
+
+      final responseText = response.body.trim().toLowerCase();
+
+      if (responseText.startsWith("<!doctype html") ||
+          responseText.startsWith("<html")) {
+        throw Exception(
+          "Server returned HTML error page. Please check ORDS GET API.",
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception("Invalid market list API response format.");
+      }
+
+      final apiStatusCode = decoded["status_code"]?.toString();
+
+      if (apiStatusCode != "200") {
+        throw Exception(
+          decoded["error_message"]?.toString() ??
+              decoded["message"]?.toString() ??
+              "Market list load failed.",
+        );
+      }
+
+      final rawList = decoded["market_list"] ??
+          decoded["marketList"] ??
+          decoded["data"];
+
+      if (rawList is! List) {
+        throw Exception("market_list not found in API response.");
+      }
+
+      final list = rawList
+          .where((item) => item is Map)
+          .map((item) {
+        return _MarketListItem.fromJson(
+          Map<String, dynamic>.from(item as Map),
+        );
+      })
+          .where((item) => item.marketName.trim().isNotEmpty)
+          .toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        _marketList
+          ..clear()
+          ..addAll(list);
+
+        if (_selectedMarket != null &&
+            !_marketList.any((item) => item.id == _selectedMarket!.id)) {
+          _selectedMarket = null;
+        }
+
+        _isLoadingMarketList = false;
+      });
+    } catch (e, s) {
+      debugPrint("Market list load error: $e");
+      debugPrint("$s");
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingMarketList = false;
+        _marketListError = "Market list load failed: $e";
       });
     }
   }
@@ -2414,8 +2600,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   }
 
   String _getAutoAddressNameValue() {
-    final selectedMarket = _selectedLovValues["market_name"];
-    final marketName = selectedMarket?.lovItemName.trim() ?? "";
+    final marketName = _selectedMarket?.marketName.trim() ?? "";
 
     if (marketName.isNotEmpty) {
       return marketName;
@@ -2461,10 +2646,15 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   }
 
   String _getSelectedLovItemNameByKey(String key) {
+    if (key == "market_name") {
+      return _selectedMarket?.marketName.trim() ?? "";
+    }
+
     return _selectedLovValues[key]?.lovItemName.trim() ?? "";
   }
 
   Map<String, dynamic> _buildDirectSaveFields() {
+    final marketId = _selectedMarket?.id.trim() ?? "";
     final marketName = _getSelectedLovItemNameByKey("market_name");
     final companyName = _getSelectedLovItemNameByKey("company_name");
     final productName = _getSelectedLovItemNameByKey("product_name");
@@ -2475,6 +2665,14 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     return {
       // Different ORDS handlers sometimes read different naming styles.
       // Extra JSON keys are ignored by APEX_JSON when not used.
+      "MARKET_ID": marketId,
+      "marketId": marketId,
+      "marketID": marketId,
+      "market_id": marketId,
+      "marketid": marketId,
+      "P_MARKET_ID": marketId,
+      "p_market_id": marketId,
+      "Market ID": marketId,
       "MARKET_NAME": marketName,
       "marketName": marketName,
       "market_name": marketName,
@@ -2488,6 +2686,18 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       "addressName": addressName,
       "address_name": addressName,
       "Address Name": addressName,
+      "FULL_ADDRESS": _selectedMarket?.fullAddress ?? "",
+      "fullAddress": _selectedMarket?.fullAddress ?? "",
+      "LATITUDE": _selectedMarket?.latitude ?? "",
+      "latitude": _selectedMarket?.latitude ?? "",
+      "LONGITUDE": _selectedMarket?.longitude ?? "",
+      "longitude": _selectedMarket?.longitude ?? "",
+      "DISTRICT_NAME": _selectedMarket?.districtName ?? "",
+      "districtName": _selectedMarket?.districtName ?? "",
+      "THANA_NAME": _selectedMarket?.thanaName ?? "",
+      "thanaName": _selectedMarket?.thanaName ?? "",
+      "SALES_ZONE": _selectedMarket?.salesZone ?? "",
+      "salesZone": _selectedMarket?.salesZone ?? "",
       "MARKET_SHARE": marketShare,
       "marketShare": marketShare,
       "market_share": marketShare,
@@ -2500,11 +2710,28 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   List<Map<String, dynamic>> _buildFieldValues() {
     final values = _requiredFieldConfigs.map((config) {
       final field = _fieldByConfigKey(config.key);
-      final selectedLov = _selectedLovValues[config.key];
+      _LovItem? selectedLov = _selectedLovValues[config.key];
 
       String value = "";
 
-      if (config.key == "market_share") {
+      if (config.key == "market_name") {
+        final marketId = _selectedMarket?.id.trim() ?? "";
+        final marketName = _selectedMarket?.marketName.trim() ?? "";
+        value = marketName;
+
+        // Market Name এখন APPS.OPM392_SURVEY_MASTER table থেকে আসে, LOV table থেকে না।
+        // কিন্তু পুরোনো save API যদি FIELD_VALUES এর LOV_ID/LOV_ITEM_NO থেকে MARKET_ID পড়ে,
+        // তাহলে MARKET_ID null হবে। তাই selected market id কে LOV_ID/LOV_ITEM_NO হিসেবেও পাঠানো হচ্ছে।
+        if (marketId.isNotEmpty || marketName.isNotEmpty) {
+          selectedLov = _LovItem(
+            lovId: marketId,
+            fieldApiName: "market_name",
+            lovItemNo: marketId,
+            lovItemName: marketName,
+            active: "Y",
+          );
+        }
+      } else if (config.key == "market_share") {
         value = _marketShareController.text.trim();
       } else if (config.key == "market_size") {
         value = _marketSizeController.text.trim();
@@ -2512,12 +2739,21 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
         value = selectedLov?.lovItemName.trim() ?? "";
       }
 
-      return _buildFieldValueMap(
+      final map = _buildFieldValueMap(
         config: config,
         field: field,
         value: value,
         selectedLov: selectedLov,
       );
+
+      if (config.key == "market_name") {
+        final marketId = _selectedMarket?.id.trim() ?? "";
+        map["MARKET_ID"] = marketId;
+        map["marketId"] = marketId;
+        map["market_id"] = marketId;
+      }
+
+      return map;
     }).toList();
 
     // Address Name UI theke remove kora hoyeche,
@@ -2541,6 +2777,18 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     if (_isSaving) return;
 
     if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    if (_selectedMarket == null || _selectedMarket!.id.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Market ID not found. Please reload and select market again.",
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
       return;
     }
 
@@ -2604,6 +2852,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   void _clearForm() {
     setState(() {
       _selectedLovValues.clear();
+      _selectedMarket = null;
       _marketShareController.clear();
       _marketSizeController.clear();
     });
@@ -2623,7 +2872,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       appBar: CommonAppBar(appBartitle: "opm45"+widget.fromName),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _loadPageData,
+          onRefresh: _refreshPageData,
           child: Form(
             key: _formKey,
             child: ListView(
@@ -2639,8 +2888,19 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 28),
-                _buildLovField(_requiredFieldConfigs[0]),
+                const SizedBox(height: 18),
+                if (_isLoadingPage) ...[
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 12),
+                ],
+                if (_pageError != null) ...[
+                  _buildErrorCard(
+                    message: _pageError!,
+                    onRetry: _loadPageData,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                _buildMarketNameDropdown(),
                 const SizedBox(height: 14),
                 _buildLovField(_requiredFieldConfigs[1]),
                 const SizedBox(height: 14),
@@ -2689,6 +2949,211 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMarketNameDropdown() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<_MarketListItem>(
+          value: _selectedMarket,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: "Market Name",
+            hintText: _isLoadingMarketList
+                ? "Market loading..."
+                : _marketList.isEmpty
+                ? "No market found"
+                : "Select Market Name",
+            border: const OutlineInputBorder(),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
+            suffixIcon: _isLoadingMarketList
+                ? const Padding(
+              padding: EdgeInsets.all(14),
+              child: SizedBox(
+                height: 18,
+                width: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+                : IconButton(
+              tooltip: "Reload Market List",
+              icon: const Icon(Icons.refresh),
+              onPressed: _loadMarketList,
+            ),
+          ),
+          items: _marketList.map((market) {
+            return DropdownMenuItem<_MarketListItem>(
+              value: market,
+              child: Text(
+                market.marketName,
+                overflow: TextOverflow.ellipsis,
+              ),
+            );
+          }).toList(),
+          onChanged: (_isPageBusy || _isLoadingMarketList || _marketList.isEmpty)
+              ? null
+              : (value) {
+            if (value == null) return;
+
+            setState(() {
+              _selectedMarket = value;
+            });
+
+            debugPrint(
+              "Selected Market => "
+                  "ID: ${value.id}, "
+                  "MARKET_NAME: ${value.marketName}, "
+                  "SALES_ZONE: ${value.salesZone}",
+            );
+          },
+          validator: (value) {
+            if (_isLoadingMarketList) {
+              return "Market list is loading. Please wait.";
+            }
+
+            if (_marketListError != null) {
+              return "Market list load failed. Please reload.";
+            }
+
+            if (value == null) {
+              return "Market Name is required.";
+            }
+
+            if (value.id.trim().isEmpty) {
+              return "Market ID not found. Please reload market list.";
+            }
+
+            return null;
+          },
+        ),
+        if (_marketListError != null) ...[
+          const SizedBox(height: 8),
+          _buildErrorCard(
+            message: _marketListError!,
+            onRetry: _loadMarketList,
+          ),
+        ],
+        // if (_selectedMarket != null) ...[
+        //   const SizedBox(height: 8),
+        //   _buildSelectedMarketInfo(_selectedMarket!),
+        // ],
+      ],
+    );
+  }
+
+  // Widget _buildSelectedMarketInfo(_MarketListItem market) {
+  //   return Container(
+  //     padding: const EdgeInsets.all(12),
+  //     decoration: BoxDecoration(
+  //       color: Colors.green.shade50,
+  //       borderRadius: BorderRadius.circular(8),
+  //       border: Border.all(color: Colors.green.shade200),
+  //     ),
+  //     child: Column(
+  //       crossAxisAlignment: CrossAxisAlignment.start,
+  //       children: [
+  //         _buildInfoRow(
+  //           label: "Market ID",
+  //           value: market.id,
+  //         ),
+  //         _buildInfoRow(
+  //           label: "Address",
+  //           value: market.fullAddress,
+  //         ),
+  //         _buildInfoRow(
+  //           label: "District",
+  //           value: market.districtName,
+  //         ),
+  //         _buildInfoRow(
+  //           label: "Thana",
+  //           value: market.thanaName,
+  //         ),
+  //         _buildInfoRow(
+  //           label: "Sales Zone",
+  //           value: market.salesZone,
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
+
+  Widget _buildInfoRow({
+    required String label,
+    required String value,
+  }) {
+    final displayValue = value.trim().isEmpty ? "N/A" : value.trim();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 82,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              displayValue,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorCard({
+    required String message,
+    required VoidCallback onRetry,
+  }) {
+    return Card(
+      color: Colors.red.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.error_outline, color: Colors.red.shade700),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: TextStyle(
+                      color: Colors.red.shade800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(Icons.refresh),
+                label: const Text("Retry"),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -2818,6 +3283,114 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
         return null;
       },
     );
+  }
+}
+
+class _MarketListItem {
+  final String id;
+  final String userId;
+  final String marketName;
+  final String fullAddress;
+  final String latitude;
+  final String longitude;
+  final String districtName;
+  final String thanaName;
+  final String inactive;
+  final String inactiveId;
+  final String salesZone;
+  final String salesZoneId;
+  final String createdBy;
+  final String createdAt;
+  final String status;
+
+  const _MarketListItem({
+    required this.id,
+    required this.userId,
+    required this.marketName,
+    required this.fullAddress,
+    required this.latitude,
+    required this.longitude,
+    required this.districtName,
+    required this.thanaName,
+    required this.inactive,
+    required this.inactiveId,
+    required this.salesZone,
+    required this.salesZoneId,
+    required this.createdBy,
+    required this.createdAt,
+    required this.status,
+  });
+
+  static String _read(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final value = json[key];
+
+      if (value != null) {
+        final text = value.toString().trim();
+
+        if (text.isNotEmpty) {
+          return text;
+        }
+      }
+    }
+
+    return "";
+  }
+
+  factory _MarketListItem.fromJson(Map<String, dynamic> json) {
+    return _MarketListItem(
+      id: _read(json, [
+        "id",
+        "ID",
+        "marketId",
+        "MARKET_ID",
+        "market_id",
+        "marketID",
+        "MARKETID",
+        "marketid",
+        "p_market_id",
+        "P_MARKET_ID",
+      ]),
+      userId: _read(json, ["userId", "USER_ID", "user_id"]),
+      marketName: _read(json, ["marketName", "MARKET_NAME", "market_name"]),
+      fullAddress: _read(json, ["fullAddress", "FULL_ADDRESS", "full_address"]),
+      latitude: _read(json, ["latitude", "LATITUDE"]),
+      longitude: _read(json, ["longitude", "LONGITUDE"]),
+      districtName: _read(json, ["districtName", "DISTRICT_NAME", "district_name"]),
+      thanaName: _read(json, ["thanaName", "THANA_NAME", "thana_name"]),
+      inactive: _read(json, ["inactive", "INACTIVE"]),
+      inactiveId: _read(json, ["inactiveId", "INACTIVE_ID", "inactive_id"]),
+      salesZone: _read(json, ["salesZone", "SALES_ZONE", "sales_zone"]),
+      salesZoneId: _read(json, ["salesZoneId", "SALES_ZONE_ID", "sales_zone_id"]),
+      createdBy: _read(json, ["createdBy", "CREATED_BY", "created_by"]),
+      createdAt: _read(json, ["createdAt", "CREATED_AT", "created_at"]),
+      status: _read(json, ["status", "STATUS"]),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+
+    if (other is! _MarketListItem) return false;
+
+    if (id.trim().isNotEmpty && other.id.trim().isNotEmpty) {
+      return other.id == id;
+    }
+
+    return other.marketName == marketName &&
+        other.fullAddress == fullAddress &&
+        other.latitude == latitude &&
+        other.longitude == longitude;
+  }
+
+  @override
+  int get hashCode {
+    if (id.trim().isNotEmpty) {
+      return id.hashCode;
+    }
+
+    return Object.hash(marketName, fullAddress, latitude, longitude);
   }
 }
 
