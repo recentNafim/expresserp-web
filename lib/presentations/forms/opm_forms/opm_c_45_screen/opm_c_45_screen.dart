@@ -2,9 +2,12 @@
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
+// import 'package:flutter_bloc/flutter_bloc.dart';
 // import 'package:http/http.dart' as http;
 //
+// import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 // import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 //
 // class OpmC45Screen extends StatelessWidget {
 //   const OpmC45Screen({super.key, required this.fromName});
@@ -32,6 +35,11 @@
 // class _OpmC45BodyState extends State<_OpmC45Body> {
 //   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 //
+//   late final UserInfoModel loggedUser;
+//
+//   static const String _userRoleApiUrl =
+//       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/user-role";
+//
 //   static const String _surveyTypeApiUrl =
 //       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
 //
@@ -48,9 +56,6 @@
 //       "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
 //
 //   // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
-//   //
-//   /// TODO: Logged user id dynamic korte chaile ekhane user id pass korbe.
-//   static const String _createdBy = "506618";
 //
 //   /// Jodi specific non-market survey type er under e field create korte chao,
 //   /// tahole ekhane SURVEY_TYPE_ID boshao.
@@ -71,6 +76,13 @@
 //       fieldName: "Company Name",
 //       fieldType: "lov",
 //       fieldApiName: "company_name",
+//     ),
+//     _RequiredFieldConfig(
+//       key: "product_category",
+//       labelName: "Product Category",
+//       fieldName: "Product Category",
+//       fieldType: "lov",
+//       fieldApiName: "product_category",
 //     ),
 //     _RequiredFieldConfig(
 //       key: "product_name",
@@ -95,9 +107,8 @@
 //     ),
 //   ];
 //
-//   // UI theke Address Name remove kora hoise.
-//   // But backend API ekhono Address Name required korte pare.
-//   // Tai hidden payload hishebe Market Name ke Address Name value hishebe pathano hocche.
+//   // UI theke address field hidden rakha hoyeche.
+//   // Selected market-er FULL_ADDRESS backend-er MARKET_FULL_ADDRESS column-e save hobe.
 //   static const _RequiredFieldConfig _hiddenAddressNameConfig =
 //   _RequiredFieldConfig(
 //     key: "address_name",
@@ -131,6 +142,10 @@
 //   String? _selectedSurveyTypeId;
 //   String? _selectedSurveyTypeName;
 //
+//   String? _roleCode;
+//   String? _roleError;
+//
+//   bool _isLoadingUserRole = false;
 //   bool _isLoadingPage = false;
 //   bool _isSaving = false;
 //   bool _isAddingLovItem = false;
@@ -138,6 +153,35 @@
 //
 //   String? _pageError;
 //   String? _marketListError;
+//
+//   String get _loggedUserId => loggedUser.userId.toString().trim();
+//
+//   String get _normalizedRole => (_roleCode ?? "").trim().toUpperCase();
+//
+//   bool get _isAdmin => _normalizedRole == "ADMIN";
+//
+//   bool get _isUser => _normalizedRole == "USER";
+//
+//   bool get _hasValidRole => _isAdmin || _isUser;
+//
+//   bool _ensureAdminPermission() {
+//     if (_isAdmin) return true;
+//
+//     ScaffoldMessenger.of(context).showSnackBar(
+//       const SnackBar(
+//         content: Text("Only admin can add dropdown items."),
+//         backgroundColor: Colors.red,
+//       ),
+//     );
+//
+//     return false;
+//   }
+//
+//   void _assertAdminPermission() {
+//     if (!_isAdmin) {
+//       throw StateError("Only admin can add dropdown items.");
+//     }
+//   }
 //
 //   ButtonStyle get _positiveButtonStyle {
 //     return ElevatedButton.styleFrom(
@@ -149,6 +193,8 @@
 //   @override
 //   void initState() {
 //     super.initState();
+//
+//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 //
 //     WidgetsBinding.instance.addPostFrameCallback((_) {
 //       _refreshPageData();
@@ -181,10 +227,115 @@
 //   }
 //
 //   Future<void> _refreshPageData() async {
+//     await _getUserRole();
+//
+//     if (!mounted || !_hasValidRole) return;
+//
 //     await Future.wait([
 //       _loadPageData(),
 //       _loadMarketList(),
 //     ]);
+//   }
+//
+//   Future<void> _getUserRole() async {
+//     if (_isLoadingUserRole) return;
+//
+//     final userId = _loggedUserId;
+//
+//     debugPrint("Logged User ID from Cubit: $userId");
+//
+//     if (userId.isEmpty || userId.toLowerCase() == "null") {
+//       if (!mounted) return;
+//
+//       setState(() {
+//         _roleCode = null;
+//         _roleError = "Logged user ID not found.";
+//         _isLoadingUserRole = false;
+//       });
+//       return;
+//     }
+//
+//     setState(() {
+//       _isLoadingUserRole = true;
+//       _roleError = null;
+//       _roleCode = null;
+//     });
+//
+//     final uri = Uri.parse(_userRoleApiUrl).replace(
+//       queryParameters: {
+//         "P_USER_ID": userId,
+//       },
+//     );
+//
+//     try {
+//       debugPrint("========== USER ROLE GET API START ==========");
+//       debugPrint("GET URL: $uri");
+//       debugPrint("USER ID FROM CUBIT: $userId");
+//
+//       final response = await http
+//           .get(
+//         uri,
+//         headers: const {
+//           "Accept": "application/json",
+//         },
+//       )
+//           .timeout(const Duration(seconds: 30));
+//
+//       debugPrint("User Role Status Code: ${response.statusCode}");
+//       debugPrint("User Role Response Body: ${response.body}");
+//       debugPrint("========== USER ROLE GET API END ==========");
+//
+//       if (response.body.trim().isEmpty) {
+//         throw Exception("User role API returned empty response.");
+//       }
+//
+//       final rawDecoded = jsonDecode(response.body);
+//
+//       if (rawDecoded is! Map<String, dynamic>) {
+//         throw Exception("Invalid user role API response format.");
+//       }
+//
+//       final apiStatusCode =
+//           rawDecoded["status_code"]?.toString().trim() ?? "";
+//
+//       if (response.statusCode != 200 || apiStatusCode != "200") {
+//         throw Exception(
+//           rawDecoded["error_message"]?.toString() ??
+//               rawDecoded["message"]?.toString() ??
+//               "User role load failed.",
+//         );
+//       }
+//
+//       final roleCode =
+//           rawDecoded["role_code"]?.toString().trim().toUpperCase() ??
+//               rawDecoded["ROLE_CODE"]?.toString().trim().toUpperCase() ??
+//               "";
+//
+//       if (roleCode != "ADMIN" && roleCode != "USER") {
+//         throw Exception("Invalid role received from API: $roleCode");
+//       }
+//
+//       if (!mounted) return;
+//
+//       setState(() {
+//         _roleCode = roleCode;
+//         _roleError = null;
+//         _isLoadingUserRole = false;
+//       });
+//
+//       debugPrint("Logged User Role: $_roleCode");
+//     } catch (e, s) {
+//       debugPrint("User role API error: $e");
+//       debugPrint("$s");
+//
+//       if (!mounted) return;
+//
+//       setState(() {
+//         _roleCode = null;
+//         _roleError = "User role load failed: $e";
+//         _isLoadingUserRole = false;
+//       });
+//     }
 //   }
 //
 //   Future<void> _loadPageData() async {
@@ -217,18 +368,33 @@
 //         surveyTypeId: selectedSurveyType.surveyTypeId,
 //       );
 //
-//       final fieldCreated = await _ensureRequiredFieldsExist(
-//         surveyTypeId: selectedSurveyType.surveyTypeId,
-//         existingFields: fields,
-//       );
-//
-//       if (fieldCreated) {
-//         fields = await _getSurveyTypeFieldListFromApi(
+//       if (_isAdmin) {
+//         final fieldCreated = await _ensureRequiredFieldsExist(
 //           surveyTypeId: selectedSurveyType.surveyTypeId,
+//           existingFields: fields,
 //         );
+//
+//         if (fieldCreated) {
+//           fields = await _getSurveyTypeFieldListFromApi(
+//             surveyTypeId: selectedSurveyType.surveyTypeId,
+//           );
+//         }
 //       }
 //
 //       final mappedFields = _mapRequiredFields(fields);
+//
+//       final missingFields = _allRequiredFieldConfigs
+//           .where((config) => !mappedFields.containsKey(config.key))
+//           .map((config) => config.labelName)
+//           .toList();
+//
+//       if (missingFields.isNotEmpty) {
+//         throw Exception(
+//           _isAdmin
+//               ? "Required fields could not be prepared: ${missingFields.join(", ")}"
+//               : "Required fields are not configured: ${missingFields.join(", ")}. Please contact admin.",
+//         );
+//       }
 //
 //       if (!mounted) return;
 //
@@ -278,7 +444,7 @@
 //     try {
 //       final uri = Uri.parse(_marketListGetApiUrl).replace(
 //         queryParameters: {
-//           "p_user_id": _createdBy,
+//           "p_user_id": _loggedUserId,
 //         },
 //       );
 //
@@ -469,6 +635,7 @@
 //     required String surveyTypeId,
 //   }) async {
 //     final body = {
+//       "USER_ID": _loggedUserId,
 //       "SURVEY_TYPE_ID": int.tryParse(surveyTypeId) ?? surveyTypeId,
 //     };
 //
@@ -644,7 +811,10 @@
 //     required String fieldApiName,
 //     required String active,
 //   }) async {
+//     _assertAdminPermission();
+//
 //     final body = {
+//       "USER_ID": _loggedUserId,
 //       "SURVEY_TYPE_ID": int.tryParse(surveyTypeId) ?? surveyTypeId,
 //       "LABEL_NAME": labelName,
 //       "FIELD_NAME": fieldName,
@@ -700,7 +870,10 @@
 //     required String lovItemName,
 //     String active = "Y",
 //   }) async {
+//     _assertAdminPermission();
+//
 //     final body = {
+//       "USER_ID": _loggedUserId,
 //       "FIELD_API_NAME": fieldApiName,
 //       "LOV_ITEM_NAME": lovItemName,
 //       "ACTIVE": active,
@@ -875,6 +1048,8 @@
 //     required _RequiredFieldConfig config,
 //     required _SurveyTypeField field,
 //   }) async {
+//     if (!_ensureAdminPermission()) return;
+//
 //     if (field.fieldApiName.trim().isEmpty) {
 //       ScaffoldMessenger.of(context).showSnackBar(
 //         SnackBar(
@@ -1056,14 +1231,8 @@
 //     );
 //   }
 //
-//   String _getAutoAddressNameValue() {
-//     final marketName = _selectedMarket?.marketName.trim() ?? "";
-//
-//     if (marketName.isNotEmpty) {
-//       return marketName;
-//     }
-//
-//     return "N/A";
+//   String _getSelectedMarketAddress() {
+//     return _selectedMarket?.fullAddress.trim() ?? "";
 //   }
 //
 //   Map<String, dynamic> _buildFieldValueMap({
@@ -1114,8 +1283,10 @@
 //     final marketId = _selectedMarket?.id.trim() ?? "";
 //     final marketName = _getSelectedLovItemNameByKey("market_name");
 //     final companyName = _getSelectedLovItemNameByKey("company_name");
+//     final productCategory =
+//     _getSelectedLovItemNameByKey("product_category");
 //     final productName = _getSelectedLovItemNameByKey("product_name");
-//     final addressName = _getAutoAddressNameValue();
+//     final marketAddress = _getSelectedMarketAddress();
 //     final marketShare = _marketShareController.text.trim();
 //     final marketSize = _marketSizeController.text.trim();
 //
@@ -1136,15 +1307,26 @@
 //       "COMPANY_NAME": companyName,
 //       "companyName": companyName,
 //       "company_name": companyName,
+//       "PRODUCT_CATEGORY": productCategory,
+//       "productCategory": productCategory,
+//       "product_category": productCategory,
 //       "PRODUCT_NAME": productName,
 //       "productName": productName,
 //       "product_name": productName,
-//       "ADDRESS_NAME": addressName,
-//       "addressName": addressName,
-//       "address_name": addressName,
-//       "Address Name": addressName,
-//       "FULL_ADDRESS": _selectedMarket?.fullAddress ?? "",
-//       "fullAddress": _selectedMarket?.fullAddress ?? "",
+//       // Selected market-er actual FULL_ADDRESS MARKET_FULL_ADDRESS alias-e pathano hocche.
+//       "ADDRESS_NAME": marketAddress,
+//       "addressName": marketAddress,
+//       "address_name": marketAddress,
+//       "Address Name": marketAddress,
+//       "MARKET_FULL_ADDRESS": marketAddress,
+//       "marketFullAddress": marketAddress,
+//       "market_full_address": marketAddress,
+//       "FULL_ADDRESS": marketAddress,
+//       "fullAddress": marketAddress,
+//       "full_address": marketAddress,
+//       "MARKET_ADDRESS": marketAddress,
+//       "marketAddress": marketAddress,
+//       "market_address": marketAddress,
 //       "LATITUDE": _selectedMarket?.latitude ?? "",
 //       "latitude": _selectedMarket?.latitude ?? "",
 //       "LONGITUDE": _selectedMarket?.longitude ?? "",
@@ -1213,10 +1395,9 @@
 //       return map;
 //     }).toList();
 //
-//     // Address Name UI theke remove kora hoyeche,
-//     // kintu backend validation ekhono Address Name expect korche.
-//     // Tai hidden value hishebe selected Market Name pathano hocche.
-//     final addressNameValue = _getAutoAddressNameValue();
+//     // Address field UI theke hidden, kintu backend-er MARKET_FULL_ADDRESS column-er jonno
+//     // selected market-er actual FULL_ADDRESS pathano hocche.
+//     final addressNameValue = _getSelectedMarketAddress();
 //     final addressField = _findHiddenAddressNameField();
 //
 //     values.add(
@@ -1233,6 +1414,18 @@
 //   Future<void> _saveData() async {
 //     if (_isSaving) return;
 //
+//     if (!_hasValidRole) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(
+//           content: Text(
+//             "Only an active ADMIN or USER can save survey data.",
+//           ),
+//           backgroundColor: Colors.red,
+//         ),
+//       );
+//       return;
+//     }
+//
 //     if (!(_formKey.currentState?.validate() ?? false)) {
 //       return;
 //     }
@@ -1242,6 +1435,18 @@
 //         const SnackBar(
 //           content: Text(
 //             "Market ID not found. Please reload and select market again.",
+//           ),
+//           backgroundColor: Colors.red,
+//         ),
+//       );
+//       return;
+//     }
+//
+//     if (_getSelectedMarketAddress().isEmpty) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(
+//           content: Text(
+//             "Selected market address not found. Please update/reload the market and try again.",
 //           ),
 //           backgroundColor: Colors.red,
 //         ),
@@ -1261,8 +1466,8 @@
 //       final body = {
 //         "SURVEY_TYPE_ID": _selectedSurveyTypeId ?? "",
 //         "SURVEY_TYPE_NAME": _selectedSurveyTypeName ?? "",
-//         "USER_ID": _createdBy,
-//         "CREATED_BY": _createdBy,
+//         "USER_ID": _loggedUserId,
+//         "CREATED_BY": _loggedUserId,
 //         ...directFields,
 //         "FIELD_VALUES": _buildFieldValues(),
 //       };
@@ -1284,7 +1489,7 @@
 //         ),
 //       );
 //
-//       _clearForm();
+//       _clearAfterSuccessfulSave();
 //     } catch (e, s) {
 //       debugPrint("Save error: $e");
 //       debugPrint("$s");
@@ -1306,6 +1511,18 @@
 //     }
 //   }
 //
+//   /// Save সফল হওয়ার পরে শুধু নতুন entry-র পরিবর্তনশীল field clear হবে।
+//   /// Selected Market এবং Market Size অপরিবর্তিত থাকবে।
+//   void _clearAfterSuccessfulSave() {
+//     setState(() {
+//       _selectedLovValues.clear();
+//       _marketShareController.clear();
+//     });
+//
+//     FocusScope.of(context).unfocus();
+//   }
+//
+//   /// Clear button চাপলে সম্পূর্ণ form reset হবে।
 //   void _clearForm() {
 //     setState(() {
 //       _selectedLovValues.clear();
@@ -1319,14 +1536,17 @@
 //   }
 //
 //   bool get _isPageBusy {
-//     return _isLoadingPage || _isSaving || _isAddingLovItem;
+//     return _isLoadingUserRole ||
+//         _isLoadingPage ||
+//         _isSaving ||
+//         _isAddingLovItem;
 //   }
 //
 //   @override
 //   Widget build(BuildContext context) {
 //     return Scaffold(
 //       resizeToAvoidBottomInset: true,
-//       appBar: CommonAppBar(appBartitle: "opm45"+widget.fromName),
+//       appBar: CommonAppBar(appBartitle: "opm45${widget.fromName}"),
 //       body: SafeArea(
 //         child: RefreshIndicator(
 //           onRefresh: _refreshPageData,
@@ -1338,75 +1558,173 @@
 //               keyboardDismissBehavior:
 //               ScrollViewKeyboardDismissBehavior.onDrag,
 //               children: [
-//                 const Text(
-//                   "Market Information",
-//                   style: TextStyle(
-//                     fontSize: 18,
-//                     fontWeight: FontWeight.w700,
-//                   ),
-//                 ),
-//                 const SizedBox(height: 18),
-//                 if (_isLoadingPage) ...[
-//                   const LinearProgressIndicator(),
-//                   const SizedBox(height: 12),
-//                 ],
-//                 if (_pageError != null) ...[
-//                   _buildErrorCard(
-//                     message: _pageError!,
-//                     onRetry: _loadPageData,
-//                   ),
-//                   const SizedBox(height: 12),
-//                 ],
-//                 _buildMarketNameDropdown(),
-//                 const SizedBox(height: 14),
-//                 _buildNumberField(
-//                   config: _requiredFieldConfigs[4],
-//                   controller: _marketSizeController,
-//                 ),
-//                 const SizedBox(height: 14),
-//                 _buildLovField(_requiredFieldConfigs[1]),
-//                 const SizedBox(height: 14),
-//                 _buildLovField(_requiredFieldConfigs[2]),
-//                 const SizedBox(height: 14),
-//                 _buildNumberField(
-//                   config: _requiredFieldConfigs[3],
-//                   controller: _marketShareController,
-//                 ),
-//
-//                 const SizedBox(height: 24),
-//                 Row(
-//                   children: [
-//                     Expanded(
-//                       child: OutlinedButton.icon(
-//                         onPressed: _isPageBusy ? null : _clearForm,
-//                         icon: const Icon(Icons.clear),
-//                         label: const Text("Clear"),
-//                       ),
+//                 _buildRoleStatusCard(),
+//                 const SizedBox(height: 16),
+//                 if (_hasValidRole) ...[
+//                   const Text(
+//                     "Market Information",
+//                     style: TextStyle(
+//                       fontSize: 18,
+//                       fontWeight: FontWeight.w700,
 //                     ),
-//                     const SizedBox(width: 12),
-//                     Expanded(
-//                       child: ElevatedButton.icon(
-//                         onPressed:
-//                         (_isPageBusy || _pageError != null) ? null : _saveData,
-//                         icon: _isSaving
-//                             ? const SizedBox(
-//                           height: 18,
-//                           width: 18,
-//                           child: CircularProgressIndicator(
-//                             strokeWidth: 2,
-//                             color: Colors.white,
-//                           ),
-//                         )
-//                             : const Icon(Icons.save),
-//                         label: Text(_isSaving ? "Saving..." : "Save"),
-//                         style: _positiveButtonStyle,
-//                       ),
-//                     ),
+//                   ),
+//                   const SizedBox(height: 18),
+//                   if (_isLoadingPage) ...[
+//                     const LinearProgressIndicator(),
+//                     const SizedBox(height: 12),
 //                   ],
-//                 ),
+//                   if (_pageError != null) ...[
+//                     _buildErrorCard(
+//                       message: _pageError!,
+//                       onRetry: _loadPageData,
+//                     ),
+//                     const SizedBox(height: 12),
+//                   ],
+//                   _buildMarketNameDropdown(),
+//                   const SizedBox(height: 14),
+//                   _buildNumberField(
+//                     config: _requiredFieldConfigs[5],
+//                     controller: _marketSizeController,
+//                   ),
+//                   const SizedBox(height: 14),
+//                   _buildLovField(_requiredFieldConfigs[1]),
+//                   const SizedBox(height: 14),
+//                   _buildLovField(_requiredFieldConfigs[2]),
+//                   const SizedBox(height: 14),
+//                   _buildLovField(_requiredFieldConfigs[3]),
+//                   const SizedBox(height: 14),
+//                   _buildNumberField(
+//                     config: _requiredFieldConfigs[4],
+//                     controller: _marketShareController,
+//                   ),
+//                   const SizedBox(height: 24),
+//                   Row(
+//                     children: [
+//                       Expanded(
+//                         child: OutlinedButton.icon(
+//                           onPressed: _isPageBusy ? null : _clearForm,
+//                           icon: const Icon(Icons.clear),
+//                           label: const Text("Clear"),
+//                         ),
+//                       ),
+//                       const SizedBox(width: 12),
+//                       Expanded(
+//                         child: ElevatedButton.icon(
+//                           onPressed:
+//                           (_isPageBusy || _pageError != null)
+//                               ? null
+//                               : _saveData,
+//                           icon:
+//                           _isSaving
+//                               ? const SizedBox(
+//                             height: 18,
+//                             width: 18,
+//                             child: CircularProgressIndicator(
+//                               strokeWidth: 2,
+//                               color: Colors.white,
+//                             ),
+//                           )
+//                               : const Icon(Icons.save),
+//                           label: Text(_isSaving ? "Saving..." : "Save"),
+//                           style: _positiveButtonStyle,
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                 ] else if (!_isLoadingUserRole) ...[
+//                   Card(
+//                     color: Colors.red.shade50,
+//                     child: Padding(
+//                       padding: const EdgeInsets.all(16),
+//                       child: Text(
+//                         _roleError ??
+//                             "No valid ADMIN or USER role found for this account.",
+//                         style: TextStyle(
+//                           color: Colors.red.shade800,
+//                           fontWeight: FontWeight.w600,
+//                         ),
+//                       ),
+//                     ),
+//                   ),
+//                 ],
 //               ],
 //             ),
 //           ),
+//         ),
+//       ),
+//     );
+//   }
+//
+//   Widget _buildRoleStatusCard() {
+//     if (_isLoadingUserRole) {
+//       return const Card(
+//         child: Padding(
+//           padding: EdgeInsets.all(14),
+//           child: Row(
+//             children: [
+//               SizedBox(
+//                 height: 20,
+//                 width: 20,
+//                 child: CircularProgressIndicator(strokeWidth: 2),
+//               ),
+//               SizedBox(width: 12),
+//               Expanded(child: Text("User permission loading...")),
+//             ],
+//           ),
+//         ),
+//       );
+//     }
+//
+//     if (_roleError != null || !_hasValidRole) {
+//       return Card(
+//         color: Colors.red.shade50,
+//         child: Padding(
+//           padding: const EdgeInsets.all(14),
+//           child: Column(
+//             crossAxisAlignment: CrossAxisAlignment.start,
+//             children: [
+//               Row(
+//                 crossAxisAlignment: CrossAxisAlignment.start,
+//                 children: [
+//                   Icon(Icons.lock_outline, color: Colors.red.shade700),
+//                   const SizedBox(width: 10),
+//                   Expanded(
+//                     child: Text(
+//                       _roleError ?? "No valid role found.",
+//                       style: TextStyle(
+//                         color: Colors.red.shade800,
+//                         fontWeight: FontWeight.w600,
+//                       ),
+//                     ),
+//                   ),
+//                 ],
+//               ),
+//               const SizedBox(height: 10),
+//               OutlinedButton.icon(
+//                 onPressed:
+//                 _isLoadingUserRole ? null : _refreshPageData,
+//                 icon: const Icon(Icons.refresh),
+//                 label: const Text("Retry Permission"),
+//               ),
+//             ],
+//           ),
+//         ),
+//       );
+//     }
+//
+//     return Card(
+//       color: _isAdmin ? Colors.green.shade50 : Colors.blue.shade50,
+//       child: ListTile(
+//         leading: Icon(
+//           _isAdmin ? Icons.admin_panel_settings : Icons.person_outline,
+//           color:
+//           _isAdmin ? Colors.green.shade700 : Colors.blue.shade700,
+//         ),
+//         title: Text("Role: $_normalizedRole"),
+//         subtitle: Text(
+//           _isAdmin
+//               ? "You can enter/save data and add dropdown items."
+//               : "You can enter and save data. Dropdown item management is admin-only.",
 //         ),
 //       ),
 //     );
@@ -1624,11 +1942,17 @@
 //       key: config.key,
 //       items: items,
 //     );
+//     final selectedValueKey = selectedValue == null
+//         ? "empty"
+//         : "${selectedValue.lovId}_${selectedValue.lovItemNo}";
 //
 //     return Column(
 //       crossAxisAlignment: CrossAxisAlignment.stretch,
 //       children: [
 //         DropdownButtonFormField<_LovItem>(
+//           key: ValueKey<String>(
+//             "lov_${config.key}_$selectedValueKey",
+//           ),
 //           value: selectedValue,
 //           isExpanded: true,
 //           decoration: InputDecoration(
@@ -1681,28 +2005,32 @@
 //             return null;
 //           },
 //         ),
-//         const SizedBox(height: 8),
-//         Align(
-//           alignment: Alignment.centerRight,
-//           child: OutlinedButton.icon(
-//             onPressed: (_isPageBusy || field == null)
-//                 ? null
-//                 : () => _showAddLovItemDialog(
-//               config: config,
-//               field: field,
-//             ),
-//             icon: _isAddingLovItem
-//                 ? const SizedBox(
-//               height: 16,
-//               width: 16,
-//               child: CircularProgressIndicator(strokeWidth: 2),
-//             )
-//                 : const Icon(Icons.add),
-//             label: Text(
-//               _isAddingLovItem ? "Adding LOV..." : "Add LOV Item",
+//         if (_isAdmin) ...[
+//           const SizedBox(height: 8),
+//           Align(
+//             alignment: Alignment.centerRight,
+//             child: OutlinedButton.icon(
+//               onPressed:
+//               (_isPageBusy || field == null)
+//                   ? null
+//                   : () => _showAddLovItemDialog(
+//                 config: config,
+//                 field: field,
+//               ),
+//               icon:
+//               _isAddingLovItem
+//                   ? const SizedBox(
+//                 height: 16,
+//                 width: 16,
+//                 child: CircularProgressIndicator(strokeWidth: 2),
+//               )
+//                   : const Icon(Icons.add),
+//               label: Text(
+//                 _isAddingLovItem ? "Adding LOV..." : "Add LOV Item",
+//               ),
 //             ),
 //           ),
-//         ),
+//         ],
 //       ],
 //     );
 //   }
@@ -2198,6 +2526,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   final Map<String, _LovItem> _selectedLovValues = {};
 
   final List<_MarketListItem> _marketList = [];
+  final List<_SavedSurveyItem> _savedSurveyItems = [];
   _MarketListItem? _selectedMarket;
 
   final Set<String> _createdFieldRequestKeys = {};
@@ -3517,6 +3846,23 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       return;
     }
 
+    // Form clear হওয়ার আগে selected data snapshot করে রাখা হচ্ছে।
+    final savedItemSnapshot = _SavedSurveyItem(
+      entryId: "",
+      marketId: _selectedMarket?.id.trim() ?? "",
+      marketName: _selectedMarket?.marketName.trim() ?? "",
+      marketAddress: _getSelectedMarketAddress(),
+      companyName:
+      _selectedLovValues["company_name"]?.lovItemName.trim() ?? "",
+      productCategory:
+      _selectedLovValues["product_category"]?.lovItemName.trim() ?? "",
+      productName:
+      _selectedLovValues["product_name"]?.lovItemName.trim() ?? "",
+      marketSize: _marketSizeController.text.trim(),
+      marketShare: _marketShareController.text.trim(),
+      savedAt: DateTime.now(),
+    );
+
     setState(() {
       _isSaving = true;
     });
@@ -3542,6 +3888,14 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       final message = result["message"]?.toString() ??
           "Survey detail item saved successfully.";
       final entryId = result["entry_id"]?.toString() ?? "";
+
+      // API সফল হলে সর্বশেষ saved item list-এর উপরে দেখাবে।
+      setState(() {
+        _savedSurveyItems.insert(
+          0,
+          savedItemSnapshot.copyWith(entryId: entryId),
+        );
+      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -3694,6 +4048,8 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 24),
+                  _buildSavedSurveyList(),
                 ] else if (!_isLoadingUserRole) ...[
                   Card(
                     color: Colors.red.shade50,
@@ -3716,6 +4072,266 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
         ),
       ),
     );
+  }
+
+  Widget _buildSavedSurveyList() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                "Added Items",
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.green.shade100,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                "${_savedSurveyItems.length}",
+                style: TextStyle(
+                  color: Colors.green.shade800,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_savedSurveyItems.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: const Column(
+              children: [
+                Icon(
+                  Icons.inbox_outlined,
+                  size: 38,
+                  color: Colors.grey,
+                ),
+                SizedBox(height: 8),
+                Text(
+                  "No item added yet",
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  "Successfully saved items will appear here.",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ListView.separated(
+            itemCount: _savedSurveyItems.length,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              return _buildSavedSurveyCard(
+                item: _savedSurveyItems[index],
+                index: index,
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSavedSurveyCard({
+    required _SavedSurveyItem item,
+    required int index,
+  }) {
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.green.shade200),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Colors.green.shade100,
+                  child: Text(
+                    "${_savedSurveyItems.length - index}",
+                    style: TextStyle(
+                      color: Colors.green.shade800,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.productName.isEmpty
+                            ? "Unnamed Product"
+                            : item.productName,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.companyName.isEmpty
+                            ? "Company not available"
+                            : item.companyName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    "Saved",
+                    style: TextStyle(
+                      color: Colors.green.shade800,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
+            _buildSavedItemRow(
+              icon: Icons.store_outlined,
+              label: "Market",
+              value: item.marketName,
+            ),
+            _buildSavedItemRow(
+              icon: Icons.category_outlined,
+              label: "Category",
+              value: item.productCategory,
+            ),
+            _buildSavedItemRow(
+              icon: Icons.inventory_2_outlined,
+              label: "Product",
+              value: item.productName,
+            ),
+            _buildSavedItemRow(
+              icon: Icons.straighten_outlined,
+              label: "Market Size",
+              value: item.marketSize,
+            ),
+            _buildSavedItemRow(
+              icon: Icons.percent,
+              label: "Market Share",
+              value: item.marketShare,
+            ),
+            if (item.marketAddress.isNotEmpty)
+              _buildSavedItemRow(
+                icon: Icons.location_on_outlined,
+                label: "Address",
+                value: item.marketAddress,
+              ),
+            if (item.entryId.isNotEmpty)
+              _buildSavedItemRow(
+                icon: Icons.tag,
+                label: "Entry ID",
+                value: item.entryId,
+              ),
+            _buildSavedItemRow(
+              icon: Icons.access_time,
+              label: "Saved Time",
+              value: _formatSavedTime(item.savedAt),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSavedItemRow({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: Colors.grey.shade700),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 92,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade700,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              value.trim().isEmpty ? "N/A" : value.trim(),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatSavedTime(DateTime dateTime) {
+    String twoDigits(int value) => value.toString().padLeft(2, "0");
+
+    return "${twoDigits(dateTime.day)}-${twoDigits(dateTime.month)}-"
+        "${dateTime.year} ${twoDigits(dateTime.hour)}:"
+        "${twoDigits(dateTime.minute)}:${twoDigits(dateTime.second)}";
   }
 
   Widget _buildRoleStatusCard() {
@@ -4446,3 +5062,45 @@ class _LovItem {
     );
   }
 }
+
+class _SavedSurveyItem {
+  final String entryId;
+  final String marketId;
+  final String marketName;
+  final String marketAddress;
+  final String companyName;
+  final String productCategory;
+  final String productName;
+  final String marketSize;
+  final String marketShare;
+  final DateTime savedAt;
+
+  const _SavedSurveyItem({
+    required this.entryId,
+    required this.marketId,
+    required this.marketName,
+    required this.marketAddress,
+    required this.companyName,
+    required this.productCategory,
+    required this.productName,
+    required this.marketSize,
+    required this.marketShare,
+    required this.savedAt,
+  });
+
+  _SavedSurveyItem copyWith({String? entryId}) {
+    return _SavedSurveyItem(
+      entryId: entryId ?? this.entryId,
+      marketId: marketId,
+      marketName: marketName,
+      marketAddress: marketAddress,
+      companyName: companyName,
+      productCategory: productCategory,
+      productName: productName,
+      marketSize: marketSize,
+      marketShare: marketShare,
+      savedAt: savedAt,
+    );
+  }
+}
+

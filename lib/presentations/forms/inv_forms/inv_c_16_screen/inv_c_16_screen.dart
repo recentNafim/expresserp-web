@@ -532,7 +532,7 @@ class _InvC16Screen extends State<InvC16Screen> {
         // ✅ ctx is under BlocProvider<DisplayRoomBloc>
         builder: (ctx) {
           return Scaffold(
-            appBar: CommonAppBar(appBartitle: widget.fromName),
+            appBar: CommonAppBar(appBartitle: "inv16"+widget.fromName),
             body: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 15),
               child: Form(
