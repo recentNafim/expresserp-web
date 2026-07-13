@@ -135,6 +135,7 @@
 //   final Map<String, _LovItem> _selectedLovValues = {};
 //
 //   final List<_MarketListItem> _marketList = [];
+//   final List<_SavedSurveyItem> _savedSurveyItems = [];
 //   _MarketListItem? _selectedMarket;
 //
 //   final Set<String> _createdFieldRequestKeys = {};
@@ -1454,6 +1455,23 @@
 //       return;
 //     }
 //
+//     // Form clear হওয়ার আগে selected data snapshot করে রাখা হচ্ছে।
+//     final savedItemSnapshot = _SavedSurveyItem(
+//       entryId: "",
+//       marketId: _selectedMarket?.id.trim() ?? "",
+//       marketName: _selectedMarket?.marketName.trim() ?? "",
+//       marketAddress: _getSelectedMarketAddress(),
+//       companyName:
+//       _selectedLovValues["company_name"]?.lovItemName.trim() ?? "",
+//       productCategory:
+//       _selectedLovValues["product_category"]?.lovItemName.trim() ?? "",
+//       productName:
+//       _selectedLovValues["product_name"]?.lovItemName.trim() ?? "",
+//       marketSize: _marketSizeController.text.trim(),
+//       marketShare: _marketShareController.text.trim(),
+//       savedAt: DateTime.now(),
+//     );
+//
 //     setState(() {
 //       _isSaving = true;
 //     });
@@ -1479,6 +1497,14 @@
 //       final message = result["message"]?.toString() ??
 //           "Survey detail item saved successfully.";
 //       final entryId = result["entry_id"]?.toString() ?? "";
+//
+//       // API সফল হলে সর্বশেষ saved item list-এর উপরে দেখাবে।
+//       setState(() {
+//         _savedSurveyItems.insert(
+//           0,
+//           savedItemSnapshot.copyWith(entryId: entryId),
+//         );
+//       });
 //
 //       ScaffoldMessenger.of(context).showSnackBar(
 //         SnackBar(
@@ -1631,6 +1657,8 @@
 //                       ),
 //                     ],
 //                   ),
+//                   const SizedBox(height: 24),
+//                   _buildSavedSurveyList(),
 //                 ] else if (!_isLoadingUserRole) ...[
 //                   Card(
 //                     color: Colors.red.shade50,
@@ -1653,6 +1681,266 @@
 //         ),
 //       ),
 //     );
+//   }
+//
+//   Widget _buildSavedSurveyList() {
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         Row(
+//           children: [
+//             const Expanded(
+//               child: Text(
+//                 "Added Items",
+//                 style: TextStyle(
+//                   fontSize: 18,
+//                   fontWeight: FontWeight.w700,
+//                 ),
+//               ),
+//             ),
+//             Container(
+//               padding: const EdgeInsets.symmetric(
+//                 horizontal: 10,
+//                 vertical: 5,
+//               ),
+//               decoration: BoxDecoration(
+//                 color: Colors.green.shade100,
+//                 borderRadius: BorderRadius.circular(20),
+//               ),
+//               child: Text(
+//                 "${_savedSurveyItems.length}",
+//                 style: TextStyle(
+//                   color: Colors.green.shade800,
+//                   fontWeight: FontWeight.w700,
+//                 ),
+//               ),
+//             ),
+//           ],
+//         ),
+//         const SizedBox(height: 12),
+//         if (_savedSurveyItems.isEmpty)
+//           Container(
+//             width: double.infinity,
+//             padding: const EdgeInsets.all(18),
+//             decoration: BoxDecoration(
+//               color: Colors.grey.shade100,
+//               borderRadius: BorderRadius.circular(10),
+//               border: Border.all(color: Colors.grey.shade300),
+//             ),
+//             child: const Column(
+//               children: [
+//                 Icon(
+//                   Icons.inbox_outlined,
+//                   size: 38,
+//                   color: Colors.grey,
+//                 ),
+//                 SizedBox(height: 8),
+//                 Text(
+//                   "No item added yet",
+//                   style: TextStyle(
+//                     fontWeight: FontWeight.w600,
+//                     color: Colors.grey,
+//                   ),
+//                 ),
+//                 SizedBox(height: 4),
+//                 Text(
+//                   "Successfully saved items will appear here.",
+//                   textAlign: TextAlign.center,
+//                   style: TextStyle(
+//                     fontSize: 12,
+//                     color: Colors.grey,
+//                   ),
+//                 ),
+//               ],
+//             ),
+//           )
+//         else
+//           ListView.separated(
+//             itemCount: _savedSurveyItems.length,
+//             shrinkWrap: true,
+//             physics: const NeverScrollableScrollPhysics(),
+//             separatorBuilder: (_, __) => const SizedBox(height: 10),
+//             itemBuilder: (context, index) {
+//               return _buildSavedSurveyCard(
+//                 item: _savedSurveyItems[index],
+//                 index: index,
+//               );
+//             },
+//           ),
+//       ],
+//     );
+//   }
+//
+//   Widget _buildSavedSurveyCard({
+//     required _SavedSurveyItem item,
+//     required int index,
+//   }) {
+//     return Card(
+//       margin: EdgeInsets.zero,
+//       elevation: 1.5,
+//       shape: RoundedRectangleBorder(
+//         borderRadius: BorderRadius.circular(12),
+//         side: BorderSide(color: Colors.green.shade200),
+//       ),
+//       child: Padding(
+//         padding: const EdgeInsets.all(14),
+//         child: Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             Row(
+//               crossAxisAlignment: CrossAxisAlignment.start,
+//               children: [
+//                 CircleAvatar(
+//                   radius: 18,
+//                   backgroundColor: Colors.green.shade100,
+//                   child: Text(
+//                     "${_savedSurveyItems.length - index}",
+//                     style: TextStyle(
+//                       color: Colors.green.shade800,
+//                       fontWeight: FontWeight.w700,
+//                     ),
+//                   ),
+//                 ),
+//                 const SizedBox(width: 10),
+//                 Expanded(
+//                   child: Column(
+//                     crossAxisAlignment: CrossAxisAlignment.start,
+//                     children: [
+//                       Text(
+//                         item.productName.isEmpty
+//                             ? "Unnamed Product"
+//                             : item.productName,
+//                         style: const TextStyle(
+//                           fontSize: 16,
+//                           fontWeight: FontWeight.w700,
+//                         ),
+//                       ),
+//                       const SizedBox(height: 2),
+//                       Text(
+//                         item.companyName.isEmpty
+//                             ? "Company not available"
+//                             : item.companyName,
+//                         style: TextStyle(
+//                           fontSize: 12,
+//                           color: Colors.grey.shade700,
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                 ),
+//                 Container(
+//                   padding: const EdgeInsets.symmetric(
+//                     horizontal: 8,
+//                     vertical: 4,
+//                   ),
+//                   decoration: BoxDecoration(
+//                     color: Colors.green.shade50,
+//                     borderRadius: BorderRadius.circular(6),
+//                   ),
+//                   child: Text(
+//                     "Saved",
+//                     style: TextStyle(
+//                       color: Colors.green.shade800,
+//                       fontSize: 11,
+//                       fontWeight: FontWeight.w700,
+//                     ),
+//                   ),
+//                 ),
+//               ],
+//             ),
+//             const Divider(height: 24),
+//             _buildSavedItemRow(
+//               icon: Icons.store_outlined,
+//               label: "Market",
+//               value: item.marketName,
+//             ),
+//             _buildSavedItemRow(
+//               icon: Icons.category_outlined,
+//               label: "Category",
+//               value: item.productCategory,
+//             ),
+//             _buildSavedItemRow(
+//               icon: Icons.inventory_2_outlined,
+//               label: "Product",
+//               value: item.productName,
+//             ),
+//             _buildSavedItemRow(
+//               icon: Icons.straighten_outlined,
+//               label: "Market Size",
+//               value: item.marketSize,
+//             ),
+//             _buildSavedItemRow(
+//               icon: Icons.percent,
+//               label: "Market Share",
+//               value: item.marketShare,
+//             ),
+//             if (item.marketAddress.isNotEmpty)
+//               _buildSavedItemRow(
+//                 icon: Icons.location_on_outlined,
+//                 label: "Address",
+//                 value: item.marketAddress,
+//               ),
+//             if (item.entryId.isNotEmpty)
+//               _buildSavedItemRow(
+//                 icon: Icons.tag,
+//                 label: "Entry ID",
+//                 value: item.entryId,
+//               ),
+//             _buildSavedItemRow(
+//               icon: Icons.access_time,
+//               label: "Saved Time",
+//               value: _formatSavedTime(item.savedAt),
+//             ),
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+//
+//   Widget _buildSavedItemRow({
+//     required IconData icon,
+//     required String label,
+//     required String value,
+//   }) {
+//     return Padding(
+//       padding: const EdgeInsets.only(bottom: 8),
+//       child: Row(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Icon(icon, size: 17, color: Colors.grey.shade700),
+//           const SizedBox(width: 8),
+//           SizedBox(
+//             width: 92,
+//             child: Text(
+//               label,
+//               style: TextStyle(
+//                 fontSize: 12,
+//                 color: Colors.grey.shade700,
+//                 fontWeight: FontWeight.w600,
+//               ),
+//             ),
+//           ),
+//           const SizedBox(width: 6),
+//           Expanded(
+//             child: Text(
+//               value.trim().isEmpty ? "N/A" : value.trim(),
+//               style: const TextStyle(
+//                 fontSize: 12,
+//                 fontWeight: FontWeight.w500,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+//
+//   String _formatSavedTime(DateTime dateTime) {
+//     String twoDigits(int value) => value.toString().padLeft(2, "0");
+//
+//     return "${twoDigits(dateTime.day)}-${twoDigits(dateTime.month)}-"
+//         "${dateTime.year} ${twoDigits(dateTime.hour)}:"
+//         "${twoDigits(dateTime.minute)}:${twoDigits(dateTime.second)}";
 //   }
 //
 //   Widget _buildRoleStatusCard() {
@@ -2383,7 +2671,48 @@
 //     );
 //   }
 // }
-
+//
+// class _SavedSurveyItem {
+//   final String entryId;
+//   final String marketId;
+//   final String marketName;
+//   final String marketAddress;
+//   final String companyName;
+//   final String productCategory;
+//   final String productName;
+//   final String marketSize;
+//   final String marketShare;
+//   final DateTime savedAt;
+//
+//   const _SavedSurveyItem({
+//     required this.entryId,
+//     required this.marketId,
+//     required this.marketName,
+//     required this.marketAddress,
+//     required this.companyName,
+//     required this.productCategory,
+//     required this.productName,
+//     required this.marketSize,
+//     required this.marketShare,
+//     required this.savedAt,
+//   });
+//
+//   _SavedSurveyItem copyWith({String? entryId}) {
+//     return _SavedSurveyItem(
+//       entryId: entryId ?? this.entryId,
+//       marketId: marketId,
+//       marketName: marketName,
+//       marketAddress: marketAddress,
+//       companyName: companyName,
+//       productCategory: productCategory,
+//       productName: productName,
+//       marketSize: marketSize,
+//       marketShare: marketShare,
+//       savedAt: savedAt,
+//     );
+//   }
+// }
+//
 
 
 
@@ -4121,7 +4450,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
             child: const Column(
               children: [
                 Icon(
-                  Icons.inbox_outlined,
+                  Icons.table_rows_outlined,
                   size: 38,
                   color: Colors.grey,
                 ),
@@ -4135,7 +4464,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
                 ),
                 SizedBox(height: 4),
                 Text(
-                  "Successfully saved items will appear here.",
+                  "Successfully saved items will appear in this table.",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12,
@@ -4146,182 +4475,75 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
             ),
           )
         else
-          ListView.separated(
-            itemCount: _savedSurveyItems.length,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              return _buildSavedSurveyCard(
-                item: _savedSurveyItems[index],
-                index: index,
-              );
-            },
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.grey.shade300),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowColor: MaterialStatePropertyAll(
+                  Colors.green.shade50,
+                ),
+                headingTextStyle: TextStyle(
+                  color: Colors.green.shade900,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+                dataTextStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+                columnSpacing: 24,
+                horizontalMargin: 14,
+                dividerThickness: 0.8,
+                columns: const [
+                  DataColumn(label: Text("Company")),
+                  DataColumn(label: Text("Category")),
+                  DataColumn(
+                    label: Text("Market Share"),
+                    numeric: true,
+                  ),
+                ],
+                rows: List<DataRow>.generate(
+                  _savedSurveyItems.length,
+                      (index) {
+                    final item = _savedSurveyItems[index];
+
+                    return DataRow(
+                      cells: [
+                        DataCell(_buildTableText(item.companyName)),
+                        DataCell(_buildTableText(item.productCategory)),
+                        DataCell(_buildTableText(item.marketShare)),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
       ],
     );
   }
 
-  Widget _buildSavedSurveyCard({
-    required _SavedSurveyItem item,
-    required int index,
-  }) {
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 1.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.green.shade200),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: Colors.green.shade100,
-                  child: Text(
-                    "${_savedSurveyItems.length - index}",
-                    style: TextStyle(
-                      color: Colors.green.shade800,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.productName.isEmpty
-                            ? "Unnamed Product"
-                            : item.productName,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        item.companyName.isEmpty
-                            ? "Company not available"
-                            : item.companyName,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade50,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    "Saved",
-                    style: TextStyle(
-                      color: Colors.green.shade800,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 24),
-            _buildSavedItemRow(
-              icon: Icons.store_outlined,
-              label: "Market",
-              value: item.marketName,
-            ),
-            _buildSavedItemRow(
-              icon: Icons.category_outlined,
-              label: "Category",
-              value: item.productCategory,
-            ),
-            _buildSavedItemRow(
-              icon: Icons.inventory_2_outlined,
-              label: "Product",
-              value: item.productName,
-            ),
-            _buildSavedItemRow(
-              icon: Icons.straighten_outlined,
-              label: "Market Size",
-              value: item.marketSize,
-            ),
-            _buildSavedItemRow(
-              icon: Icons.percent,
-              label: "Market Share",
-              value: item.marketShare,
-            ),
-            if (item.marketAddress.isNotEmpty)
-              _buildSavedItemRow(
-                icon: Icons.location_on_outlined,
-                label: "Address",
-                value: item.marketAddress,
-              ),
-            if (item.entryId.isNotEmpty)
-              _buildSavedItemRow(
-                icon: Icons.tag,
-                label: "Entry ID",
-                value: item.entryId,
-              ),
-            _buildSavedItemRow(
-              icon: Icons.access_time,
-              label: "Saved Time",
-              value: _formatSavedTime(item.savedAt),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildTableText(
+      String value, {
+        double maxWidth = 150,
+      }) {
+    final displayValue = value.trim().isEmpty ? "N/A" : value.trim();
 
-  Widget _buildSavedItemRow({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 17, color: Colors.grey.shade700),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 92,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade700,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              value.trim().isEmpty ? "N/A" : value.trim(),
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Tooltip(
+        message: displayValue,
+        child: Text(
+          displayValue,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     );
   }
