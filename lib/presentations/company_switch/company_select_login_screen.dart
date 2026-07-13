@@ -1053,16 +1053,7 @@ class _CompanySelectLoginBodyState
                                     companyNameList,
                                   ),
 
-                                  if (selectedCompany !=
-                                      null) ...[
-                                    const SizedBox(
-                                      height: 10,
-                                    ),
-                                    _SelectedCompanyInfo(
-                                      company:
-                                      selectedCompany!,
-                                    ),
-                                  ],
+
 
                                   const SizedBox(
                                     height: 18,
@@ -1352,57 +1343,7 @@ class _CompanySelectLoginBodyState
   }
 }
 
-class _SelectedCompanyInfo
-    extends StatelessWidget {
-  const _SelectedCompanyInfo({
-    required this.company,
-  });
 
-  final CompanyListItem company;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: appTheme.tertiary.withValues(
-          alpha: 0.07,
-        ),
-        borderRadius:
-        BorderRadius.circular(8),
-        border: Border.all(
-          color: appTheme.tertiary.withValues(
-            alpha: 0.20,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.business,
-            color: appTheme.tertiary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              company.companyName,
-              style:
-              textTheme.bodyMedium!.copyWith(
-                fontWeight: FontWeight.bold,
-                color: appTheme.tertiary,
-              ),
-            ),
-          ),
-          Icon(
-            Icons.check_circle,
-            color: Colors.green.shade600,
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class CompanyListItem {
   const CompanyListItem({
