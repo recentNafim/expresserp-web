@@ -2170,9 +2170,8 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     ),
   ];
 
-  // UI theke Address Name remove kora hoise.
-  // But backend API ekhono Address Name required korte pare.
-  // Tai hidden payload hishebe Market Name ke Address Name value hishebe pathano hocche.
+  // UI theke address field hidden rakha hoyeche.
+  // Selected market-er FULL_ADDRESS backend-er MARKET_FULL_ADDRESS column-e save hobe.
   static const _RequiredFieldConfig _hiddenAddressNameConfig =
   _RequiredFieldConfig(
     key: "address_name",
@@ -3295,14 +3294,8 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     );
   }
 
-  String _getAutoAddressNameValue() {
-    final marketName = _selectedMarket?.marketName.trim() ?? "";
-
-    if (marketName.isNotEmpty) {
-      return marketName;
-    }
-
-    return "N/A";
+  String _getSelectedMarketAddress() {
+    return _selectedMarket?.fullAddress.trim() ?? "";
   }
 
   Map<String, dynamic> _buildFieldValueMap({
@@ -3356,7 +3349,7 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     final productCategory =
     _getSelectedLovItemNameByKey("product_category");
     final productName = _getSelectedLovItemNameByKey("product_name");
-    final addressName = _getAutoAddressNameValue();
+    final marketAddress = _getSelectedMarketAddress();
     final marketShare = _marketShareController.text.trim();
     final marketSize = _marketSizeController.text.trim();
 
@@ -3383,12 +3376,20 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       "PRODUCT_NAME": productName,
       "productName": productName,
       "product_name": productName,
-      "ADDRESS_NAME": addressName,
-      "addressName": addressName,
-      "address_name": addressName,
-      "Address Name": addressName,
-      "FULL_ADDRESS": _selectedMarket?.fullAddress ?? "",
-      "fullAddress": _selectedMarket?.fullAddress ?? "",
+      // Selected market-er actual FULL_ADDRESS MARKET_FULL_ADDRESS alias-e pathano hocche.
+      "ADDRESS_NAME": marketAddress,
+      "addressName": marketAddress,
+      "address_name": marketAddress,
+      "Address Name": marketAddress,
+      "MARKET_FULL_ADDRESS": marketAddress,
+      "marketFullAddress": marketAddress,
+      "market_full_address": marketAddress,
+      "FULL_ADDRESS": marketAddress,
+      "fullAddress": marketAddress,
+      "full_address": marketAddress,
+      "MARKET_ADDRESS": marketAddress,
+      "marketAddress": marketAddress,
+      "market_address": marketAddress,
       "LATITUDE": _selectedMarket?.latitude ?? "",
       "latitude": _selectedMarket?.latitude ?? "",
       "LONGITUDE": _selectedMarket?.longitude ?? "",
@@ -3457,10 +3458,9 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
       return map;
     }).toList();
 
-    // Address Name UI theke remove kora hoyeche,
-    // kintu backend validation ekhono Address Name expect korche.
-    // Tai hidden value hishebe selected Market Name pathano hocche.
-    final addressNameValue = _getAutoAddressNameValue();
+    // Address field UI theke hidden, kintu backend-er MARKET_FULL_ADDRESS column-er jonno
+    // selected market-er actual FULL_ADDRESS pathano hocche.
+    final addressNameValue = _getSelectedMarketAddress();
     final addressField = _findHiddenAddressNameField();
 
     values.add(
@@ -3498,6 +3498,18 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
         const SnackBar(
           content: Text(
             "Market ID not found. Please reload and select market again.",
+          ),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (_getSelectedMarketAddress().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Selected market address not found. Please update/reload the market and try again.",
           ),
           backgroundColor: Colors.red,
         ),
