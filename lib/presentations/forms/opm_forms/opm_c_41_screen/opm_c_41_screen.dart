@@ -2216,11 +2216,6 @@
 
 
 
-
-
-
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -2268,6 +2263,9 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
 
 
   final List<MarketInfo> _marketList = [];
+
+  // API save successful hole ei list theke niche table build hobe.
+  final List<SavedProductEntry> _savedProductEntries = [];
 
   MarketInfo? _selectedMarket;
 
@@ -2524,8 +2522,7 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
       return;
     }
 
-    final ProductEntryInput? result =
-    await showModalBottomSheet<ProductEntryInput>(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -2540,34 +2537,34 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
           selectedMarket: selectedMarket,
           selectedShop: shop,
           isAdmin: _isAdmin,
+          savedEntries: _savedProductEntries,
+          onSave: (input) {
+            return _saveShopProductData(
+              selectedMarket: selectedMarket,
+              shop: shop,
+              input: input,
+            );
+          },
         );
       },
     );
-
-    if (result == null || !mounted) return;
-
-    await _saveShopProductData(
-      selectedMarket: selectedMarket,
-      shop: shop,
-      input: result,
-    );
   }
 
-  Future<void> _saveShopProductData({
+  Future<bool> _saveShopProductData({
     required MarketInfo selectedMarket,
     required ShopInfo shop,
     required ProductEntryInput input,
   }) async {
-    if (_isSavingProduct) return;
+    if (_isSavingProduct) return false;
 
     if (!_hasValidRole) {
       _showSnackBar("Only an active ADMIN or USER can save product data.");
-      return;
+      return false;
     }
 
     if (shop.id <= 0) {
       _showSnackBar("Invalid shop id. Please reload market list.");
-      return;
+      return false;
     }
 
     setState(() {
@@ -2657,7 +2654,25 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
         );
       }
 
-      if (!mounted) return;
+      if (!mounted) return false;
+
+      // Save successful: newest data table-er first row-te show korbe.
+      setState(() {
+        _savedProductEntries.insert(
+          0,
+          SavedProductEntry(
+            marketId: selectedMarket.id,
+            marketName: selectedMarket.marketName,
+            shopId: shop.id,
+            shopName: shop.shopName,
+            companyName: input.companyName,
+            productName: input.productName,
+            marketSize: input.marketSize,
+            marketShare: input.marketShare,
+            remarks: input.remarks,
+          ),
+        );
+      });
 
       await _showApiResponseDialog(
         title: "Success",
@@ -2668,19 +2683,21 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
       );
 
       _showSnackBar("Product data saved successfully.");
+      return true;
     } catch (e, s) {
       debugPrint("SHOP PRODUCT SAVE API ERROR => $e");
       debugPrint("$s");
 
       _hideProgressDialog();
 
-      if (!mounted) return;
+      if (!mounted) return false;
 
       await _showApiResponseDialog(
         title: "Save Failed",
         isSuccess: false,
         message: e.toString().replaceFirst("Exception: ", ""),
       );
+      return false;
     } finally {
       if (mounted) {
         setState(() {
@@ -3099,11 +3116,15 @@ class ProductEntryBottomSheet extends StatefulWidget {
     required this.selectedMarket,
     required this.selectedShop,
     required this.isAdmin,
+    required this.savedEntries,
+    required this.onSave,
   });
 
   final MarketInfo selectedMarket;
   final ShopInfo selectedShop;
   final bool isAdmin;
+  final List<SavedProductEntry> savedEntries;
+  final Future<bool> Function(ProductEntryInput input) onSave;
 
   @override
   State<ProductEntryBottomSheet> createState() =>
@@ -3158,13 +3179,14 @@ class _ProductEntryBottomSheetState extends State<ProductEntryBottomSheet> {
 
   bool _isLoadingLov = false;
   bool _isAddingLovItem = false;
+  bool _isSubmittingProduct = false;
 
   String? _lovLoadError;
 
   final Set<String> _createdLovFieldKeys = {};
 
   bool get _isBottomSheetBusy {
-    return _isLoadingLov || _isAddingLovItem;
+    return _isLoadingLov || _isAddingLovItem || _isSubmittingProduct;
   }
 
   @override
@@ -4188,7 +4210,7 @@ class _ProductEntryBottomSheetState extends State<ProductEntryBottomSheet> {
                       ),
                       onPressed: _isBottomSheetBusy
                           ? null
-                          : () {
+                          : () async {
                         if (!(_formKey.currentState?.validate() ?? false)) {
                           return;
                         }
@@ -4224,18 +4246,53 @@ class _ProductEntryBottomSheetState extends State<ProductEntryBottomSheet> {
                           remarks: _remarksController.text.trim(),
                         );
 
-                        Navigator.pop(context, input);
+                        setState(() {
+                          _isSubmittingProduct = true;
+                        });
+
+                        final bool saved = await widget.onSave(input);
+
+                        if (!mounted) return;
+
+                        setState(() {
+                          _isSubmittingProduct = false;
+
+                          if (saved) {
+                            _marketSizeController.clear();
+                            _marketShareController.clear();
+                            _remarksController.clear();
+                          }
+                        });
                       },
-                      icon: const Icon(Icons.save),
-                      label: const Text(
-                        "Save",
-                        style: TextStyle(
+                      icon: _isSubmittingProduct
+                          ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                          : const Icon(Icons.save),
+                      label: Text(
+                        _isSubmittingProduct ? "Saving..." : "Save",
+                        style: const TextStyle(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 18),
+              _SavedProductTable(
+                entries: widget.savedEntries
+                    .where(
+                      (entry) =>
+                  entry.marketId == widget.selectedMarket.id &&
+                      entry.shopId == widget.selectedShop.id,
+                )
+                    .toList(),
               ),
             ],
           ),
@@ -4630,6 +4687,125 @@ class ShopInfo {
   }
 }
 
+
+class _SavedProductTable extends StatefulWidget {
+  const _SavedProductTable({required this.entries});
+
+  final List<SavedProductEntry> entries;
+
+  @override
+  State<_SavedProductTable> createState() => _SavedProductTableState();
+}
+
+class _SavedProductTableState extends State<_SavedProductTable> {
+  final ScrollController _horizontalScrollController = ScrollController();
+  final ScrollController _verticalScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _horizontalScrollController.dispose();
+    _verticalScrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<SavedProductEntry> entries = widget.entries;
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 230),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Text(
+              "Saved Data (${entries.length})",
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          if (entries.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(18),
+              child: Text(
+                "No saved data found.",
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            Flexible(
+              child: Scrollbar(
+                controller: _horizontalScrollController,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _horizontalScrollController,
+                  primary: false,
+                  scrollDirection: Axis.horizontal,
+                  child: SingleChildScrollView(
+                    controller: _verticalScrollController,
+                    primary: false,
+                    child: DataTable(
+                      headingRowHeight: 44,
+                      dataRowMinHeight: 44,
+                      dataRowMaxHeight: 58,
+                      columns: const [
+                        DataColumn(label: Text("Company")),
+                        DataColumn(label: Text("Category")),
+                        DataColumn(label: Text("Market Share")),
+                      ],
+                      rows: entries.map((entry) {
+                        return DataRow(
+                          cells: [
+                            DataCell(Text(entry.companyName)),
+                            DataCell(Text(entry.productName)),
+                            DataCell(Text(entry.marketShare)),
+                          ],
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class SavedProductEntry {
+  const SavedProductEntry({
+    required this.marketId,
+    required this.marketName,
+    required this.shopId,
+    required this.shopName,
+    required this.companyName,
+    required this.productName,
+    required this.marketSize,
+    required this.marketShare,
+    required this.remarks,
+  });
+
+  final int marketId;
+  final String marketName;
+  final int shopId;
+  final String shopName;
+  final String companyName;
+  final String productName;
+  final String marketSize;
+  final String marketShare;
+  final String remarks;
+}
+
 class ProductEntryInput {
   const ProductEntryInput({
     required this.productName,
@@ -4645,17 +4821,6 @@ class ProductEntryInput {
   final String marketShare;
   final String remarks;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 
 
