@@ -951,6 +951,84 @@
 //     return "";
 //   }
 //
+//   String _readValueFromApiMessage(String message, String key) {
+//     final RegExp regExp = RegExp(
+//       '${RegExp.escape(key)}\\s*:\\s*([^,\\n]+)',
+//       caseSensitive: false,
+//     );
+//
+//     final RegExpMatch? match = regExp.firstMatch(message);
+//
+//     if (match == null) return "";
+//
+//     final String value = (match.group(1) ?? "").trim();
+//
+//     if (value.isEmpty || value.toLowerCase() == "null") {
+//       return "";
+//     }
+//
+//     return value;
+//   }
+//
+//   String _buildFpoSuccessMessageForUi({
+//     required String apiMessage,
+//     required bool isPranCompany,
+//     required String orgCode,
+//     required String productNo,
+//     required String recipeVersion,
+//     required String pranJobNo,
+//   }) {
+//     final String safeMessage = apiMessage.trim().isNotEmpty
+//         ? apiMessage.trim()
+//         : "Batch created successfully.";
+//
+//     if (!isPranCompany) {
+//       return safeMessage;
+//     }
+//
+//     final String batchNo = _readValueFromApiMessage(safeMessage, "Batch No");
+//     final String org = _readValueFromApiMessage(safeMessage, "Org");
+//     final String product = _readValueFromApiMessage(safeMessage, "Product");
+//     final String version = _readValueFromApiMessage(safeMessage, "Version");
+//     final String apiSublineNo = _readValueFromApiMessage(safeMessage, "Subline");
+//     final String apiJobNo = _readValueFromApiMessage(safeMessage, "Job Order No");
+//
+//     final List<String> lines = [
+//       "Batch created successfully.",
+//     ];
+//
+//     if (batchNo.isNotEmpty) {
+//       lines.add("Batch No: $batchNo");
+//     }
+//
+//     final String displayOrg = org.isNotEmpty ? org : orgCode;
+//     if (displayOrg.trim().isNotEmpty) {
+//       lines.add("Org: $displayOrg");
+//     }
+//
+//     final String displayProduct = product.isNotEmpty ? product : productNo;
+//     if (displayProduct.trim().isNotEmpty) {
+//       lines.add("Product: $displayProduct");
+//     }
+//
+//     final String displayVersion = version.isNotEmpty ? version : recipeVersion;
+//     if (displayVersion.trim().isNotEmpty) {
+//       lines.add("Version: $displayVersion");
+//     }
+//
+//     // PRAN-er khetre API message-er "Subline" value-i user-er Job No hisebe show korte hobe.
+//     // Example: Subline: 10106260332, Job Order No: 320 => UI te Job No: 10106260332
+//     final String displayJobNo = apiSublineNo.trim().isNotEmpty
+//         ? apiSublineNo.trim()
+//         : (pranJobNo.trim().isNotEmpty ? pranJobNo.trim() : apiJobNo);
+//
+//     if (displayJobNo.trim().isNotEmpty) {
+//       lines.add("Job No: $displayJobNo");
+//     }
+//
+//     return lines.join("\n");
+//   }
+//
 //   Future<void> _createFpoFromRecipe(RecipeItem recipe) async {
 //     FocusScope.of(context).unfocus();
 //
@@ -1011,6 +1089,14 @@
 //       _showSnackBar("Subline not found.");
 //       return;
 //     }
+//
+//     // API te subline-er SLNO pathano hoy, but UI te actual subline number Job No hisebe show korte hobe.
+//     // Example: selected subline = 10106260332, SLNO = 320.
+//     final String pranJobDisplayNo = isPranCompany
+//         ? ((_selectedSubline?.displayName ?? '').trim().isNotEmpty
+//         ? _selectedSubline!.displayName.trim()
+//         : (recipe.pSubline.trim().isNotEmpty ? recipe.pSubline.trim() : subline))
+//         : "";
 //
 //     if (!mounted) return;
 //
@@ -1107,8 +1193,17 @@
 //         );
 //       }
 //
-//       final String successMessage =
-//       message.isNotEmpty ? message : "FPO created successfully.";
+//       final String apiSuccessMessage =
+//       message.isNotEmpty ? message : "Batch created successfully.";
+//
+//       final String successMessage = _buildFpoSuccessMessageForUi(
+//         apiMessage: apiSuccessMessage,
+//         isPranCompany: isPranCompany,
+//         orgCode: recipe.organizationCode,
+//         productNo: recipe.itemCode,
+//         recipeVersion: recipe.recipeVersion,
+//         pranJobNo: pranJobDisplayNo,
+//       );
 //
 //       if (!mounted) return;
 //
@@ -1116,7 +1211,7 @@
 //         _fpoCreateSuccessMessage = successMessage;
 //       });
 //
-//       _showSnackBar(successMessage);
+//       _showSnackBar("Batch created successfully.");
 //
 //       await _showFpoResponseDialog(
 //         title: "Batch Created",
@@ -1175,6 +1270,8 @@
 //               crossAxisAlignment: CrossAxisAlignment.start,
 //               mainAxisSize: MainAxisSize.min,
 //               children: [
+//                 // Confirm dialog-e always selected Job Order-er JO No show korte hobe.
+//                 // PRAN-er subline/SLNO ekhane show kora jabe na, karon user dropdown theke JO select kore.
 //                 _infoRow("JO No", jobOrderNo),
 //                 _infoRow("Org Code", orgCode),
 //                 _infoRow("Product No", productNo),
@@ -1184,9 +1281,10 @@
 //                 if (recipeValidityRuleId.trim().isNotEmpty)
 //                   _infoRow("Validity Rule ID", recipeValidityRuleId),
 //                 _infoRow("Batch Size", "$batchSize $batchUom"),
-//                 _infoRow("Shift", shift),
-//                 _infoRow("HR", hr),
-//                 if (_isPranCompany) _infoRow("Subline", subline),
+//                 if (!_isPranCompany) ...[
+//                   _infoRow("Shift", shift),
+//                   _infoRow("HR", hr),
+//                 ],
 //                 const SizedBox(height: 10),
 //                 const Text(
 //                   "Are you sure you want to create this batch?",
@@ -1242,7 +1340,15 @@
 //               Expanded(child: Text(title)),
 //             ],
 //           ),
-//           content: Text(message),
+//           content: SingleChildScrollView(
+//             child: Text(
+//               message,
+//               style: TextStyle(
+//                 fontWeight: isSuccess ? FontWeight.w600 : FontWeight.w500,
+//                 height: 1.4,
+//               ),
+//             ),
+//           ),
 //           actions: [
 //             ElevatedButton(
 //               style: ElevatedButton.styleFrom(
@@ -1869,10 +1975,10 @@
 //                               ),
 //                             _infoRow("Primary UOM", recipe.primaryUomCode),
 //                             _infoRow("Item Code", recipe.itemCode),
-//                             _infoRow("Shift", recipe.pShift),
-//                             _infoRow("HR", recipe.pHr),
-//                             if (_isPranCompany)
-//                               _infoRow("Subline", recipe.pSubline),
+//                             if (!_isPranCompany) ...[
+//                               _infoRow("Shift", recipe.pShift),
+//                               _infoRow("HR", recipe.pHr),
+//                             ],
 //                           ],
 //                         ),
 //                       ),
@@ -2242,6 +2348,10 @@
 //     );
 //   }
 // }
+//
+//
+
+
 
 
 
@@ -2564,112 +2674,254 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     }
   }
 
+  // bool _resolveIsPranCompany() {
+  //   final String company = _companyText
+  //       .trim()
+  //       .toUpperCase()
+  //       .replaceAll(RegExp(r'[_\\-]+'), ' ')
+  //       .replaceAll(RegExp(r'\\s+'), ' ');
+  //
+  //   // Explicit company value-ke priority dite hobe.
+  //   // "PRAN-RFL GROUP" type common group name-er jonno RFL age check korle
+  //   // PRAN user-o vul kore RFL hisebe detect hoy.
+  //   if (company == "PRAN" ||
+  //       company.startsWith("PRAN ") ||
+  //       company.contains("COMPANY PRAN")) {
+  //     return true;
+  //   }
+  //
+  //   if (company == "RFL" ||
+  //       company.startsWith("RFL ") ||
+  //       company.contains("COMPANY RFL")) {
+  //     return false;
+  //   }
+  //
+  //   // Fallback: PRAN mention thakle PRAN dhora hobe.
+  //   if (company.contains("PRAN")) {
+  //     return true;
+  //   }
+  //
+  //   if (company.contains("RFL")) {
+  //     return false;
+  //   }
+  //
+  //   final String configType = _config.runtimeType.toString().toUpperCase();
+  //
+  //   if (configType.contains("PRAN")) {
+  //     return true;
+  //   }
+  //
+  //   if (configType.contains("RFL")) {
+  //     return false;
+  //   }
+  //
+  //   return false;
+  // }
+
+
+
+
+  // bool _resolveIsPranCompany() {
+  //
+  //
+  //   debugPrint("+++++++++++Company Text: $_companyText++++++++++++++++++++");
+  //   final String company = _companyText
+  //       .trim()
+  //       .toLowerCase()
+  //       .replaceAll(RegExp(r'[_\-]+'), ' ')
+  //       .replaceAll(RegExp(r'\s+'), ' ');
+  //
+  //
+  //   debugPrint("+++++++++++Company: $company++++++++++++++++++++");
+  //
+  //   // PRAN আগে check করতে হবে।
+  //   // কারণ "pran-rfl group"-এর মধ্যে pran এবং rfl দুইটাই থাকে।
+  //   if (company == "pran" ||
+  //       company.startsWith("pran ") ||
+  //       company.contains("company pran") ||
+  //       company.contains("pran")) {
+  //     return true;
+  //   }
+  //
+  //   if (company == "rfl" ||
+  //       company.startsWith("rfl ") ||
+  //       company.contains("company rfl") ||
+  //       company.contains("rfl")) {
+  //     return false;
+  //   }
+  //
+  //   final String screenSource = widget.fromName.trim().toLowerCase();
+  //
+  //   if (screenSource.contains("pran")) {
+  //     return true;
+  //   }
+  //
+  //   if (screenSource.contains("rfl")) {
+  //     return false;
+  //   }
+  //
+  //   final String configType =
+  //   _config.runtimeType.toString().trim().toLowerCase();
+  //
+  //   if (configType.contains("pran")) {
+  //     return true;
+  //   }
+  //
+  //   if (configType.contains("rfl")) {
+  //     return false;
+  //   }
+  //
+  //   return false;
+  // }
+
+
+
+
   bool _resolveIsPranCompany() {
-    final String company = _companyText.trim().toUpperCase();
+    final String company = _companyText
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[_\-]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ');
 
-    if (company.contains("RFL")) {
-      return false;
-    }
+    debugPrint("++++++++ Company Text: $_companyText ++++++++");
+    debugPrint("++++++++ Normalized Company: $company ++++++++");
 
-    if (company.contains("PRAN")) {
+    if (company.contains("pran")) {
       return true;
     }
 
-    final String configType = _config.runtimeType.toString().toUpperCase();
-
-    if (configType.contains("RFL")) {
+    if (company.contains("rfl")) {
       return false;
     }
 
-    if (configType.contains("PRAN")) {
+    final String screenSource =
+    widget.fromName.trim().toLowerCase();
+
+    if (screenSource.contains("pran")) {
       return true;
+    }
+
+    if (screenSource.contains("rfl")) {
+      return false;
+    }
+
+    final String configType =
+    _config.runtimeType.toString().trim().toLowerCase();
+
+    if (configType.contains("pran")) {
+      return true;
+    }
+
+    if (configType.contains("rfl")) {
+      return false;
     }
 
     return false;
   }
 
-  String _readCompanyTextFromUser(UserInfoModel user) {
-    final dynamic dynamicUser = user;
-    final List<String> values = [];
 
-    void addValue(dynamic value) {
-      if (value == null) return;
+
+
+
+
+  String _readCompanyTextFromUser(UserInfoModel user) {
+    dynamic jsonData;
+
+    try {
+      jsonData = user.toJson();
+    } catch (e) {
+      debugPrint("UserInfoModel toJson error: $e");
+      return "";
+    }
+
+    const Set<String> companyKeys = {
+      "company",
+      "companyname",
+      "companycode",
+      "companyshortname",
+      "compname",
+      "compcode",
+      "companytype",
+      "concern",
+      "concernname",
+    };
+
+    String normalizeKey(dynamic key) {
+      return key
+          .toString()
+          .trim()
+          .toLowerCase()
+          .replaceAll("_", "")
+          .replaceAll("-", "")
+          .replaceAll(" ", "");
+    }
+
+    String validValue(dynamic value) {
+      if (value == null) return "";
+
+      if (value is Map || value is List) {
+        return "";
+      }
 
       final String text = value.toString().trim();
 
-      if (text.isNotEmpty && text.toLowerCase() != "null") {
-        values.add(text);
+      if (text.isEmpty || text.toLowerCase() == "null") {
+        return "";
       }
+
+      return text;
     }
 
-    try {
-      addValue(dynamicUser.company);
-    } catch (_) {}
+    String findCompany(dynamic data) {
+      if (data is Map) {
+        // প্রথমে current map-এর company fields check করবে।
+        for (final MapEntry<dynamic, dynamic> entry in data.entries) {
+          final String normalizedKey = normalizeKey(entry.key);
 
-    try {
-      addValue(dynamicUser.companyName);
-    } catch (_) {}
+          if (companyKeys.contains(normalizedKey)) {
+            final String value = validValue(entry.value);
 
-    try {
-      addValue(dynamicUser.companyCode);
-    } catch (_) {}
+            if (value.isNotEmpty) {
+              return value;
+            }
+          }
+        }
 
-    try {
-      addValue(dynamicUser.companyShortName);
-    } catch (_) {}
+        // তারপর nested map/list check করবে।
+        for (final dynamic value in data.values) {
+          final String result = findCompany(value);
 
-    try {
-      addValue(dynamicUser.compName);
-    } catch (_) {}
-
-    try {
-      addValue(dynamicUser.compCode);
-    } catch (_) {}
-
-    try {
-      addValue(dynamicUser.businessGroup);
-    } catch (_) {}
-
-    try {
-      addValue(dynamicUser.groupName);
-    } catch (_) {}
-
-    try {
-      addValue(dynamicUser.organizationName);
-    } catch (_) {}
-
-    try {
-      final dynamic jsonData = dynamicUser.toJson();
-
-      if (jsonData is Map) {
-        final List<String> keys = [
-          "company",
-          "companyName",
-          "company_name",
-          "companyCode",
-          "company_code",
-          "companyShortName",
-          "company_short_name",
-          "compName",
-          "comp_name",
-          "compCode",
-          "comp_code",
-          "businessGroup",
-          "business_group",
-          "groupName",
-          "group_name",
-          "organizationName",
-          "organization_name",
-        ];
-
-        for (final String key in keys) {
-          addValue(jsonData[key]);
+          if (result.isNotEmpty) {
+            return result;
+          }
         }
       }
-    } catch (_) {}
 
-    return values.join(" | ");
+      if (data is List) {
+        for (final dynamic item in data) {
+          final String result = findCompany(item);
+
+          if (result.isNotEmpty) {
+            return result;
+          }
+        }
+      }
+
+      return "";
+    }
+
+    final String companyText = findCompany(jsonData);
+
+    debugPrint("++++++++ Extracted Company: $companyText ++++++++");
+
+    return companyText;
   }
+
+
+
+
+
 
   Future<void> _getShiftList() async {
     if (_isShiftLoading) return;
