@@ -52,7 +52,8 @@ class _SysAdminC7ScreenBodyState extends State<SysAdminC7ScreenBody> {
 
   /// Tomar ORDS POST route
   static const String companySetupPostUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/copmanylist/add_company";
+      // "https://ego.rflgroupbd.com:8077/ords/rpro/copmanylist/add_company";
+      "https://e102.ideolive.com:8020/ords/rpro/copmanylist/add_company";
 
   @override
   void initState() {

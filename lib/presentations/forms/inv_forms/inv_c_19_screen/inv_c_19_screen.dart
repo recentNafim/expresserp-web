@@ -40,7 +40,7 @@ class _InvC19ScreenState extends State<InvC19Screen> {
   final int _limit = 20;
 
   String get _apiUrl =>
-      'https://bpro.prangroup.com:8022/ords/rpro/cylinder/cylinder-list';
+      'https://e102.ideolive.com:8020/ords/rpro/cylinder/cylinder-list';
 
   @override
   void initState() {

@@ -420,7 +420,8 @@ class _CompanySelectLoginBody extends StatefulWidget {
 class _CompanySelectLoginBodyState
     extends State<_CompanySelectLoginBody> {
   static const String _companyListApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/"
+      // "https://ego.rflgroupbd.com:8077/ords/rpro/"
+      "https://e102.ideolive.com:8020/ords/rpro/"
       "copmanylist/add_company";
 
   final List<CompanyListItem> _companyList = [];

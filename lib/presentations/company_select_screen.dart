@@ -518,7 +518,8 @@ class CompanySelectBody extends StatefulWidget {
 
 class _CompanySelectBodyState extends State<CompanySelectBody> {
   static const String _companyListUrl =
-      'https://ego.rflgroupbd.com:8077/ords/rpro/copmanylist/add_company';
+      // 'https://ego.rflgroupbd.com:8077/ords/rpro/copmanylist/add_company';
+      'https://e102.ideolive.com:8020/ords/rpro/copmanylist/add_company';
 
   final List<CompanyListItem> _companyList = [];
 
