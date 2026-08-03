@@ -67,7 +67,7 @@ class _TransferDetailsScreenBodyState extends State<TransferDetailsScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName), //job report
+      appBar: CommonAppBar(appBartitle: 'opm4'+widget.fromName), //job report
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: BlocBuilder<TopJoInfoBloc, TopJoInfoState>(

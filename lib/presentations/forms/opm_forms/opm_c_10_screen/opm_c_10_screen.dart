@@ -55,7 +55,7 @@ class _OpmC10ScreenBodyState extends State<OpmC10ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: 'opm10'+widget.fromName),
       body: BlocListener<BatchCloseBloc, BatchCloseState>(
         listener: (context, state) {
           if (state is BatchCloseSuccess) {

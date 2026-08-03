@@ -313,7 +313,7 @@ class _ProductionScreenBodyState extends State<ProductionScreenBody> {
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
-        appBar: CommonAppBar(appBartitle: widget.fromName), //D-Prod screen
+        appBar: CommonAppBar(appBartitle: 'opm2'+widget.fromName), //D-Prod screen
         body: SingleChildScrollView(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 15),
