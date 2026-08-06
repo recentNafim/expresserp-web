@@ -402,7 +402,7 @@ class _OpmC38BodyState extends State<_OpmC38Body> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: 'opm38'+widget.fromName),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

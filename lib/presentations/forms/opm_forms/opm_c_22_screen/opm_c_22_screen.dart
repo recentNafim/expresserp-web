@@ -91,7 +91,7 @@ class _OpmC22ScreenBodyState extends State<OpmC22ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: 'opm22'+widget.fromName),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         child: Column(

@@ -1995,7 +1995,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: 'opm40'+widget.fromName),
       body: SafeArea(
         child: Form(
           key: _formKey,

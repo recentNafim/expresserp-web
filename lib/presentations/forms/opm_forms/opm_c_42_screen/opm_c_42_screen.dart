@@ -2065,7 +2065,7 @@ class _OpmC42BodyState extends State<_OpmC42Body> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: 'opm42'+widget.fromName),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
