@@ -350,11 +350,14 @@ class DataRepoImpl implements DataRepo {
   Future<ProdBasicDataResponse> getProdBasicData({
     required String userid,
     required String orgid,
+    required String orgCode,
   }) async {
     var response = await httpService.postCall(
       endPoint: ApiEndPoints.getProdBasicData,
-      parameters: {"userid": userid, "orgid": orgid},
+      parameters: {"userid": userid, "orgid": orgid,"org_code":orgCode},
     );
+
+    debugPrint("+++++++++++++getProdBasicData: $response++++++++++++++++");
     var decoderRes = ProdBasicDataResponse.fromJson(response);
     if (decoderRes.statusCode == 200) {
       return decoderRes;
@@ -366,11 +369,14 @@ class DataRepoImpl implements DataRepo {
   Future<ProdBasicDataResponse> getProdBasicData2({
     required String userid,
     required String orgid,
+    required String orgCode,
   }) async {
     var response = await httpService.getCall(
       endPoint: ApiEndPoints.getProdBasicData,
-      parameters: {"userid": userid, "orgid": orgid},
+      parameters: {"userid": userid, "orgid": orgid,"org_code":orgCode},
     );
+
+    debugPrint("+++++++++++++getProdBasicData2: $response++++++++++++++++");
     var decoderRes = ProdBasicDataResponse.fromJson(response);
     if (decoderRes.statusCode == 200) {
       return decoderRes;

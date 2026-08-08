@@ -213,6 +213,9 @@ class _ProductionScreenBodyState extends State<ProductionScreenBody> {
       UserBasicDataGet(
         userId: loggedUser.userId,
         orgid: value.organizationId!.toString(),
+        orgCode: value.organizationCode!.toString(),
+
+
       ),
     );
     context.read<VariableStateHandlerCubit<UserOrg>>().update(value);
@@ -295,6 +298,11 @@ class _ProductionScreenBodyState extends State<ProductionScreenBody> {
                   .read<VariableStateHandlerCubit<UserOrg>>()
                   .state!
                   .organizationId
+                  .toString(),
+              orgCode: context
+                  .read<VariableStateHandlerCubit<UserOrg>>()
+                  .state!
+                  .organizationCode
                   .toString(),
             ),
           );

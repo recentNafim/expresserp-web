@@ -121,10 +121,12 @@ abstract class DataRepo {
   Future<ProdBasicDataResponse> getProdBasicData({
     required String userid,
     required String orgid,
+    required String orgCode,
   });
   Future<ProdBasicDataResponse> getProdBasicData2({
     required String userid,
     required String orgid,
+    required String orgCode,
   });
 
   Future<void> interOrgTransfer({

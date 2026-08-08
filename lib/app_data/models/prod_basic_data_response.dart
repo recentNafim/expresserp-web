@@ -7,6 +7,7 @@ class ProdBasicDataResponse {
   final List<UserMachine>? userMachineData;
   final List<PendingJo>? pendingJoList;
 
+
   ProdBasicDataResponse({
     this.statusCode,
     this.errmsg,

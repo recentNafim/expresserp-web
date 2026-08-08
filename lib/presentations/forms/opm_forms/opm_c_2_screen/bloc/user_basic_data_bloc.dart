@@ -10,13 +10,15 @@ sealed class UserBasicDataEvent {}
 final class UserBasicDataGet extends UserBasicDataEvent {
   final String userId;
   final String orgid;
-  UserBasicDataGet({required this.userId, required this.orgid});
+  final String orgCode;
+  UserBasicDataGet({required this.userId, required this.orgCode, required this.orgid});
 }
 
 final class UserBasicDataGet2 extends UserBasicDataEvent {
   final String userId;
   final String orgid;
-  UserBasicDataGet2({required this.userId, required this.orgid});
+  final String orgCode;
+  UserBasicDataGet2({required this.userId,required this.orgCode, required this.orgid});
 }
 
 @immutable
@@ -46,7 +48,7 @@ class UserBasicDataBloc extends Bloc<UserBasicDataEvent, UserBasicDataState> {
       try {
         var response = await _dataService.getProdBasicData(
           userid: event.userId,
-          orgid: event.orgid,
+          orgid: event.orgid, orgCode: event.orgCode,
         );
 
         emit(UserBasicDataSuccess(prodBasicData: response));
@@ -60,6 +62,7 @@ class UserBasicDataBloc extends Bloc<UserBasicDataEvent, UserBasicDataState> {
         var response = await _dataService.getProdBasicData2(
           userid: event.userId,
           orgid: event.orgid,
+            orgCode: event.orgCode
         );
 
         emit(UserBasicDataSuccess(prodBasicData: response));
