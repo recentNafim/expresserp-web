@@ -1,6 +1,5 @@
 
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -28,6 +27,8 @@ import 'widget/section_card.dart';
 import 'widget/success_mini_sheet.dart';
 import 'widget/tap_image_picker.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -172,13 +173,15 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   static const int _orgIdFallback = 101;
   late UserInfoModel loggedUser;
 
-  static const String _hdrUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/opm/batch/smplColHdrSave";
-  static const String _dtlUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/opm/batch/smplColHdrDtlSave";
+  late final AppConfig _config;
+  late final String _baseUrl;
 
-  static const String _customerApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/Sample_Customer/create_scustomer";
+  static const String _hdrPath =
+      "/ords/rpro/opm/batch/smplColHdrSave";
+  static const String _dtlPath =
+      "/ords/rpro/opm/batch/smplColHdrDtlSave";
+  static const String _customerApiPath =
+      "/ords/rpro/Sample_Customer/create_scustomer";
 
   static const Map<String, String> _headers = {
     "Content-Type": "application/json",
@@ -252,6 +255,19 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
   bool get _isLoadingMasterData => _loadingCustomers || _loadingDepartments;
 
+  Uri _apiUri(String path, {Map<String, dynamic>? query}) {
+    final String safePath = path.startsWith('/') ? path : '/$path';
+    final Uri uri = Uri.parse("$_baseUrl$safePath");
+
+    if (query == null) return uri;
+
+    return uri.replace(
+      queryParameters: query.map(
+            (key, value) => MapEntry(key, value.toString()),
+      ),
+    );
+  }
+
   void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       CustomSnackBar.errorSnackber(message: msg),
@@ -261,6 +277,10 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   @override
   void initState() {
     super.initState();
+
+    _config = getService<AppConfig>();
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
     _formKey = GlobalKey<FormState>();
@@ -585,7 +605,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     try {
       final res = await http.get(
-        Uri.parse(_customerApiUrl),
+        _apiUri(_customerApiPath),
         headers: const {"Accept": "application/json"},
       );
 
@@ -682,7 +702,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
   //
   //   try {
   //     final res = await http.get(
-  //       Uri.parse(_dtlUrl),
+  //       _apiUri(_dtlPath),
   //       headers: const {"Accept": "application/json"},
   //     );
   //
@@ -742,7 +762,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
 
     try {
       final res = await http.get(
-        Uri.parse(_dtlUrl),
+        _apiUri(_dtlPath),
         headers: const {"Accept": "application/json"},
       );
 
@@ -849,7 +869,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     required String contact,
     required String address,
   }) async {
-    final req = http.MultipartRequest("POST", Uri.parse(_customerApiUrl));
+    final req = http.MultipartRequest("POST", _apiUri(_customerApiPath));
     req.headers["Accept"] = "application/json";
 
     req.fields['P_VAR_1'] = name.trim();
@@ -881,7 +901,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     required String packName,
     required String remarks,
   }) async {
-    final req = http.MultipartRequest("POST", Uri.parse(_customerApiUrl));
+    final req = http.MultipartRequest("POST", _apiUri(_customerApiPath));
     req.headers["Accept"] = "application/json";
 
     req.fields['P_VAR_1'] = packName.trim();
@@ -1639,7 +1659,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     };
 
     final res = await http.post(
-      Uri.parse(_hdrUrl),
+      _apiUri(_hdrPath),
       headers: _headers,
       body: jsonEncode(body),
     );
@@ -1784,7 +1804,7 @@ class _OpmC26ScreenBodyState extends State<OpmC26ScreenBody> {
     };
 
     final res = await http.post(
-      Uri.parse(_dtlUrl),
+      _apiUri(_dtlPath),
       headers: const {
         "Content-Type": "application/x-www-form-urlencoded",
         "Accept": "application/json",
