@@ -1,7 +1,4 @@
 //
-//
-//
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -10,6 +7,8 @@
 // import 'package:http/http.dart' as http;
 //
 // import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/config/app_config.dart';
 // import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 // import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 //
@@ -37,6 +36,9 @@
 // }
 //
 // class _POC9ScreenBodyState extends State<POC9ScreenBody> {
+//   late final AppConfig _config;
+//   late final String _baseUrl;
+//
 //   final GlobalKey<FormState> _loadFormKey = GlobalKey<FormState>();
 //   final GlobalKey<FormState> _listFormKey = GlobalKey<FormState>();
 //
@@ -61,7 +63,12 @@
 //   void initState() {
 //     super.initState();
 //
+//     _config = getService<AppConfig>();
+//     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+//
 //     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+//
+//     debugPrint("✅ PO-C-9 DYNAMIC BASE URL => $_baseUrl");
 //
 //     /// Test value chaile uncomment kore test korte paro
 //     /// _receiptNumController.text = "527100030113";
@@ -156,7 +163,7 @@
 //
 //     try {
 //       final uri = Uri.parse(
-//         "https://ego.rflgroupbd.com:8077/ords/rpro/po/Multiple_Item_GRN_List",
+//         "$_baseUrl/po/Multiple_Item_GRN_List",
 //       ).replace(
 //         queryParameters: {
 //           "p_receipt_num": receiptNum,
@@ -276,7 +283,7 @@
 //         final receiveQty = num.tryParse(controller.text.trim()) ?? 0;
 //
 //         final uri = Uri.parse(
-//           "https://ego.rflgroupbd.com:8077/ords/rpro/po/Multiple_Item_GRN",
+//           "$_baseUrl/po/Multiple_Item_GRN",
 //         ).replace(
 //           queryParameters: {
 //             "p_receive_txn_id": item.transactionId.toString(),
@@ -1485,6 +1492,9 @@
 
 
 
+
+
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1550,14 +1560,39 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
     super.initState();
 
     _config = getService<AppConfig>();
-    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+    _baseUrl = _normalizeRproBaseUrl(_config.baseUrl);
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
-    debugPrint("✅ PO-C-9 DYNAMIC BASE URL => $_baseUrl");
+    debugPrint("========================================");
+    debugPrint("✅ PO-C-9 RAW BASE URL   => ${_config.baseUrl}");
+    debugPrint("✅ PO-C-9 FINAL BASE URL => $_baseUrl");
+    debugPrint("========================================");
 
     /// Test value chaile uncomment kore test korte paro
-    /// _receiptNumController.text = "527100030113";
+    /// _receiptNumController.text = "70516490000002";
+  }
+
+  String _normalizeRproBaseUrl(String rawBaseUrl) {
+    String baseUrl = rawBaseUrl.trim();
+
+    // Remove trailing slash/slashes.
+    baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+
+    // Already complete ORDS base URL.
+    if (baseUrl.toLowerCase().endsWith('/ords/rpro')) {
+      return baseUrl;
+    }
+
+    // If base URL already ends with /ords, only append /rpro.
+    if (baseUrl.toLowerCase().endsWith('/ords')) {
+      return '$baseUrl/rpro';
+    }
+
+    // Example:
+    // https://e502.sihirbox.com:8072
+    // -> https://e502.sihirbox.com:8072/ords/rpro
+    return '$baseUrl/ords/rpro';
   }
 
   @override
@@ -1656,64 +1691,101 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
         },
       );
 
-      debugPrint("Multiple Item GRN List GET API URL: $uri");
+      debugPrint("==========================================");
+      debugPrint("✅ Multiple Item GRN List GET API");
+      debugPrint("✅ URL     => $uri");
+      debugPrint("✅ Receipt => $receiptNum");
+      debugPrint("==========================================");
 
       final response = await http.get(
         uri,
         headers: const {
           "Accept": "application/json",
-          "Content-Type": "application/json",
         },
       ).timeout(
         const Duration(seconds: 30),
       );
 
-      debugPrint("GET Status Code: ${response.statusCode}");
-      debugPrint("GET Response Body: ${response.body}");
+      debugPrint("==========================================");
+      debugPrint("GET Status Code   => ${response.statusCode}");
+      debugPrint("GET Response Body => ${response.body}");
+      debugPrint("==========================================");
 
       if (!mounted) return;
 
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> decodedBody =
-        jsonDecode(response.body) as Map<String, dynamic>;
-
-        final result = MultipleItemGrnListResponse.fromJson(decodedBody);
-
-        if (result.statusCode == 200 &&
-            result.returnStatus.toUpperCase() == "S") {
-          if (result.items.isEmpty) {
-            setState(() {
-              _multipleItemGrnListResponse = result;
-              _grnItems = [];
-              _selectedTransactionIds.clear();
-              _errorMessage = "No item found.";
-            });
-          } else {
-            _createReceivedQtyControllers(result.items);
-
-            setState(() {
-              _multipleItemGrnListResponse = result;
-              _grnItems = result.items;
-              _selectedTransactionIds.clear();
-              _errorMessage = null;
-            });
-          }
-        } else {
-          setState(() {
-            _errorMessage = "No data found or invalid response.";
-          });
-        }
-      } else {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         setState(() {
           _errorMessage =
-          "API Error: ${response.statusCode}\n${response.body}";
+          "API Error: ${response.statusCode}\n\n"
+              "URL:\n$uri\n\n"
+              "Response:\n${response.body}";
         });
+        return;
       }
-    } catch (e) {
+
+      dynamic decodedResponse;
+      try {
+        decodedResponse = jsonDecode(response.body);
+      } catch (e) {
+        setState(() {
+          _errorMessage =
+          "Invalid JSON response.\n\n"
+              "URL:\n$uri\n\n"
+              "Response:\n${response.body}";
+        });
+        return;
+      }
+
+      if (decodedResponse is! Map<String, dynamic>) {
+        setState(() {
+          _errorMessage =
+          "Invalid API response format. Expected JSON object.\n\n"
+              "URL:\n$uri";
+        });
+        return;
+      }
+
+      final result = MultipleItemGrnListResponse.fromJson(decodedResponse);
+
+      if (result.statusCode != 200 ||
+          result.returnStatus.toUpperCase() != "S") {
+        setState(() {
+          _multipleItemGrnListResponse = result;
+          _errorMessage =
+          "No data found or invalid response.\n\n"
+              "Body Status Code: ${result.statusCode}\n"
+              "Return Status: ${result.returnStatus}\n\n"
+              "Response:\n${response.body}";
+        });
+        return;
+      }
+
+      if (result.items.isEmpty) {
+        setState(() {
+          _multipleItemGrnListResponse = result;
+          _grnItems = [];
+          _selectedTransactionIds.clear();
+          _errorMessage = "No item found.";
+        });
+        return;
+      }
+
+      _createReceivedQtyControllers(result.items);
+
+      setState(() {
+        _multipleItemGrnListResponse = result;
+        _grnItems = result.items;
+        _selectedTransactionIds.clear();
+        _errorMessage = null;
+      });
+    } catch (e, stackTrace) {
+      debugPrint("❌ Multiple Item GRN List GET Error => $e");
+      debugPrint("$stackTrace");
+
       if (!mounted) return;
 
       setState(() {
-        _errorMessage = "Something went wrong: $e";
+        _errorMessage = "Something went wrong:\n$e";
       });
     } finally {
       if (!mounted) return;
@@ -1778,7 +1850,10 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
           },
         );
 
-        debugPrint("Multiple Item GRN PUT API URL: $uri");
+        debugPrint("==========================================");
+        debugPrint("✅ Multiple Item GRN PUT API");
+        debugPrint("✅ URL => $uri");
+        debugPrint("==========================================");
 
         try {
           /// Important:
@@ -2970,3 +3045,5 @@ class MultipleItemGrnPutResult {
     required this.requestStatus,
   });
 }
+
+
