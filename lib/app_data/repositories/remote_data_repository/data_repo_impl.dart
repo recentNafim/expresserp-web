@@ -2203,6 +2203,13 @@ class DataRepoImpl implements DataRepo {
         "P_FLOCATOR_ID": pFlocatorId,
       },
     );
+    debugPrint("++++++++++++v_userid: ${userId}++++++++++++++++++++++++");
+    debugPrint("++++++++++++v_tlockid: ${rackId}++++++++++++++++++++++++");
+    debugPrint("++++++++++++v_itemlotno: ${pTrnId}++++++++++++++++++++++++");
+    debugPrint("++++++++++++v_organization_id: ${pOrgId}++++++++++++++++++++++++");
+    debugPrint("++++++++++++P_QTY: ${pQty}++++++++++++++++++++++++");
+    debugPrint("++++++++++++P_FLOCATOR_ID: ${pFlocatorId}++++++++++++++++++++++++");
+
     var decodedRes = GenericResponse.fromJson(response);
     if (decodedRes.statusCode != 200) {
       throw ApiDataException(decodedRes.errorMessage);
