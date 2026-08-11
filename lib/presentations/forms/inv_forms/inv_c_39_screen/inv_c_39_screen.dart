@@ -1595,6 +1595,7 @@ class IntransitShipmentItem {
       lotControlCode: _toInt(
         json["lot_control_code"] ?? json["LOT_CONTROL_CODE"],
       ),
+
     );
   }
 
