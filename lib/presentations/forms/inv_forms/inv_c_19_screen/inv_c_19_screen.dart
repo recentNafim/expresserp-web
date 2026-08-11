@@ -225,7 +225,7 @@ class _InvC19ScreenState extends State<InvC19Screen> {
     return Scaffold(
       /// Appbar ager design e rakha hoise.
       /// Ei line change kora hoy nai.
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv19"+widget.fromName),
 
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),

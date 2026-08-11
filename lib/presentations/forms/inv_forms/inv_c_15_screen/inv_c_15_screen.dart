@@ -15,6 +15,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
@@ -161,8 +162,10 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
   late UserInfoModel loggedUser;
 
-  static const String _postUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/Display_Room2/Display_Room2";
+  // ✅ Dynamic Base URL from AppConfig
+  late final AppConfig _config;
+  late final String _hostBaseUrl;
+  late final String _baseUrl;
 
   static const int _maxImageBytes = 250 * 1024;
   static const double _fieldHeight = 40;
@@ -290,11 +293,38 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
   @override
   void initState() {
+    super.initState();
+
+    // ✅ Same dynamic base URL pattern as your PO-C-8 page
+    _config = getService<AppConfig>();
+    _hostBaseUrl = _normalizeHostBaseUrl(_config.baseUrl);
+    _baseUrl = '$_hostBaseUrl/ords/rpro';
+
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     _selectedCurrency = "BDT";
     currencyController.text = "BDT";
     _syncCbmText();
-    super.initState();
+
+    debugPrint("==========================================");
+    debugPrint("✅ INV-C-15 RAW BASE URL   => ${_config.baseUrl}");
+    debugPrint("✅ INV-C-15 HOST BASE URL  => $_hostBaseUrl");
+    debugPrint("✅ INV-C-15 RPRO BASE URL  => $_baseUrl");
+    debugPrint("==========================================");
+  }
+
+  String _normalizeHostBaseUrl(String rawBaseUrl) {
+    var baseUrl = rawBaseUrl.trim();
+
+    // Remove trailing slash(es)
+    baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+
+    // AppConfig e jodi already /ords/rpro thake, host part ta ber kore nibo.
+    const rproSuffix = '/ords/rpro';
+    if (baseUrl.toLowerCase().endsWith(rproSuffix)) {
+      baseUrl = baseUrl.substring(0, baseUrl.length - rproSuffix.length);
+    }
+
+    return baseUrl;
   }
 
   @override
@@ -1218,7 +1248,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     required String createdBy,
     required Map<String, dynamic> detail,
   }) async {
-    final uri = Uri.parse(_postUrl);
+    final uri = Uri.parse('$_baseUrl/Display_Room2/Display_Room2');
 
     final payload = <String, dynamic>{
       "organization_id": organizationId,
@@ -1403,199 +1433,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
 
 
-  // Future<void> _submit() async {
-  //   if (_isSubmitting) return;
-  //
-  //   final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-  //   if (selectedOrg == null) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //         content: Text("Please select Organization"),
-  //         backgroundColor: Colors.red,
-  //       ),
-  //     );
-  //     return;
-  //   }
-  //   final organizationId = selectedOrg.organizationId ?? 0;
-  //
-  //   final roomState = context.read<DisplayRoomBloc>().state;
-  //   final selectedRoom = roomState.selected;
-  //   if (selectedRoom == null) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //         content: Text("Please select Display Room"),
-  //         backgroundColor: Colors.red,
-  //       ),
-  //     );
-  //     return;
-  //   }
-  //
-  //   final selectedItem = _selectedItemOption?.item;
-  //
-  //   final isValid = _formKey.currentState?.validate() ?? false;
-  //   if (!isValid) return;
-  //
-  //   final typedItemName = itemNameController.text.trim();
-  //   final bool customSelected = _selectedItemOption?.isCustom == true;
-  //   final selectedItemName = (selectedItem?.description ?? "").trim();
-  //
-  //   final bool useManualItem = customSelected ||
-  //       selectedItem == null ||
-  //       (typedItemName.isNotEmpty && typedItemName != selectedItemName);
-  //
-  //   final String itemName = useManualItem
-  //       ? typedItemName
-  //       : (selectedItemName.isNotEmpty ? selectedItemName : typedItemName);
-  //
-  //   if (itemName.isEmpty) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //         content: Text("Please select item or enter custom item"),
-  //         backgroundColor: Colors.red,
-  //       ),
-  //     );
-  //     return;
-  //   }
-  //
-  //   if (_pictureBytes == null) {
-  //     setState(() => _pictureError = true);
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //         content: Text("Please select a picture"),
-  //         backgroundColor: Colors.red,
-  //       ),
-  //     );
-  //     return;
-  //   }
-  //
-  //   setState(() => _isSubmitting = true);
-  //
-  //   try {
-  //     final createdBy = '${loggedUser.userId}';
-  //     final roomNo = selectedRoom.roomNo;
-  //     final roomName = selectedRoom.roomName;
-  //
-  //     final invItemId = useManualItem ? 0 : (selectedItem?.inventoryItemId ?? 0);
-  //     final locatorId = 0;
-  //     final subInv = "MAIN";
-  //     final qty = 1;
-  //
-  //     final itemCode = useManualItem
-  //         ? _generateUniqueItemCode()
-  //         : ((selectedItem?.itemCode ?? "").trim().isEmpty
-  //         ? _generateUniqueItemCode()
-  //         : selectedItem!.itemCode.trim());
-  //
-  //     final unitPrice = _numOrZero(perUnitPriceController.text);
-  //     final currency = currencyController.text.trim();
-  //     final uom = uomController.text.trim();
-  //     final materialSpecification = materialSpecificationController.text.trim();
-  //     final fob = _numOrZero(fobController.text);
-  //     final weight = _numOrZero(weightController.text);
-  //
-  //     final dimensionText = _buildDimensionText();
-  //     final cbmValue = _cbmFromDropdownValues();
-  //     cvmController.text = dimensionText;
-  //
-  //     final color = colorController.text.trim();
-  //     final ftUpper = ftUpperController.text.trim();
-  //     final linning = linningController.text.trim();
-  //     final sole = soleController.text.trim();
-  //
-  //     final pictureDataUri =
-  //         "data:image/jpeg;base64,${base64Encode(_pictureBytes!)}";
-  //
-  //     final detail = <String, dynamic>{
-  //       "inventory_item_id": invItemId,
-  //       "sub_inventory_code": subInv,
-  //       "locator_id": locatorId,
-  //       "material_specification":
-  //       materialSpecification.isEmpty ? null : materialSpecification,
-  //       "uom": uom,
-  //       "quantity": qty,
-  //       "currency": currency,
-  //       "item_code": itemCode,
-  //       "unit_price": unitPrice,
-  //       "cbm": dimensionText,//cbmValue,
-  //       "description": itemName,
-  //       "color": color,
-  //       "ft_upper": ftUpper,
-  //       "linning": linning,
-  //       "sole": sole,
-  //       "fob": fob,
-  //       "weight": weight,
-  //
-  //       "cbm_unit":"",
-  //       "con_cbm":"",
-  //       "con_cbm_unit":"",
-  //       "weight_unit":"",
-  //       "con_weight":"",
-  //       "con_weight_unit":"",
-  //
-  //       "picture_base64": pictureDataUri,
-  //     };
-  //
-  //     final priceWithCurrency = [
-  //       perUnitPriceController.text.trim(),
-  //       currencyController.text.trim(),
-  //     ].where((e) => e.isNotEmpty).join(' ');
-  //
-  //     final labelData = InvC15LabelData(
-  //       itemCode: itemCode,
-  //       itemName: itemName,
-  //       perUnitPrice: priceWithCurrency,
-  //       uom: uom,
-  //       weight:
-  //       "${weightController.text.trim()} ${_selectedWeightUnit ?? ''}".trim(),
-  //       cvm: "$dimensionText ${_selectedDimensionUnit ?? ''}".trim(),
-  //       fob: fobController.text.trim(),
-  //       color: colorController.text.trim(),
-  //       ftUpper: ftUpperController.text.trim(),
-  //       linning: linningController.text.trim(),
-  //       sole: soleController.text.trim(),
-  //       pictureBytes: _pictureBytes,
-  //       url: 'https://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=${itemCode}',
-  //     );
-  //
-  //     log(
-  //       "INV-C-15 => ORG=$organizationId, ROOM=$roomNo, ITEM=$itemCode, CREATED_BY=$createdBy",
-  //     );
-  //     log("INV-C-15 DETAIL => ${jsonEncode(detail)}");
-  //
-  //     await _postToDisplayRoom2(
-  //       organizationId: organizationId,
-  //       displayRoomNo: roomNo,
-  //       displayRoomName: roomName,
-  //       createdBy: createdBy,
-  //       detail: detail,
-  //     );
-  //
-  //     if (!mounted) return;
-  //
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: const Text("Data saved successfully ✅"),
-  //         backgroundColor: appTheme.primary,
-  //       ),
-  //     );
-  //
-  //     _resetAfterSubmit();
-  //     await InvC15PdfService.previewAndPrint(labelData);
-  //   } catch (e, st) {
-  //     log("INV-C-15 SUBMIT ERROR => $e", stackTrace: st);
-  //     if (!mounted) return;
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: Text("Submit Failed: $e"),
-  //         backgroundColor: Colors.red,
-  //       ),
-  //     );
-  //   } finally {
-  //     if (mounted) setState(() => _isSubmitting = false);
-  //   }
-  // }
-
-
 
 
   Future<void> _submit() async {
@@ -1763,7 +1600,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
         sole: soleController.text.trim(),
         pictureBytes: _pictureBytes,
         url:
-        'https://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=$itemCode',
+        '$_hostBaseUrl/ords/r/rpro/smartqr/item-details3?P348_ITEM_CODE=$itemCode',
       );
 
       log(
@@ -1811,7 +1648,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
 
 
-
+////////////////////////////////////////////////////////////////////////
 
   final TextEditingController _cbmHeightCustomController = TextEditingController();
   final TextEditingController _cbmWidthCustomController = TextEditingController();
@@ -2309,7 +2146,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv15"+widget.fromName),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
@@ -2829,5 +2666,7 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
     );
   }
 }
+
+
 
 

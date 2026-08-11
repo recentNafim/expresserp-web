@@ -1216,7 +1216,7 @@ class _InvC39ScreenState extends State<InvC39Screen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: widget.fromName),
+      appBar: CommonAppBar(appBartitle: "inv39"+widget.fromName),
       body: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Column(
