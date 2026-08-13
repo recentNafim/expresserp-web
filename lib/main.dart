@@ -178,7 +178,7 @@ class MyHttpOverrides extends HttpOverrides {
       /// শুধু আমাদের known ERP servers allow করবো
       final allowedHosts = <String>{
         'e102.ideolive.com',
-        'e501.rflgroupbd.com',
+        'e501.sihirbox.com',
         'e502.sihirbox.com',
         'ego.rflgroupbd.com',
         'bpro.prangroup.com',
