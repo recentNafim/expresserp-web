@@ -6,6 +6,7 @@ import 'package:pran_rfl_erp/app_data/models/grn_qr_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/smpl_qr_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/core/extentions/extentions.dart';
+import 'dart:convert';
 
 class PdfService {
   static Future<Uint8List> createBatchQrPdf(
@@ -230,139 +231,454 @@ class PdfService {
     return data;
   }
 
-  static Future<Uint8List> createGrnQrPdf(GrnQr grnQrData) async {
+  // static Future<Uint8List> createGrnQrPdf(GrnQr grnQrData) async {
+  //   final pdf = pw.Document();
+  //
+  //
+  //
+  //   debugPrint("++++++++++data in pdf ++++++${grnQrData.toJson().toString()}+++++++++++++++++++");
+  //   debugPrint("++++++++++data in pdf locator ++++++${grnQrData.locatorId.toString()}+++++++++++++++++++");
+  //
+  //   pdf.addPage(
+  //     pw.Page(
+  //       orientation: pw.PageOrientation.landscape,
+  //       pageFormat: PdfPageFormat.standard.copyWith(
+  //         height: 5.6 * PdfPageFormat.cm,
+  //         width: 10.41 * PdfPageFormat.cm,
+  //         marginBottom: 0.05 * PdfPageFormat.cm,
+  //         marginLeft: 0.05 * PdfPageFormat.cm,
+  //         marginRight: 0.05 * PdfPageFormat.cm,
+  //         marginTop: 0.05 * PdfPageFormat.cm,
+  //       ),
+  //       build: (pw.Context context) {
+  //         return pw.Container(
+  //           // color: PdfColors.amber,
+  //           padding: const pw.EdgeInsets.only(
+  //             right: 9,
+  //             left: 9,
+  //             top: 3,
+  //             bottom: 3,
+  //           ),
+  //           child: pw.Column(
+  //             mainAxisAlignment: pw.MainAxisAlignment.center,
+  //             children: [
+  //               pw.Row(
+  //                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+  //                 children: [
+  //                   pw.Expanded(
+  //                     flex: 1,
+  //                     child: pw.Container(
+  //                       padding: const pw.EdgeInsets.symmetric(
+  //                         horizontal: 5,
+  //                         vertical: 5,
+  //                       ),
+  //                       decoration: const pw.BoxDecoration(
+  //                         border: pw.Border(
+  //                           left: pw.BorderSide(color: PdfColors.black),
+  //                           right: pw.BorderSide(color: PdfColors.black),
+  //                           top: pw.BorderSide(color: PdfColors.black),
+  //                           bottom: pw.BorderSide(color: PdfColors.black),
+  //                         ),
+  //                         color: PdfColors.white,
+  //                       ),
+  //                       child: pw.Column(
+  //                         crossAxisAlignment: pw.CrossAxisAlignment.start,
+  //                         children: [
+  //                           pw.Text(
+  //                             "${grnQrData.itemCode ?? ""}-${grnQrData.itemName ?? ""}",
+  //                             textAlign: pw.TextAlign.left,
+  //                             style: const pw.TextStyle(
+  //                               fontSize: 8,
+  //                               color: PdfColors.black,
+  //                             ),
+  //                           ),
+  //                           pw.Divider(
+  //                             color: PdfColors.black,
+  //                             height: 5,
+  //                             indent: 0,
+  //                             endIndent: 0,
+  //                           ),
+  //
+  //                           pw.Text(
+  //                             "Org: ${grnQrData.organizationId}-${grnQrData.organizationCode ?? ""}",
+  //                             textAlign: pw.TextAlign.left,
+  //                             style: const pw.TextStyle(
+  //                               fontSize: 8,
+  //
+  //                               color: PdfColors.black,
+  //                             ),
+  //                           ),
+  //                           pw.Divider(
+  //                             color: PdfColors.black,
+  //                             height: 5,
+  //                             indent: 0,
+  //                             endIndent: 0,
+  //                           ),
+  //                           pw.Row(
+  //                             children: [
+  //                               pw.Expanded(
+  //                                 flex: 2,
+  //                                 child: pw.Row(
+  //                                   crossAxisAlignment:
+  //                                       pw.CrossAxisAlignment.start,
+  //                                   children: [
+  //                                     pw.Text(
+  //                                       "Lot: ",
+  //                                       textAlign: pw.TextAlign.left,
+  //                                       style: const pw.TextStyle(
+  //                                         fontSize: 8,
+  //
+  //                                         color: PdfColors.black,
+  //                                       ),
+  //                                     ),
+  //                                     pw.Text(
+  //                                       "${grnQrData.lotNumber}",
+  //                                       textAlign: pw.TextAlign.left,
+  //                                       style: const pw.TextStyle(
+  //                                         fontSize: 8,
+  //                                         color: PdfColors.black,
+  //                                       ),
+  //                                     ),
+  //                                   ],
+  //                                 ),
+  //                               ),
+  //                               pw.SizedBox(width: 10),
+  //                               pw.Expanded(
+  //                                 child: pw.Row(
+  //                                   crossAxisAlignment:
+  //                                       pw.CrossAxisAlignment.start,
+  //                                   children: [
+  //                                     pw.Text(
+  //                                       "Qty: ",
+  //                                       textAlign: pw.TextAlign.left,
+  //                                       style: const pw.TextStyle(
+  //                                         fontSize: 8,
+  //
+  //                                         color: PdfColors.black,
+  //                                       ),
+  //                                     ),
+  //                                     pw.Expanded(
+  //                                       child: pw.Text(
+  //                                         grnQrData.qty?.toString() ?? "",
+  //                                         textAlign: pw.TextAlign.right,
+  //                                         style: const pw.TextStyle(
+  //                                           fontSize: 8,
+  //                                           color: PdfColors.black,
+  //                                         ),
+  //                                       ),
+  //                                     ),
+  //                                   ],
+  //                                 ),
+  //                               ),
+  //                             ],
+  //                           ),
+  //
+  //                           pw.Divider(
+  //                             color: PdfColors.black,
+  //                             height: 5,
+  //                             indent: 0,
+  //                             endIndent: 0,
+  //                           ),
+  //                           pw.Text(
+  //                             "Job Order: ${grnQrData.jobOrderNo ?? ""}",
+  //                             textAlign: pw.TextAlign.left,
+  //                             style: const pw.TextStyle(
+  //                               fontSize: 8,
+  //
+  //                               color: PdfColors.black,
+  //                             ),
+  //                           ),
+  //                           pw.Divider(
+  //                             color: PdfColors.black,
+  //                             height: 5,
+  //                             indent: 0,
+  //                             endIndent: 0,
+  //                           ),
+  //                           pw.Text(
+  //                             "Locator: ${grnQrData.locatorDesc ?? ""}",
+  //                             textAlign: pw.TextAlign.left,
+  //                             style: const pw.TextStyle(
+  //                               fontSize: 8,
+  //
+  //                               color: PdfColors.black,
+  //                             ),
+  //                           ),
+  //
+  //                         ],
+  //                       ),
+  //                     ),
+  //                   ),
+  //                   pw.SizedBox(width: 7),
+  //                   pw.BarcodeWidget(
+  //                     color: PdfColors.black,
+  //                     barcode: pw.Barcode.qrCode(),
+  //                     width: 80,
+  //                     height: 80,
+  //                     data:
+  //                         "${grnQrData.lotNumber}"
+  //                             "\n${grnQrData.organizationId}"
+  //                             "\n${grnQrData.qty}"
+  //                             "\n${grnQrData.inventoryItemId}"
+  //                             "\n${grnQrData.itemCode}-${grnQrData.itemName}"
+  //                             "\n${grnQrData.subInventoryCode}"
+  //                             "\n${grnQrData.locatorDesc}"
+  //                              "\n${grnQrData.locatorId.toString()}"
+  //                       "\n${grnQrData.poHeaderId}"
+  //                       "\n${grnQrData.poLineId}"
+  //                       "\n${grnQrData.poDistributionId}",
+  //                   ),
+  //                 ],
+  //               ),
+  //             ],
+  //           ),
+  //         );
+  //       },
+  //     ),
+  //   );
+  //   Uint8List data = await pdf.save();
+  //   return data;
+  // }
+
+
+
+
+
+// ================================================================
+// GRN QR PDF
+// ================================================================
+  static Future<Uint8List> createGrnQrPdf(
+      GrnQr grnQrData, {
+        String poNo = "",
+        String grnNo = "",
+      }) async {
     final pdf = pw.Document();
 
+    // ==============================================================
+    // DEBUG
+    // ==============================================================
+    debugPrint(
+      "========== GRN QR PDF DATA ==========",
+    );
 
+    debugPrint(
+      "GRN DATA     : ${grnQrData.toJson()}",
+    );
 
-    debugPrint("++++++++++data in pdf ++++++${grnQrData.toJson().toString()}+++++++++++++++++++");
-    debugPrint("++++++++++data in pdf locator ++++++${grnQrData.locatorId.toString()}+++++++++++++++++++");
+    debugPrint(
+      "PO No        : $poNo",
+    );
 
+    debugPrint(
+      "GRN No       : $grnNo",
+    );
+
+    debugPrint(
+      "Item Code    : ${grnQrData.itemCode}",
+    );
+
+    debugPrint(
+      "Item Name    : ${grnQrData.itemName}",
+    );
+
+    debugPrint(
+      "Org ID       : ${grnQrData.organizationId}",
+    );
+
+    debugPrint(
+      "Org Code     : ${grnQrData.organizationCode}",
+    );
+
+    debugPrint(
+      "Qty          : ${grnQrData.qty}",
+    );
+
+    debugPrint(
+      "Lot          : ${grnQrData.lotNumber}",
+    );
+
+    debugPrint(
+      "Locator      : ${grnQrData.locatorDesc}",
+    );
+
+    debugPrint(
+      "Locator ID   : ${grnQrData.locatorId}",
+    );
+
+    debugPrint(
+      "Job Order    : ${grnQrData.jobOrderNo}",
+    );
+
+    debugPrint(
+      "=====================================",
+    );
+
+    // ==============================================================
+    // PDF PAGE
+    // ==============================================================
     pdf.addPage(
       pw.Page(
         orientation: pw.PageOrientation.landscape,
+
         pageFormat: PdfPageFormat.standard.copyWith(
           height: 5.6 * PdfPageFormat.cm,
           width: 10.41 * PdfPageFormat.cm,
+
           marginBottom: 0.05 * PdfPageFormat.cm,
           marginLeft: 0.05 * PdfPageFormat.cm,
           marginRight: 0.05 * PdfPageFormat.cm,
           marginTop: 0.05 * PdfPageFormat.cm,
         ),
+
         build: (pw.Context context) {
           return pw.Container(
-            // color: PdfColors.amber,
             padding: const pw.EdgeInsets.only(
-              right: 9,
               left: 9,
+              right: 9,
               top: 3,
               bottom: 3,
             ),
+
             child: pw.Column(
               mainAxisAlignment: pw.MainAxisAlignment.center,
+
               children: [
                 pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment:
+                  pw.CrossAxisAlignment.center,
+
                   children: [
+                    // ==================================================
+                    // LEFT SIDE INFORMATION
+                    // ==================================================
                     pw.Expanded(
-                      flex: 1,
                       child: pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(
+                        padding:
+                        const pw.EdgeInsets.symmetric(
                           horizontal: 5,
-                          vertical: 5,
+                          vertical: 3,
                         ),
-                        decoration: const pw.BoxDecoration(
-                          border: pw.Border(
-                            left: pw.BorderSide(color: PdfColors.black),
-                            right: pw.BorderSide(color: PdfColors.black),
-                            top: pw.BorderSide(color: PdfColors.black),
-                            bottom: pw.BorderSide(color: PdfColors.black),
-                          ),
+
+                        decoration:
+                        const pw.BoxDecoration(
                           color: PdfColors.white,
+
+                          border: pw.Border(
+                            left: pw.BorderSide(
+                              color: PdfColors.black,
+                            ),
+                            right: pw.BorderSide(
+                              color: PdfColors.black,
+                            ),
+                            top: pw.BorderSide(
+                              color: PdfColors.black,
+                            ),
+                            bottom: pw.BorderSide(
+                              color: PdfColors.black,
+                            ),
+                          ),
                         ),
+
                         child: pw.Column(
-                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          crossAxisAlignment:
+                          pw.CrossAxisAlignment.start,
+
                           children: [
+                            // ==========================================
+                            // ITEM CODE + ITEM NAME
+                            // ==========================================
                             pw.Text(
-                              "${grnQrData.itemCode ?? ""}-${grnQrData.itemName ?? ""}",
-                              textAlign: pw.TextAlign.left,
-                              style: const pw.TextStyle(
+                              "${grnQrData.itemCode ?? ""}"
+                                  "-"
+                                  "${grnQrData.itemName ?? ""}",
+
+                              textAlign:
+                              pw.TextAlign.left,
+
+                              style:
+                              const pw.TextStyle(
                                 fontSize: 8,
                                 color: PdfColors.black,
                               ),
                             ),
-                            pw.Divider(
-                              color: PdfColors.black,
-                              height: 5,
-                              indent: 0,
-                              endIndent: 0,
-                            ),
 
-                            pw.Text(
-                              "Org: ${grnQrData.organizationId}-${grnQrData.organizationCode ?? ""}",
-                              textAlign: pw.TextAlign.left,
-                              style: const pw.TextStyle(
-                                fontSize: 8,
+                            _grnPdfDivider(),
 
-                                color: PdfColors.black,
-                              ),
-                            ),
-                            pw.Divider(
-                              color: PdfColors.black,
-                              height: 5,
-                              indent: 0,
-                              endIndent: 0,
-                            ),
+                            // ==========================================
+                            // ORG + QTY
+                            // ==========================================
                             pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment
+                                  .start,
+
                               children: [
+                                // --------------------------------------
+                                // ORG
+                                // --------------------------------------
                                 pw.Expanded(
                                   flex: 2,
-                                  child: pw.Row(
-                                    crossAxisAlignment:
-                                        pw.CrossAxisAlignment.start,
-                                    children: [
-                                      pw.Text(
-                                        "Lot: ",
-                                        textAlign: pw.TextAlign.left,
-                                        style: const pw.TextStyle(
-                                          fontSize: 8,
 
-                                          color: PdfColors.black,
-                                        ),
-                                      ),
-                                      pw.Text(
-                                        "${grnQrData.lotNumber}",
-                                        textAlign: pw.TextAlign.left,
-                                        style: const pw.TextStyle(
-                                          fontSize: 8,
-                                          color: PdfColors.black,
-                                        ),
-                                      ),
-                                    ],
+                                  child: pw.Text(
+                                    "Org: "
+                                        "${grnQrData.organizationId}"
+                                        "-"
+                                        "${grnQrData.organizationCode ?? ""}",
+
+                                    textAlign:
+                                    pw.TextAlign.left,
+
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
                                   ),
                                 ),
-                                pw.SizedBox(width: 10),
+
+                                pw.SizedBox(
+                                  width: 10,
+                                ),
+
+                                // --------------------------------------
+                                // QTY
+                                // --------------------------------------
                                 pw.Expanded(
+                                  flex: 1,
+
                                   child: pw.Row(
                                     crossAxisAlignment:
-                                        pw.CrossAxisAlignment.start,
+                                    pw.CrossAxisAlignment
+                                        .start,
+
                                     children: [
                                       pw.Text(
                                         "Qty: ",
-                                        textAlign: pw.TextAlign.left,
-                                        style: const pw.TextStyle(
-                                          fontSize: 8,
 
-                                          color: PdfColors.black,
+                                        style:
+                                        const pw.TextStyle(
+                                          fontSize: 8,
+                                          color:
+                                          PdfColors.black,
                                         ),
                                       ),
+
                                       pw.Expanded(
                                         child: pw.Text(
-                                          grnQrData.qty?.toString() ?? "",
-                                          textAlign: pw.TextAlign.right,
-                                          style: const pw.TextStyle(
+                                          grnQrData.qty
+                                              ?.toString() ??
+                                              "",
+
+                                          textAlign:
+                                          pw.TextAlign
+                                              .right,
+
+                                          style:
+                                          const pw.TextStyle(
                                             fontSize: 8,
-                                            color: PdfColors.black,
+                                            color:
+                                            PdfColors
+                                                .black,
                                           ),
                                         ),
                                       ),
@@ -372,59 +688,270 @@ class PdfService {
                               ],
                             ),
 
-                            pw.Divider(
-                              color: PdfColors.black,
-                              height: 5,
-                              indent: 0,
-                              endIndent: 0,
-                            ),
-                            pw.Text(
-                              "Job Order: ${grnQrData.jobOrderNo ?? ""}",
-                              textAlign: pw.TextAlign.left,
-                              style: const pw.TextStyle(
-                                fontSize: 8,
+                            _grnPdfDivider(),
 
+                            // ==========================================
+                            // LOT + LOCATOR
+                            // ==========================================
+                            pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment
+                                  .start,
+
+                              children: [
+                                // --------------------------------------
+                                // LOT
+                                // --------------------------------------
+                                pw.Expanded(
+                                  flex: 2,
+
+                                  child: pw.Row(
+                                    crossAxisAlignment:
+                                    pw.CrossAxisAlignment
+                                        .start,
+
+                                    children: [
+                                      pw.Text(
+                                        "Lot: ",
+
+                                        style:
+                                        const pw.TextStyle(
+                                          fontSize: 8,
+                                          color:
+                                          PdfColors.black,
+                                        ),
+                                      ),
+
+                                      pw.Expanded(
+                                        child: pw.Text(
+                                          grnQrData
+                                              .lotNumber
+                                              ?.toString() ??
+                                              "",
+
+                                          textAlign:
+                                          pw.TextAlign.left,
+
+                                          style:
+                                          const pw.TextStyle(
+                                            fontSize: 8,
+                                            color:
+                                            PdfColors
+                                                .black,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                pw.SizedBox(
+                                  width: 10,
+                                ),
+
+                                // --------------------------------------
+                                // LOCATOR
+                                // --------------------------------------
+                                pw.Expanded(
+                                  flex: 2,
+
+                                  child: pw.Row(
+                                    crossAxisAlignment:
+                                    pw.CrossAxisAlignment
+                                        .start,
+
+                                    children: [
+                                      pw.Text(
+                                        "Locator: ",
+
+                                        style:
+                                        const pw.TextStyle(
+                                          fontSize: 8,
+                                          color:
+                                          PdfColors.black,
+                                        ),
+                                      ),
+
+                                      pw.Expanded(
+                                        child: pw.Text(
+                                          grnQrData
+                                              .locatorDesc
+                                              ?.toString() ??
+                                              "",
+
+                                          textAlign:
+                                          pw.TextAlign
+                                              .right,
+
+                                          style:
+                                          const pw.TextStyle(
+                                            fontSize: 8,
+                                            color:
+                                            PdfColors
+                                                .black,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            _grnPdfDivider(),
+
+                            // ==========================================
+                            // JOB ORDER
+                            // ==========================================
+                            pw.Text(
+                              "Job Order: "
+                                  "${grnQrData.jobOrderNo ?? ""}",
+
+                              textAlign:
+                              pw.TextAlign.left,
+
+                              style:
+                              const pw.TextStyle(
+                                fontSize: 8,
                                 color: PdfColors.black,
                               ),
                             ),
-                            pw.Divider(
-                              color: PdfColors.black,
-                              height: 5,
-                              indent: 0,
-                              endIndent: 0,
-                            ),
-                            pw.Text(
-                              "Locator: ${grnQrData.locatorDesc ?? ""}",
-                              textAlign: pw.TextAlign.left,
-                              style: const pw.TextStyle(
-                                fontSize: 8,
 
-                                color: PdfColors.black,
-                              ),
-                            ),
+                            _grnPdfDivider(),
 
+                            // ==========================================
+                            // PO NO + GRN NO
+                            // ==========================================
+                            pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment
+                                  .start,
+
+                              children: [
+                                // --------------------------------------
+                                // PO NO
+                                // --------------------------------------
+                                pw.Expanded(
+                                  child: pw.Row(
+                                    crossAxisAlignment:
+                                    pw.CrossAxisAlignment
+                                        .start,
+
+                                    children: [
+                                      pw.Text(
+                                        "PO: ",
+
+                                        style:
+                                        const pw.TextStyle(
+                                          fontSize: 8,
+                                          color:
+                                          PdfColors.black,
+                                        ),
+                                      ),
+
+                                      pw.Expanded(
+                                        child: pw.Text(
+                                          poNo,
+
+                                          textAlign:
+                                          pw.TextAlign.left,
+
+                                          style:
+                                          const pw.TextStyle(
+                                            fontSize: 8,
+                                            color:
+                                            PdfColors
+                                                .black,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                pw.SizedBox(
+                                  width: 5,
+                                ),
+
+                                // --------------------------------------
+                                // GRN NO
+                                // --------------------------------------
+                                pw.Expanded(
+                                  child: pw.Row(
+                                    crossAxisAlignment:
+                                    pw.CrossAxisAlignment
+                                        .start,
+
+                                    children: [
+                                      pw.Text(
+                                        "GRN: ",
+
+                                        style:
+                                        const pw.TextStyle(
+                                          fontSize: 8,
+                                          color:
+                                          PdfColors.black,
+                                        ),
+                                      ),
+
+                                      pw.Expanded(
+                                        child: pw.Text(
+                                          grnNo,
+
+                                          textAlign:
+                                          pw.TextAlign
+                                              .right,
+
+                                          style:
+                                          const pw.TextStyle(
+                                            fontSize: 8,
+                                            color:
+                                            PdfColors
+                                                .black,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
                     ),
-                    pw.SizedBox(width: 7),
+
+                    // ==================================================
+                    // GAP
+                    // ==================================================
+                    pw.SizedBox(
+                      width: 7,
+                    ),
+
+                    // ==================================================
+                    // QR CODE
+                    // ==================================================
                     pw.BarcodeWidget(
                       color: PdfColors.black,
-                      barcode: pw.Barcode.qrCode(),
+
+                      barcode:
+                      pw.Barcode.qrCode(),
+
                       width: 80,
                       height: 80,
+
                       data:
-                          "${grnQrData.lotNumber}"
-                              "\n${grnQrData.organizationId}"
-                              "\n${grnQrData.qty}"
-                              "\n${grnQrData.inventoryItemId}"
-                              "\n${grnQrData.itemCode}-${grnQrData.itemName}"
-                              "\n${grnQrData.subInventoryCode}"
-                              "\n${grnQrData.locatorDesc}"
-                               "\n${grnQrData.locatorId.toString()}"
-                        "\n${grnQrData.poHeaderId}"
-                        "\n${grnQrData.poLineId}"
-                        "\n${grnQrData.poDistributionId}",
+                      "${grnQrData.lotNumber}"
+                          "\n${grnQrData.organizationId}"
+                          "\n${grnQrData.qty}"
+                          "\n${grnQrData.inventoryItemId}"
+                          "\n${grnQrData.itemCode}-${grnQrData.itemName}"
+                          "\n${grnQrData.subInventoryCode}"
+                          "\n${grnQrData.locatorDesc}"
+                          "\n${grnQrData.locatorId}"
+                          "\n${grnQrData.poHeaderId}"
+                          "\n${grnQrData.poLineId}"
+                          "\n${grnQrData.poDistributionId}",
                     ),
                   ],
                 ),
@@ -434,9 +961,33 @@ class PdfService {
         },
       ),
     );
-    Uint8List data = await pdf.save();
+
+    // ==============================================================
+    // SAVE PDF
+    // ==============================================================
+    final Uint8List data =
+    await pdf.save();
+
     return data;
   }
+
+// ==================================================================
+// IMPORTANT
+// এই method অবশ্যই PdfService class-এর ভিতরে থাকবে
+// ==================================================================
+  static pw.Widget _grnPdfDivider() {
+    return pw.Divider(
+      color: PdfColors.black,
+      height: 5,
+      indent: 0,
+      endIndent: 0,
+    );
+  }
+
+
+
+
+
 
   static Future<Uint8List> createSmplQr(SampleColQr sampleColQr) async {
     final pdf = pw.Document();

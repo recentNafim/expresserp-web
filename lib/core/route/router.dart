@@ -208,18 +208,49 @@ class AppNavigation {
           );
         },
       ),
+
+
+
+
+      // GoRoute(
+      //   parentNavigatorKey: _rootNavigatorKey,
+      //   path: PrintGrnQrScreen.routePath,
+      //   name: PrintGrnQrScreen.routeName,
+      //   builder: (context, state) {
+      //     var map = state.extra as Map<String, dynamic>;
+      //     return PrintGrnQrScreen(
+      //       grnQrData: map["grnQrData"] as GrnQr,
+      //       grnQrPrintBlocCtx: map["grnQrPrintBlocCtx"] as BuildContext,
+      //     );
+      //   },
+      // ),
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: PrintGrnQrScreen.routePath,
         name: PrintGrnQrScreen.routeName,
         builder: (context, state) {
-          var map = state.extra as Map<String, dynamic>;
+          final map = state.extra as Map<String, dynamic>;
+
           return PrintGrnQrScreen(
             grnQrData: map["grnQrData"] as GrnQr,
-            grnQrPrintBlocCtx: map["grnQrPrintBlocCtx"] as BuildContext,
+
+            grnQrPrintBlocCtx:
+            map["grnQrPrintBlocCtx"] as BuildContext,
+
+            // PO Number previous screen থেকে আসবে
+            poNo: map["poNo"]?.toString() ?? "",
+
+            // GRN Number previous screen থেকে আসবে
+            grnNo: map["grnNo"]?.toString() ?? "",
           );
         },
       ),
+
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: OpmDashDetailsScreen.routePath,

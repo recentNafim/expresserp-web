@@ -714,15 +714,31 @@ class _POC2ScreenBodyState extends State<POC2ScreenBody> {
                                           appTheme.tertiary,
                                         ),
                                       ),
+                                      // onPressed: () {
+                                      //   context.pushNamed(
+                                      //     PrintGrnQrScreen.routeName,
+                                      //     extra: {
+                                      //       "grnQrData": data,
+                                      //       "grnQrPrintBlocCtx": context,
+                                      //     },
+                                      //   );
+                                      // },
+
                                       onPressed: () {
                                         context.pushNamed(
                                           PrintGrnQrScreen.routeName,
                                           extra: {
                                             "grnQrData": data,
                                             "grnQrPrintBlocCtx": context,
+
+                                            // এগুলো তোমার actual field name অনুযায়ী দেবে
+                                            "poNo": data.poNumber ?? "",
+                                            "grnNo": data.grnNo ?? "",
                                           },
                                         );
                                       },
+
+
                                       child: Row(
                                         children: [
                                           Text(
