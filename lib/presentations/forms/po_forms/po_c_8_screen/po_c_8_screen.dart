@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -14,6 +13,7 @@
 // import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 // import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 // import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/config/app_config.dart';
 // import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 // import 'package:pran_rfl_erp/global_blocs/bloc/operation_unit_bloc.dart';
 // import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
@@ -72,6 +72,9 @@
 // }
 //
 // class _POC8ScreenBodyState extends State<POC8ScreenBody> {
+//   late final AppConfig _config;
+//   late final String _baseUrl;
+//
 //   final GlobalKey<FormState> _loadFormKey = GlobalKey<FormState>();
 //   final GlobalKey<FormState> _submitFormKey = GlobalKey<FormState>();
 //
@@ -101,13 +104,36 @@
 //   void initState() {
 //     super.initState();
 //
+//     _config = getService<AppConfig>();
+//     _baseUrl = _normalizeRproBaseUrl(_config.baseUrl);
+//
 //     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 //
+//     debugPrint("==========================================");
+//     debugPrint("✅ PO-C-8 RAW BASE URL     => ${_config.baseUrl}");
+//     debugPrint("✅ PO-C-8 FINAL BASE URL   => $_baseUrl");
+//     debugPrint("==========================================");
+//
 //     /// Test value chaile uncomment kore test korte paro
-//     /// _poHeaderIdController.text = "3621614";
-//     /// _organizationIdController.text = "4542";
+//     /// _poHeaderIdController.text = "1";
+//     /// _organizationIdController.text = "164";
 //     /// _getSerialNoController.text = "SER-001";
 //     /// _deliveryChallanNoController.text = "CH-001";
+//   }
+//
+//   String _normalizeRproBaseUrl(String rawBaseUrl) {
+//     var baseUrl = rawBaseUrl.trim();
+//
+//     // Remove trailing slash(es)
+//     baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+//
+//     // AppConfig e already /ords/rpro thakle abar add korbe na.
+//     if (baseUrl.toLowerCase().endsWith('/ords/rpro')) {
+//       return baseUrl;
+//     }
+//
+//     // AppConfig e shudhu host thakle /ords/rpro add korbe.
+//     return '$baseUrl/ords/rpro';
 //   }
 //
 //   @override
@@ -191,7 +217,7 @@
 //
 //     try {
 //       final uri = Uri.parse(
-//         "https://ego.rflgroupbd.com:8077/ords/rpro/po/Multiple_Item_GRN",
+//         "$_baseUrl/po/Multiple_Item_GRN",
 //       ).replace(
 //         queryParameters: {
 //           "p_po_header_id": _poHeaderIdController.text.trim(),
@@ -199,64 +225,102 @@
 //         },
 //       );
 //
-//       debugPrint("Multiple Item GRN GET API URL: $uri");
+//       debugPrint("==========================================");
+//       debugPrint("✅ Multiple Item GRN GET API");
+//       debugPrint("✅ URL => $uri");
+//       debugPrint("==========================================");
 //
-//       final response = await http.get(uri).timeout(
+//       final response = await http.get(
+//         uri,
+//         headers: const {
+//           "Accept": "application/json",
+//         },
+//       ).timeout(
 //         const Duration(seconds: 30),
 //       );
 //
-//       debugPrint("GET Status Code: ${response.statusCode}");
-//       debugPrint("GET Response Body: ${response.body}");
+//       debugPrint("GET Status Code => ${response.statusCode}");
+//       debugPrint("GET Response Body => ${response.body}");
 //
 //       if (!mounted) return;
 //
-//       if (response.statusCode == 200) {
-//         final Map<String, dynamic> decodedBody =
-//         jsonDecode(response.body) as Map<String, dynamic>;
+//       if (response.statusCode < 200 || response.statusCode >= 300) {
+//         setState(() {
+//           _errorMessage =
+//           "API Error: ${response.statusCode}\n\n"
+//               "URL: $uri\n\n"
+//               "Response: ${response.body}";
+//         });
+//         return;
+//       }
 //
-//         final result = MultipleItemGrnResponse.fromJson(decodedBody);
+//       dynamic decoded;
+//       try {
+//         decoded = jsonDecode(response.body);
+//       } catch (e) {
+//         setState(() {
+//           _errorMessage =
+//           "Invalid JSON Response\n\n"
+//               "URL: $uri\n\n"
+//               "Response: ${response.body}";
+//         });
+//         return;
+//       }
 //
-//         if (result.statusCode == 200 && result.returnStatus == "S") {
-//           if (result.items.isEmpty) {
-//             setState(() {
-//               _multipleItemGrnResponse = result;
-//               _grnItems = [];
-//               _selectedPoLineIds.clear();
-//               _errorMessage = "No item found.";
-//             });
-//           } else {
-//             _createReceivedQtyControllers(result.items);
+//       if (decoded is! Map<String, dynamic>) {
+//         setState(() {
+//           _errorMessage =
+//           "Invalid API response format. Expected JSON object.\n\n"
+//               "Response: ${response.body}";
+//         });
+//         return;
+//       }
 //
-//             setState(() {
-//               _multipleItemGrnResponse = result;
-//               _grnItems = result.items;
-//               _selectedPoLineIds.clear();
-//               _errorMessage = null;
-//             });
-//           }
-//         } else {
+//       final result = MultipleItemGrnResponse.fromJson(decoded);
+//
+//       if (result.statusCode == 200 &&
+//           result.returnStatus.toUpperCase() == "S") {
+//         if (result.items.isEmpty) {
 //           setState(() {
-//             _errorMessage = "No data found or invalid response.";
+//             _multipleItemGrnResponse = result;
+//             _grnItems = [];
+//             _selectedPoLineIds.clear();
+//             _errorMessage = "No item found.";
+//           });
+//         } else {
+//           _createReceivedQtyControllers(result.items);
+//
+//           setState(() {
+//             _multipleItemGrnResponse = result;
+//             _grnItems = result.items;
+//             _selectedPoLineIds.clear();
+//             _errorMessage = null;
 //           });
 //         }
 //       } else {
 //         setState(() {
 //           _errorMessage =
-//           "API Error: ${response.statusCode}\n${response.body}";
+//           "No data found or invalid response.\n\n"
+//               "status_code: ${result.statusCode}\n"
+//               "return_status: ${result.returnStatus}\n\n"
+//               "Response: ${response.body}";
 //         });
 //       }
-//     } catch (e) {
+//     } catch (e, stackTrace) {
+//       debugPrint("❌ Multiple Item GRN Exception => $e");
+//       debugPrint("$stackTrace");
+//
 //       if (!mounted) return;
 //
 //       setState(() {
 //         _errorMessage = "Something went wrong: $e";
 //       });
 //     } finally {
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _isLoading = false;
-//       });
+//       if (mounted) {
+//         setState(() {
+//           _isLoading = false;
+//         });
+//       }
 //     }
 //   }
 //
@@ -343,14 +407,17 @@
 //
 //     try {
 //       final uri = Uri.parse(
-//         "https://ego.rflgroupbd.com:8077/ords/rpro/po/Multiple_Item_GRN",
+//         "$_baseUrl/po/Multiple_Item_GRN",
 //       );
+//
+//       debugPrint("✅ Multiple Item GRN POST URL => $uri");
 //
 //       final response = await http
 //           .post(
 //         uri,
-//         headers: {
+//         headers: const {
 //           "Content-Type": "application/json",
+//           "Accept": "application/json",
 //         },
 //         body: jsonEncode(payload),
 //       )
@@ -360,6 +427,7 @@
 //
 //       debugPrint("POST Status Code: ${response.statusCode}");
 //       debugPrint("POST Response Body: ${response.body}");
+//       debugPrint("+++++++++++++++++POST Body: ${jsonEncode(payload)}+++++++++++++++++++");
 //
 //       if (!mounted) return;
 //
@@ -447,16 +515,16 @@
 //     return true;
 //   }
 //
-//   // String _getDialogMessage(dynamic decodedResponse) {
-//   //   if (decodedResponse is Map<String, dynamic>) {
-//   //     return decodedResponse["message"]?.toString() ??
-//   //         decodedResponse["errmsg"]?.toString() ??
-//   //         decodedResponse["error"]?.toString() ??
-//   //         _prettyJson(decodedResponse);
-//   //   }
-//   //
-//   //   return decodedResponse.toString();
-//   // }
+// // String _getDialogMessage(dynamic decodedResponse) {
+// //   if (decodedResponse is Map<String, dynamic>) {
+// //     return decodedResponse["message"]?.toString() ??
+// //         decodedResponse["errmsg"]?.toString() ??
+// //         decodedResponse["error"]?.toString() ??
+// //         _prettyJson(decodedResponse);
+// //   }
+// //
+// //   return decodedResponse.toString();
+// // }
 //
 //
 //   String _getDialogMessage(dynamic decodedResponse) {
@@ -532,64 +600,64 @@
 //
 //
 //
-//   // Future<void> _showPostResponseDialog({
-//   //   required bool isSuccess,
-//   //   required int statusCode,
-//   //   required dynamic decodedResponse,
-//   // }) async {
-//   //   if (!mounted) return;
-//   //
-//   //   await showDialog<void>(
-//   //     context: context,
-//   //     barrierDismissible: false,
-//   //     builder: (dialogContext) {
-//   //       return AlertDialog(
-//   //         shape: RoundedRectangleBorder(
-//   //           borderRadius: BorderRadius.circular(14),
-//   //         ),
-//   //         title: Row(
-//   //           children: [
-//   //             Icon(
-//   //               isSuccess ? Icons.check_circle : Icons.error,
-//   //               color: isSuccess ? Colors.green : Colors.red,
-//   //             ),
-//   //             const SizedBox(width: 8),
-//   //             Text(
-//   //               isSuccess ? "Success" : "Failed",
-//   //               style: TextStyle(
-//   //                 fontWeight: FontWeight.w800,
-//   //                 color: isSuccess ? Colors.green : Colors.red,
-//   //               ),
-//   //             ),
-//   //           ],
-//   //         ),
-//   //         content: SingleChildScrollView(
-//   //           child: Text(
-//   //             "Status Code: $statusCode\n\n${_getDialogMessage(decodedResponse)}",
-//   //             style: const TextStyle(
-//   //               fontSize: 13,
-//   //               fontWeight: FontWeight.w600,
-//   //               color: Colors.black87,
-//   //             ),
-//   //           ),
-//   //         ),
-//   //         actions: [
-//   //           TextButton(
-//   //             onPressed: () {
-//   //               Navigator.pop(dialogContext);
-//   //             },
-//   //             child: const Text(
-//   //               "OK",
-//   //               style: TextStyle(
-//   //                 fontWeight: FontWeight.w800,
-//   //               ),
-//   //             ),
-//   //           ),
-//   //         ],
-//   //       );
-//   //     },
-//   //   );
-//   // }
+// // Future<void> _showPostResponseDialog({
+// //   required bool isSuccess,
+// //   required int statusCode,
+// //   required dynamic decodedResponse,
+// // }) async {
+// //   if (!mounted) return;
+// //
+// //   await showDialog<void>(
+// //     context: context,
+// //     barrierDismissible: false,
+// //     builder: (dialogContext) {
+// //       return AlertDialog(
+// //         shape: RoundedRectangleBorder(
+// //           borderRadius: BorderRadius.circular(14),
+// //         ),
+// //         title: Row(
+// //           children: [
+// //             Icon(
+// //               isSuccess ? Icons.check_circle : Icons.error,
+// //               color: isSuccess ? Colors.green : Colors.red,
+// //             ),
+// //             const SizedBox(width: 8),
+// //             Text(
+// //               isSuccess ? "Success" : "Failed",
+// //               style: TextStyle(
+// //                 fontWeight: FontWeight.w800,
+// //                 color: isSuccess ? Colors.green : Colors.red,
+// //               ),
+// //             ),
+// //           ],
+// //         ),
+// //         content: SingleChildScrollView(
+// //           child: Text(
+// //             "Status Code: $statusCode\n\n${_getDialogMessage(decodedResponse)}",
+// //             style: const TextStyle(
+// //               fontSize: 13,
+// //               fontWeight: FontWeight.w600,
+// //               color: Colors.black87,
+// //             ),
+// //           ),
+// //         ),
+// //         actions: [
+// //           TextButton(
+// //             onPressed: () {
+// //               Navigator.pop(dialogContext);
+// //             },
+// //             child: const Text(
+// //               "OK",
+// //               style: TextStyle(
+// //                 fontWeight: FontWeight.w800,
+// //               ),
+// //             ),
+// //           ),
+// //         ],
+// //       );
+// //     },
+// //   );
+// // }
 //
 //
 //   Future<void> _showPostResponseDialog({
@@ -1296,36 +1364,10 @@
 //                 color: Colors.black87,
 //               ),
 //             ),
+//
+//
+//
 //             const SizedBox(height: 16),
-//             TextFormField(
-//               controller: _poHeaderIdController,
-//               keyboardType: TextInputType.number,
-//               inputFormatters: [
-//                 FilteringTextInputFormatter.digitsOnly,
-//               ],
-//               decoration: InputDecoration(
-//                 labelText: "PO Header ID",
-//                 hintText: "Example: 3621614",
-//                 filled: true,
-//                 fillColor: const Color(0xffF7F9FC),
-//                 border: OutlineInputBorder(
-//                   borderRadius: BorderRadius.circular(12),
-//                 ),
-//                 enabledBorder: OutlineInputBorder(
-//                   borderRadius: BorderRadius.circular(12),
-//                   borderSide: BorderSide(
-//                     color: Colors.grey.shade300,
-//                   ),
-//                 ),
-//               ),
-//               validator: (value) {
-//                 if (value == null || value.trim().isEmpty) {
-//                   return "PO Header ID required";
-//                 }
-//                 return null;
-//               },
-//             ),
-//             const SizedBox(height: 14),
 //             TextFormField(
 //               controller: _organizationIdController,
 //               keyboardType: TextInputType.number,
@@ -1355,6 +1397,38 @@
 //               },
 //             ),
 //             const SizedBox(height: 18),
+//             TextFormField(
+//               controller: _poHeaderIdController,
+//               keyboardType: TextInputType.number,
+//               inputFormatters: [
+//                 FilteringTextInputFormatter.digitsOnly,
+//               ],
+//               decoration: InputDecoration(
+//                 labelText: "PO Header ID",
+//                 hintText: "Example: 3621614",
+//                 filled: true,
+//                 fillColor: const Color(0xffF7F9FC),
+//                 border: OutlineInputBorder(
+//                   borderRadius: BorderRadius.circular(12),
+//                 ),
+//                 enabledBorder: OutlineInputBorder(
+//                   borderRadius: BorderRadius.circular(12),
+//                   borderSide: BorderSide(
+//                     color: Colors.grey.shade300,
+//                   ),
+//                 ),
+//               ),
+//               validator: (value) {
+//                 if (value == null || value.trim().isEmpty) {
+//                   return "PO Header ID required";
+//                 }
+//                 return null;
+//               },
+//             ),
+//             const SizedBox(height: 14),
+//
+//
+//
 //             SizedBox(
 //               width: double.infinity,
 //               height: 48,
@@ -1545,22 +1619,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:pran_rfl_erp/app_data/models/depot_model.dart';
 import 'package:pran_rfl_erp/app_data/models/grn_jo_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/grn_po_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/grn_purchase_req_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/operation_unit_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/global_blocs/bloc/operation_unit_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/grn_qr_list_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/grn_qr_save_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/po_forms/po_c_2_screen/bloc/grn_job_order_list_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/po_forms/po_c_2_screen/bloc/grn_org_list_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/po_forms/po_c_2_screen/bloc/grn_po_list_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/po_forms/po_c_2_screen/bloc/grn_purchase_req_list_bloc.dart';
 
@@ -1577,7 +1651,6 @@ class PoC8Screen extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (context) => OperationUnitBloc(getService())),
-        BlocProvider(create: (context) => GrnOrgListBloc(getService())),
         BlocProvider(create: (context) => GrnPurchaseReqListBloc(getService())),
         BlocProvider(create: (context) => GrnJobOrderListBloc(getService())),
         BlocProvider(create: (context) => GrnPOListBloc(getService())),
@@ -1585,9 +1658,6 @@ class PoC8Screen extends StatelessWidget {
         BlocProvider(create: (context) => GrnQrSaveBloc(getService())),
         BlocProvider(
           create: (context) => VariableStateHandlerCubit<OperationUnit>(),
-        ),
-        BlocProvider(
-          create: (context) => VariableStateHandlerCubit<UserOrg>(),
         ),
         BlocProvider(
           create: (context) =>
@@ -1620,6 +1690,16 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
   final TextEditingController _poHeaderIdController = TextEditingController();
   final TextEditingController _organizationIdController =
   TextEditingController();
+
+  List<DepotModel> _organizationList = [];
+  DepotModel? _selectedOrganization;
+  bool _isLoadingOrganization = false;
+  String? _organizationError;
+
+  List<MultipleItemGrnPoHeader> _poHeaderList = [];
+  MultipleItemGrnPoHeader? _selectedPoHeader;
+  bool _isLoadingPoHeaders = false;
+  String? _poHeaderError;
 
   final TextEditingController _getSerialNoController = TextEditingController();
   final TextEditingController _deliveryChallanNoController =
@@ -1658,6 +1738,8 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
     /// _organizationIdController.text = "164";
     /// _getSerialNoController.text = "SER-001";
     /// _deliveryChallanNoController.text = "CH-001";
+
+    _fetchUserOrgList();
   }
 
   String _normalizeRproBaseUrl(String rawBaseUrl) {
@@ -1673,6 +1755,218 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
 
     // AppConfig e shudhu host thakle /ords/rpro add korbe.
     return '$baseUrl/ords/rpro';
+  }
+
+
+  Future<void> _fetchUserOrgList() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingOrganization = true;
+      _organizationError = null;
+    });
+
+    try {
+      final uri = Uri.parse('$_baseUrl/batch/userorgs');
+
+      debugPrint('==========================================');
+      debugPrint('✅ USER ORGANIZATION API');
+      debugPrint('✅ URL => $uri');
+      debugPrint('✅ USER ID => ${loggedUser.userId}');
+      debugPrint('==========================================');
+
+      final response = await http
+          .post(
+        uri,
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'userid': loggedUser.userId,
+        }),
+      )
+          .timeout(const Duration(seconds: 30));
+
+      final body = utf8.decode(response.bodyBytes).trim();
+
+      debugPrint('ORG API STATUS => ${response.statusCode}');
+      debugPrint('ORG API RESPONSE => $body');
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          'UserOrg API failed: HTTP ${response.statusCode}',
+        );
+      }
+
+      final decoded = jsonDecode(body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception('Invalid organization response format');
+      }
+
+      final rawList = decoded['user_orgs'];
+
+      if (rawList is! List) {
+        throw Exception('user_orgs not found in response');
+      }
+
+      final orgs = rawList
+          .whereType<Map>()
+          .map(
+            (e) => DepotModel.fromJson(
+          Map<String, dynamic>.from(e),
+        ),
+      )
+          .toList()
+        ..sort(
+              (a, b) => a.organizationName.compareTo(b.organizationName),
+        );
+
+      if (!mounted) return;
+
+      setState(() {
+        _organizationList = orgs;
+        _organizationError = null;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('❌ ORGANIZATION LOAD ERROR => $e');
+      debugPrint('$stackTrace');
+
+      if (!mounted) return;
+
+      setState(() {
+        _organizationList = [];
+        _selectedOrganization = null;
+        _organizationIdController.clear();
+        _organizationError = e.toString();
+
+        _poHeaderList = [];
+        _selectedPoHeader = null;
+        _poHeaderIdController.clear();
+        _poHeaderError = null;
+      });
+    } finally {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingOrganization = false;
+      });
+    }
+  }
+
+  Future<void> _fetchPoHeaderList(int organizationId) async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingPoHeaders = true;
+      _poHeaderError = null;
+      _poHeaderList = [];
+      _selectedPoHeader = null;
+      _poHeaderIdController.clear();
+    });
+
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl/po/Multiple_Item_GRN_List',
+      ).replace(
+        queryParameters: {
+          'p_organization_id': organizationId.toString(),
+        },
+      );
+
+      debugPrint('==========================================');
+      debugPrint('✅ MULTIPLE ITEM GRN PO LIST API');
+      debugPrint('✅ METHOD => DELETE');
+      debugPrint('✅ URL    => $uri');
+      debugPrint('✅ ORG ID => $organizationId');
+      debugPrint('==========================================');
+
+      final response = await http
+          .delete(
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+        },
+      )
+          .timeout(const Duration(seconds: 30));
+
+      final body = utf8.decode(response.bodyBytes).trim();
+
+      debugPrint('PO LIST STATUS => ${response.statusCode}');
+      debugPrint('PO LIST RESPONSE => $body');
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          'PO list API failed: HTTP ${response.statusCode}',
+        );
+      }
+
+      final decoded = jsonDecode(body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception('Invalid PO list response format');
+      }
+
+      final statusCode = MultipleItemGrnResponse._asInt(
+        decoded['status_code'],
+      );
+      final returnStatus =
+          decoded['return_status']?.toString().trim().toUpperCase() ?? '';
+
+      if (statusCode != 200 ||
+          (returnStatus.isNotEmpty && returnStatus != 'S')) {
+        final message = decoded['message']?.toString().trim();
+        throw Exception(
+          (message != null && message.isNotEmpty)
+              ? message
+              : 'Unable to load PO list',
+        );
+      }
+
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        throw Exception('items not found in PO list response');
+      }
+
+      final poHeaders = rawItems
+          .whereType<Map>()
+          .map(
+            (e) => MultipleItemGrnPoHeader.fromJson(
+          Map<String, dynamic>.from(e),
+        ),
+      )
+          .where((e) => e.poHeaderId > 0)
+          .toList()
+        ..sort((a, b) => a.poNumber.compareTo(b.poNumber));
+
+      if (!mounted) return;
+
+      setState(() {
+        _poHeaderList = poHeaders;
+        _poHeaderError = poHeaders.isEmpty
+            ? 'No PO found for selected organization.'
+            : null;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('❌ PO HEADER LIST ERROR => $e');
+      debugPrint('$stackTrace');
+
+      if (!mounted) return;
+
+      setState(() {
+        _poHeaderList = [];
+        _selectedPoHeader = null;
+        _poHeaderIdController.clear();
+        _poHeaderError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingPoHeaders = false;
+      });
+    }
   }
 
   @override
@@ -2903,65 +3197,238 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
                 color: Colors.black87,
               ),
             ),
+
+
+
             const SizedBox(height: 16),
-            TextFormField(
-              controller: _poHeaderIdController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-              ],
-              decoration: InputDecoration(
-                labelText: "PO Header ID",
-                hintText: "Example: 3621614",
-                filled: true,
-                fillColor: const Color(0xffF7F9FC),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: Colors.grey.shade300,
-                  ),
-                ),
-              ),
+
+            CustomDropdownSearch<DepotModel>(
+              hintText: "Select Organization",
+              value: _selectedOrganization,
+              enabled: !_isLoadingOrganization &&
+                  _organizationList.isNotEmpty &&
+                  !_isLoading,
+              items: _organizationList,
+              onChanged: (value) async {
+                if (value == null) return;
+
+                _clearReceivedQtyControllers();
+
+                setState(() {
+                  _selectedOrganization = value;
+                  _organizationIdController.text =
+                      value.organizationId.toString();
+
+                  // Organization change hole selected PO + previous GRN data clear.
+                  _poHeaderList = [];
+                  _selectedPoHeader = null;
+                  _poHeaderIdController.clear();
+                  _poHeaderError = null;
+
+                  _multipleItemGrnResponse = null;
+                  _grnItems = [];
+                  _selectedPoLineIds.clear();
+                  _errorMessage = null;
+                });
+
+                debugPrint('==========================================');
+                debugPrint(
+                  '✅ SELECTED ORG ID   => ${value.organizationId}',
+                );
+                debugPrint(
+                  '✅ SELECTED ORG CODE => ${value.organizationCode}',
+                );
+                debugPrint(
+                  '✅ SELECTED ORG NAME => ${value.organizationName}',
+                );
+                debugPrint('==========================================');
+
+                await _fetchPoHeaderList(value.organizationId);
+              },
               validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return "PO Header ID required";
+                if (value == null) {
+                  return "Please Select Organization";
                 }
                 return null;
               },
             ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _organizationIdController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-              ],
-              decoration: InputDecoration(
-                labelText: "Organization ID",
-                hintText: "Example: 4542",
-                filled: true,
-                fillColor: const Color(0xffF7F9FC),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: Colors.grey.shade300,
-                  ),
+
+            if (_isLoadingOrganization)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      height: 14,
+                      width: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      "Loading organization list...",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return "Organization ID required";
-                }
-                return null;
-              },
-            ),
+
+            if (_organizationError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 16,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        "Organization error: $_organizationError",
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: "Retry",
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      onPressed: _isLoadingOrganization
+                          ? null
+                          : _fetchUserOrgList,
+                      icon: const Icon(Icons.refresh, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+
             const SizedBox(height: 18),
+
+            CustomDropdownSearch<MultipleItemGrnPoHeader>(
+              hintText: _selectedOrganization == null
+                  ? "Select Organization First"
+                  : "Select PO Number",
+              value: _selectedPoHeader,
+              enabled: _selectedOrganization != null &&
+                  !_isLoadingPoHeaders &&
+                  _poHeaderList.isNotEmpty &&
+                  !_isLoading,
+              items: _poHeaderList,
+              onChanged: (value) {
+                if (value == null) return;
+
+                _clearReceivedQtyControllers();
+
+                setState(() {
+                  _selectedPoHeader = value;
+                  _poHeaderIdController.text =
+                      value.poHeaderId.toString();
+
+                  // PO change hole previous loaded GRN data clear korbo.
+                  _multipleItemGrnResponse = null;
+                  _grnItems = [];
+                  _selectedPoLineIds.clear();
+                  _errorMessage = null;
+                });
+
+                debugPrint('==========================================');
+                debugPrint(
+                  '✅ SELECTED PO HEADER ID => ${value.poHeaderId}',
+                );
+                debugPrint(
+                  '✅ SELECTED PO NUMBER    => ${value.poNumber}',
+                );
+                debugPrint(
+                  '✅ SELECTED SUPPLIER     => ${value.supplier}',
+                );
+                debugPrint('==========================================');
+              },
+              validator: (value) {
+                if (value == null) {
+                  return "Please Select PO Number";
+                }
+                return null;
+              },
+            ),
+
+            if (_isLoadingPoHeaders)
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      height: 14,
+                      width: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      "Loading PO list...",
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            if (_poHeaderError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 16,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        "PO error: $_poHeaderError",
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ),
+                    if (_selectedOrganization != null)
+                      IconButton(
+                        tooltip: "Retry",
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
+                        ),
+                        onPressed: _isLoadingPoHeaders
+                            ? null
+                            : () => _fetchPoHeaderList(
+                          _selectedOrganization!.organizationId,
+                        ),
+                        icon: const Icon(Icons.refresh, size: 18),
+                      ),
+                  ],
+                ),
+              ),
+
+            const SizedBox(height: 14),
+
+
+
             SizedBox(
               width: double.infinity,
               height: 48,
@@ -3017,6 +3484,43 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
         ),
       ),
     );
+  }
+}
+
+class MultipleItemGrnPoHeader {
+  final int poHeaderId;
+  final String poNumber;
+  final int vendorId;
+  final String supplier;
+
+  const MultipleItemGrnPoHeader({
+    required this.poHeaderId,
+    required this.poNumber,
+    required this.vendorId,
+    required this.supplier,
+  });
+
+  factory MultipleItemGrnPoHeader.fromJson(Map<String, dynamic> json) {
+    return MultipleItemGrnPoHeader(
+      poHeaderId: MultipleItemGrnResponse._asInt(json['po_header_id']),
+      poNumber: json['po_number']?.toString().trim() ?? '',
+      vendorId: MultipleItemGrnResponse._asInt(json['vendor_id']),
+      supplier: (json['Supplier'] ??
+          json['supplier'] ??
+          json['supplier_name'] ??
+          '')
+          .toString()
+          .trim(),
+    );
+  }
+
+  @override
+  String toString() {
+    if (poNumber.isNotEmpty && supplier.isNotEmpty) {
+      return '$poNumber - $supplier';
+    }
+    if (poNumber.isNotEmpty) return poNumber;
+    return poHeaderId.toString();
   }
 }
 
