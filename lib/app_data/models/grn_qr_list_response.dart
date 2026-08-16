@@ -29,15 +29,14 @@
 //   }
 //
 //   factory GrnQrListResponse.fromJson(String str) =>
-//       GrnQrListResponse.fromMap(json.decode(str) as Map<String, dynamic>);
+//       GrnQrListResponse.fromMap(
+//         json.decode(str) as Map<String, dynamic>,
+//       );
 //
 //   String toJson() => json.encode(toMap());
 //
 //   factory GrnQrListResponse.fromMap(Map<String, dynamic> jsonMap) {
 //     final list = jsonMap["GRN_QR"];
-//     // final list = jsonMap["STOCK_QR"];
-//
-//
 //
 //     return GrnQrListResponse(
 //       statusCode: _toInt(jsonMap["status_code"]),
@@ -45,7 +44,11 @@
 //       errmsg: jsonMap["errmsg"]?.toString(),
 //       grnQr: (list is List)
 //           ? list
-//           .map((e) => GrnQr.fromMap(e as Map<String, dynamic>))
+//           .map(
+//             (e) => GrnQr.fromMap(
+//           e as Map<String, dynamic>,
+//         ),
+//       )
 //           .toList()
 //           : const [],
 //     );
@@ -68,19 +71,26 @@
 //   final String? itemCode;
 //   final int? inventoryItemId;
 //
-//   final String? jobOrderNo;
+//   final String? subInventoryCode;
+//   final int? locatorId;
+//
 //   final String? lotNumber;
 //   final num? qty;
 //
-//   // ✅ New fields from your response
 //   final int? poLineId;
 //   final int? poHeaderId;
 //   final int? poDistributionId;
+//
 //   final String? parentLotNumber;
 //
-//   // ✅ keep optional (API may send sometimes)
-//   final String? subInventoryCode;
-//   final int? locatorId;
+//   /// নতুন response-এ এসেছে
+//   final String? poNumber;
+//
+//   /// নতুন response-এ এসেছে
+//   final String? grnNo;
+//
+//   /// API-এর অন্য response-এ থাকলে support করার জন্য
+//   final String? jobOrderNo;
 //   final String? locatorDesc;
 //   final String? qrType;
 //
@@ -91,15 +101,17 @@
 //     this.itemName,
 //     this.itemCode,
 //     this.inventoryItemId,
-//     this.jobOrderNo,
+//     this.subInventoryCode,
+//     this.locatorId,
 //     this.lotNumber,
 //     this.qty,
 //     this.poLineId,
 //     this.poHeaderId,
 //     this.poDistributionId,
 //     this.parentLotNumber,
-//     this.subInventoryCode,
-//     this.locatorId,
+//     this.poNumber,
+//     this.grnNo,
+//     this.jobOrderNo,
 //     this.locatorDesc,
 //     this.qrType,
 //   });
@@ -111,15 +123,17 @@
 //     String? itemName,
 //     String? itemCode,
 //     int? inventoryItemId,
-//     String? jobOrderNo,
+//     String? subInventoryCode,
+//     int? locatorId,
 //     String? lotNumber,
 //     num? qty,
 //     int? poLineId,
 //     int? poHeaderId,
 //     int? poDistributionId,
 //     String? parentLotNumber,
-//     String? subInventoryCode,
-//     int? locatorId,
+//     String? poNumber,
+//     String? grnNo,
+//     String? jobOrderNo,
 //     String? locatorDesc,
 //     String? qrType,
 //   }) {
@@ -130,94 +144,163 @@
 //       itemName: itemName ?? this.itemName,
 //       itemCode: itemCode ?? this.itemCode,
 //       inventoryItemId: inventoryItemId ?? this.inventoryItemId,
-//       jobOrderNo: jobOrderNo ?? this.jobOrderNo,
+//       subInventoryCode: subInventoryCode ?? this.subInventoryCode,
+//       locatorId: locatorId ?? this.locatorId,
 //       lotNumber: lotNumber ?? this.lotNumber,
 //       qty: qty ?? this.qty,
 //       poLineId: poLineId ?? this.poLineId,
 //       poHeaderId: poHeaderId ?? this.poHeaderId,
-//       poDistributionId: poDistributionId ?? this.poDistributionId,
-//       parentLotNumber: parentLotNumber ?? this.parentLotNumber,
-//       subInventoryCode: subInventoryCode ?? this.subInventoryCode,
-//       locatorId: locatorId ?? this.locatorId,
+//       poDistributionId:
+//       poDistributionId ?? this.poDistributionId,
+//       parentLotNumber:
+//       parentLotNumber ?? this.parentLotNumber,
+//       poNumber: poNumber ?? this.poNumber,
+//       grnNo: grnNo ?? this.grnNo,
+//       jobOrderNo: jobOrderNo ?? this.jobOrderNo,
 //       locatorDesc: locatorDesc ?? this.locatorDesc,
 //       qrType: qrType ?? this.qrType,
 //     );
 //   }
 //
 //   factory GrnQr.fromJson(String str) =>
-//       GrnQr.fromMap(json.decode(str) as Map<String, dynamic>);
+//       GrnQr.fromMap(
+//         json.decode(str) as Map<String, dynamic>,
+//       );
 //
 //   String toJson() => json.encode(toMap());
 //
-//   factory GrnQr.fromMap(Map<String, dynamic> jsonMap) => GrnQr(
-//     organizationId: _toInt(jsonMap["ORGANIZATION_ID"]),
-//     organizationCode: jsonMap["ORGANIZATION_CODE"]?.toString(),
-//     organizationName: jsonMap["ORGANIZATION_NAME"]?.toString(),
+//   factory GrnQr.fromMap(Map<String, dynamic> jsonMap) {
+//     return GrnQr(
+//       organizationId:
+//       _toInt(jsonMap["ORGANIZATION_ID"]),
 //
-//     itemName: jsonMap["Item_Name"]?.toString(),
-//     itemCode: jsonMap["Item_code"]?.toString(),
-//     inventoryItemId: _toInt(jsonMap["INVENTORY_ITEM_ID"]),
+//       organizationCode:
+//       jsonMap["ORGANIZATION_CODE"]?.toString(),
 //
-//     jobOrderNo: jsonMap["JOB_ORDER_NO"]?.toString(),
-//     lotNumber: jsonMap["LOT_NUMBER"]?.toString(),
-//     qty: _toNum(jsonMap["qty"]),
+//       organizationName:
+//       jsonMap["ORGANIZATION_NAME"]?.toString(),
 //
-//     // ✅ new
-//     poLineId: _toInt(jsonMap["PO_LINE_ID"]),
-//     poHeaderId: _toInt(jsonMap["PO_HEADER_ID"]),
-//     poDistributionId: _toInt(jsonMap["PO_DISTRIBUTION_ID"]),
-//     parentLotNumber: jsonMap["PARENT_LOT_NUMBER"]?.toString(),
+//       itemName:
+//       jsonMap["Item_Name"]?.toString(),
 //
-//     // ✅ optional keys (support multiple possible spellings)
-//     subInventoryCode:
-//     (jsonMap["SUBINVENTORY_CODE"] ?? jsonMap["subinventory_code"])
-//         ?.toString(),
-//     locatorId: _toInt(jsonMap["LOCATOR_ID"] ??
+//       itemCode:
+//       jsonMap["Item_code"]?.toString(),
+//
+//       inventoryItemId:
+//       _toInt(jsonMap["INVENTORY_ITEM_ID"]),
+//
+//       subInventoryCode:
+//       (jsonMap["SUBINVENTORY_CODE"] ??
+//           jsonMap["subinventory_code"])
+//           ?.toString(),
+//
+//       locatorId:
+//       _toInt(
 //         jsonMap["locator_Id"] ??
-//         jsonMap["locator_id"]),
-//     locatorDesc:
-//     (jsonMap["LOCATOR_DESC"] ?? jsonMap["Locator_desc"] ?? jsonMap["locator_desc"])
-//         ?.toString(),
-//     qrType: (jsonMap["QR_TYPE"] ?? jsonMap["qr_type"])?.toString(),
-//   );
+//             jsonMap["LOCATOR_ID"] ??
+//             jsonMap["locator_id"],
+//       ),
+//
+//       lotNumber:
+//       jsonMap["LOT_NUMBER"]?.toString(),
+//
+//       qty:
+//       _toNum(jsonMap["qty"]),
+//
+//       poLineId:
+//       _toInt(jsonMap["PO_LINE_ID"]),
+//
+//       poHeaderId:
+//       _toInt(jsonMap["PO_HEADER_ID"]),
+//
+//       poDistributionId:
+//       _toInt(jsonMap["PO_DISTRIBUTION_ID"]),
+//
+//       parentLotNumber:
+//       jsonMap["PARENT_LOT_NUMBER"]?.toString(),
+//
+//       /// ✅ New
+//       poNumber:
+//       jsonMap["PO_NUMBER"]?.toString(),
+//
+//       /// ✅ New
+//       grnNo:
+//       jsonMap["GRN_NO"]?.toString(),
+//
+//       /// Optional old fields
+//       jobOrderNo:
+//       jsonMap["JOB_ORDER_NO"]?.toString(),
+//
+//       locatorDesc:
+//       (jsonMap["LOCATOR_DESC"] ??
+//           jsonMap["Locator_desc"] ??
+//           jsonMap["locator_desc"])
+//           ?.toString(),
+//
+//       qrType:
+//       (jsonMap["QR_TYPE"] ??
+//           jsonMap["qr_type"])
+//           ?.toString(),
+//     );
+//   }
 //
 //   Map<String, dynamic> toMap() => {
 //     "ORGANIZATION_ID": organizationId,
 //     "ORGANIZATION_CODE": organizationCode,
 //     "ORGANIZATION_NAME": organizationName,
+//
 //     "Item_Name": itemName,
 //     "Item_code": itemCode,
 //     "INVENTORY_ITEM_ID": inventoryItemId,
-//     "JOB_ORDER_NO": jobOrderNo,
+//
+//     "SUBINVENTORY_CODE": subInventoryCode,
+//     "locator_Id": locatorId,
+//
 //     "LOT_NUMBER": lotNumber,
 //     "qty": qty,
 //
-//     // ✅ new
 //     "PO_LINE_ID": poLineId,
 //     "PO_HEADER_ID": poHeaderId,
 //     "PO_DISTRIBUTION_ID": poDistributionId,
+//
 //     "PARENT_LOT_NUMBER": parentLotNumber,
 //
-//     // ✅ optional
-//     "SUBINVENTORY_CODE": subInventoryCode,
-//     "LOCATOR_ID": locatorId,
-//     "LOCATOR_DESC": locatorDesc,
+//     "PO_NUMBER": poNumber,
+//
+//     "GRN_NO": grnNo,
+//
+//     "JOB_ORDER_NO": jobOrderNo,
+//     "Locator_desc": locatorDesc,
 //     "QR_TYPE": qrType,
 //   };
 // }
 //
-// /// small helpers
-// int? _toInt(dynamic v) {
-//   if (v == null) return null;
-//   if (v is int) return v;
-//   return int.tryParse(v.toString());
+// /// int / String number দুটোই handle করবে
+// int? _toInt(dynamic value) {
+//   if (value == null) return null;
+//
+//   if (value is int) {
+//     return value;
+//   }
+//
+//   if (value is num) {
+//     return value.toInt();
+//   }
+//
+//   return int.tryParse(value.toString());
 // }
 //
-// num? _toNum(dynamic v) {
-//   if (v == null) return null;
-//   if (v is num) return v;
-//   return num.tryParse(v.toString());
+// /// int / double / String number সব handle করবে
+// num? _toNum(dynamic value) {
+//   if (value == null) return null;
+//
+//   if (value is num) {
+//     return value;
+//   }
+//
+//   return num.tryParse(value.toString());
 // }
+
 
 
 
@@ -299,6 +382,9 @@ class GrnQr {
   final String? subInventoryCode;
   final int? locatorId;
 
+  /// ✅ New API field
+  final String? fullLocator;
+
   final String? lotNumber;
   final num? qty;
 
@@ -308,13 +394,10 @@ class GrnQr {
 
   final String? parentLotNumber;
 
-  /// নতুন response-এ এসেছে
   final String? poNumber;
-
-  /// নতুন response-এ এসেছে
   final String? grnNo;
 
-  /// API-এর অন্য response-এ থাকলে support করার জন্য
+  /// পুরাতন/অন্য response support
   final String? jobOrderNo;
   final String? locatorDesc;
   final String? qrType;
@@ -328,6 +411,10 @@ class GrnQr {
     this.inventoryItemId,
     this.subInventoryCode,
     this.locatorId,
+
+    /// ✅ New
+    this.fullLocator,
+
     this.lotNumber,
     this.qty,
     this.poLineId,
@@ -350,6 +437,10 @@ class GrnQr {
     int? inventoryItemId,
     String? subInventoryCode,
     int? locatorId,
+
+    /// ✅ New
+    String? fullLocator,
+
     String? lotNumber,
     num? qty,
     int? poLineId,
@@ -371,6 +462,10 @@ class GrnQr {
       inventoryItemId: inventoryItemId ?? this.inventoryItemId,
       subInventoryCode: subInventoryCode ?? this.subInventoryCode,
       locatorId: locatorId ?? this.locatorId,
+
+      /// ✅ New
+      fullLocator: fullLocator ?? this.fullLocator,
+
       lotNumber: lotNumber ?? this.lotNumber,
       qty: qty ?? this.qty,
       poLineId: poLineId ?? this.poLineId,
@@ -426,6 +521,12 @@ class GrnQr {
             jsonMap["locator_id"],
       ),
 
+      /// ✅ New API field
+      fullLocator:
+      (jsonMap["full_locator"] ??
+          jsonMap["FULL_LOCATOR"])
+          ?.toString(),
+
       lotNumber:
       jsonMap["LOT_NUMBER"]?.toString(),
 
@@ -444,15 +545,12 @@ class GrnQr {
       parentLotNumber:
       jsonMap["PARENT_LOT_NUMBER"]?.toString(),
 
-      /// ✅ New
       poNumber:
       jsonMap["PO_NUMBER"]?.toString(),
 
-      /// ✅ New
       grnNo:
       jsonMap["GRN_NO"]?.toString(),
 
-      /// Optional old fields
       jobOrderNo:
       jsonMap["JOB_ORDER_NO"]?.toString(),
 
@@ -481,6 +579,9 @@ class GrnQr {
     "SUBINVENTORY_CODE": subInventoryCode,
     "locator_Id": locatorId,
 
+    /// ✅ New
+    "full_locator": fullLocator,
+
     "LOT_NUMBER": lotNumber,
     "qty": qty,
 
@@ -491,7 +592,6 @@ class GrnQr {
     "PARENT_LOT_NUMBER": parentLotNumber,
 
     "PO_NUMBER": poNumber,
-
     "GRN_NO": grnNo,
 
     "JOB_ORDER_NO": jobOrderNo,

@@ -446,6 +446,12 @@ class PdfService {
 // ================================================================
 // GRN QR PDF
 // ================================================================
+
+
+
+  // ================================================================
+// GRN QR PDF
+// ================================================================
   static Future<Uint8List> createGrnQrPdf(
       GrnQr grnQrData, {
         String poNo = "",
@@ -691,7 +697,7 @@ class PdfService {
                             _grnPdfDivider(),
 
                             // ==========================================
-                            // LOT + LOCATOR
+                            // LOT + JOB ORDER
                             // ==========================================
                             pw.Row(
                               crossAxisAlignment:
@@ -750,7 +756,7 @@ class PdfService {
                                 ),
 
                                 // --------------------------------------
-                                // LOCATOR
+                                // JOB ORDER
                                 // --------------------------------------
                                 pw.Expanded(
                                   flex: 2,
@@ -762,7 +768,7 @@ class PdfService {
 
                                     children: [
                                       pw.Text(
-                                        "Locator: ",
+                                        "Job Order: ",
 
                                         style:
                                         const pw.TextStyle(
@@ -775,13 +781,12 @@ class PdfService {
                                       pw.Expanded(
                                         child: pw.Text(
                                           grnQrData
-                                              .locatorDesc
+                                              .jobOrderNo
                                               ?.toString() ??
                                               "",
 
                                           textAlign:
-                                          pw.TextAlign
-                                              .right,
+                                          pw.TextAlign.right,
 
                                           style:
                                           const pw.TextStyle(
@@ -801,11 +806,11 @@ class PdfService {
                             _grnPdfDivider(),
 
                             // ==========================================
-                            // JOB ORDER
+                            // LOCATOR
                             // ==========================================
                             pw.Text(
-                              "Job Order: "
-                                  "${grnQrData.jobOrderNo ?? ""}",
+                              "Locator: "
+                                  "${grnQrData.fullLocator ?? ""}",
 
                               textAlign:
                               pw.TextAlign.left,
@@ -970,6 +975,12 @@ class PdfService {
 
     return data;
   }
+
+
+
+
+
+
 
 // ==================================================================
 // IMPORTANT
