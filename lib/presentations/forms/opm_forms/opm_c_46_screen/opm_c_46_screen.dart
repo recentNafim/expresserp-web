@@ -1261,6 +1261,8 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
     Map<String, dynamic> responseData = {};
 
     try {
+
+      debugPrint("++++++++++++++++++++++++++++${_getBatchReleasePostUri(data).toString()}+++++++++++++++++");
       final response = await http.post(
         _getBatchReleasePostUri(data),
         headers: const {
