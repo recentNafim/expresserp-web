@@ -514,6 +514,52 @@ class DataRepoImpl implements DataRepo {
   }
 
   @override
+  Future<List<BatchQrData>> userQrSaveWithTrnNoLot({
+    required String userid,
+    required String itemid,
+    required String machine,
+    required String batchid,
+    required String orgid,
+    required String goodQty,
+    required String badQty,
+    required String qty,
+    required String shiftnm,
+    required String shiftFromTime,
+    required String subInvCode,
+    required int locId,
+    required String locator,
+    num? hr,
+  }) async {
+    var response = await httpService.postCall(
+      endPoint: ApiEndPoints.userQrSaveWithTrnNoLot,
+      parameters: {
+        "p_user_name": userid,
+        "p_organization_id": orgid,
+        "p_batch_id": batchid,
+        "p_inventory_item_id": itemid,
+        "p_locator_id": locId,
+        "p_qty": goodQty,
+        "p_SUBINV": subInvCode,
+        "hr": hr,
+        "machine": machine,
+        "badqty": badQty,
+        "qty": qty,
+        "shiftnm": shiftnm,
+        "shiftFromTime": shiftFromTime,
+      },
+    );
+    var decoderRes = BatchQrDataResponse.fromJson(response);
+    if (decoderRes.statusCode == 200) {
+      return decoderRes.batchQrData ?? [];
+    }
+    throw ApiDataException(decoderRes.errorMessage);
+  }
+
+
+
+
+
+  @override
   Future<List<UserBatchQrData>> getUserQrPrintData({
     required String userid,
     required String orgid,

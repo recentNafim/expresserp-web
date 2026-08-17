@@ -175,6 +175,27 @@ abstract class DataRepo {
     num? hr,
   });
 
+
+  Future<List<BatchQrData>> userQrSaveWithTrnNoLot({
+    required String userid,
+    required String itemid,
+    required String machine,
+    required String batchid,
+    required String orgid,
+    required String goodQty,
+    required String badQty,
+    required String qty,
+    required String shiftnm,
+    required String shiftFromTime,
+    required String subInvCode,
+    required int locId,
+    required String locator,
+    num? hr,
+  });
+
+
+
+
   Future<List<UserBatchQrData>> getUserQrPrintData({
     required String userid,
     required String orgid,
