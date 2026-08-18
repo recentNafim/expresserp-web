@@ -822,6 +822,12 @@ class _CompanySelectBodyState extends State<CompanySelectBody> {
       context.pushReplacementNamed(
         LoginScreen.routeName,
       );
+
+      // context.pushNamed(
+      //   LoginScreen.routeName,
+      // );
+
+
     } catch (error, stackTrace) {
       debugPrint('Company configuration error: $error');
       debugPrintStack(stackTrace: stackTrace);
