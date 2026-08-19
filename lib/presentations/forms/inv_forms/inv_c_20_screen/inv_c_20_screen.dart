@@ -77,7 +77,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
 
     final clamped = parsed.clamp(0.0, picked.rackQty).toDouble();
     _rackEdited[k] = clamped;
-    _lotTotalQty = _calculateLotTotalQty(_intransitRows);
+    _itemTotalQty = _calculateItemTotalQty(_intransitRows);
 
     final rackCtrl = _getRackCtrl(picked);
     final rackTxt = _fmtQtyText(clamped);
@@ -227,13 +227,10 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
   int? _scanInventoryItemId;
   int? _scanLocatorId;
 
-  // Last scanned QR parsed values.
-  // Some item QR formats are line based:
-  // 0 = Lot No, 1 = Org ID, 2 = Qty, 3 = Inventory Item ID,
-  // 4 = Item Code - Item Name.
+  // Last scanned/manual item parsed values.
+  // The no-lot flow only needs Organization + Item.
   int? _lastParsedOrgId;
   String? _lastParsedItemCode;
-  String? _lastParsedLotNo;
   String? _lastParsedItemName;
 
   bool _isLoadingIntransit = false;
@@ -241,9 +238,9 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
   List<IntransitRow> _intransitRows = [];
   int _selectedIntransitIndex = 0;
 
-  // Blue card e same lot er total qty show korar jonno.
+  // Blue card e selected item-er total available rack qty show korar jonno.
   // Rack list e individual locator/rack wise qty ager moto thakbe.
-  double _lotTotalQty = 0.0;
+  double _itemTotalQty = 0.0;
 
   final Map<String, TextEditingController> _rackCtrl = {};
   final Map<String, double> _rackEdited = {};
@@ -263,7 +260,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     return _rackEdited[k] ?? r.rackQty;
   }
 
-  double _calculateLotTotalQty(List<IntransitRow> rows) {
+  double _calculateItemTotalQty(List<IntransitRow> rows) {
     double total = 0.0;
 
     for (final row in rows) {
@@ -332,7 +329,8 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     required String userId,
   }) async {
     final uri = _u(
-      '/ords/rpro/invtran/Intransit_shipment',
+      // '/ords/rpro/invtran/Intransit_shipment',
+      '/ords/rpro/invtran/Intransit_shipment_no_lot',
       query: {
         'p_userid': userId,
         'P_T_ORGANIZATION_ID': toOrganizationId,
@@ -528,23 +526,8 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     ).firstMatch(scan);
     if (m2 != null) return int.tryParse(m2.group(1)!);
 
-    final lines = _scanLines(scan);
-
-    // QR format:
-    // 0 = Lot No
-    // 1 = Org ID
-    // 2 = Qty
-    // 3 = Inventory Item ID
-    // 4 = Item Code - Item Name
-    if (lines.length >= 5 &&
-        _looksLikeLotNo(lines[0]) &&
-        _isDigits(lines[1]) &&
-        double.tryParse(lines[2]) != null &&
-        _isDigits(lines[3]) &&
-        RegExp(r'^\s*\d{3,}\s*-').hasMatch(lines[4])) {
-      return int.tryParse(lines[1]);
-    }
-
+    // No-lot flow: if QR does not contain an explicit org key,
+    // caller will safely fall back to selected From Organization.
     return null;
   }
 
@@ -558,22 +541,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
 
     final lines = _scanLines(scan);
 
-    // 2) Label QR line based format, for example:
-    // MA126061010961
-    // 7161
-    // 105.8
-    // 5258546
-    // 757574-MB Light Pink (PEXVFA95-3)
-    if (lines.length >= 5 &&
-        _looksLikeLotNo(lines[0]) &&
-        _isDigits(lines[1]) &&
-        double.tryParse(lines[2]) != null &&
-        _isDigits(lines[3])) {
-      final m = RegExp(r'^\s*(\d{3,})\s*-\s*.+$').firstMatch(lines[4]);
-      if (m != null) return m.group(1)?.trim();
-    }
-
-    // 3) Any line like: 757574-MB Light Pink...
+    // 2) Any line like: 757574-MB Light Pink...
     for (final line in lines) {
       final lower = line.toLowerCase();
       if (lower.contains('org') || lower.contains('locator')) continue;
@@ -617,77 +585,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     return m?.group(1);
   }
 
-  bool _looksLikeLotNo(String? v) {
-    if (v == null) return false;
-    final s = v.trim();
-    if (s.isEmpty) return false;
-    if (s.length < 6) return false;
-    if (!RegExp(r'\d').hasMatch(s)) return false;
-    if (RegExp(r'^(tetrapack|tetra|pack|null)$', caseSensitive: false).hasMatch(s)) {
-      return false;
-    }
-    return true;
-  }
-
-  String? _extractLotNoFromScan(String scan) {
-    final m1 = RegExp(
-      r'(p_lot_number|lot_number|lot\s*no|lotno|lot|batch|p_itemlotno)\s*[:=]\s*([A-Za-z0-9\.\-_]+)',
-      caseSensitive: false,
-    ).firstMatch(scan);
-    if (m1 != null) {
-      final v = m1.group(2)?.trim();
-      if (_looksLikeLotNo(v)) return v;
-    }
-
-    final lines = _scanLines(scan);
-
-    // QR format:
-    // 0 = Lot No
-    // 1 = Org ID
-    // 2 = Qty
-    // 3 = Inventory Item ID
-    // 4 = Item Code - Item Name
-    if (lines.length >= 5 &&
-        _looksLikeLotNo(lines[0]) &&
-        _isDigits(lines[1]) &&
-        double.tryParse(lines[2]) != null &&
-        _isDigits(lines[3]) &&
-        RegExp(r'^\s*\d{3,}\s*-').hasMatch(lines[4])) {
-      return lines[0].trim();
-    }
-
-    for (final l in lines) {
-      final lower = l.toLowerCase();
-      if (!lower.contains('lot')) continue;
-
-      final m = RegExp(
-        r'lot\s*(?:no|number)?\s*[:#\-]?\s*([A-Za-z0-9\.\-_]+)',
-        caseSensitive: false,
-      ).firstMatch(l);
-
-      final v = m?.group(1)?.trim();
-      if (_looksLikeLotNo(v)) return v;
-    }
-
-    final candidates = <String>[];
-    final tokenRe = RegExp(r'\b[A-Za-z][A-Za-z0-9\.\-_]{5,}\b');
-    for (final l in lines) {
-      for (final m in tokenRe.allMatches(l)) {
-        final t = m.group(0)!.trim();
-        if (_looksLikeLotNo(t)) candidates.add(t);
-      }
-    }
-    if (candidates.isEmpty) return null;
-
-    int digitCount(String x) => RegExp(r'\d').allMatches(x).length;
-    candidates.sort((a, b) {
-      final da = digitCount(a), db = digitCount(b);
-      if (db != da) return db - da;
-      return b.length - a.length;
-    });
-
-    return candidates.first;
-  }
 
   dynamic _safeJsonDecode(String body) {
     final trimmed = body.trim();
@@ -719,14 +616,12 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
   Future<List<IntransitRow>> _fetchIntransit({
     required int orgId,
     required String itemCode,
-    required String lotNo,
   }) async {
     final uri = _u(
-      '/ords/rpro/invtran/Intransit_shipment',
+      '/ords/rpro/invtran/Intransit_shipment_no_lot',
       query: {
         'P_ORGANIZATION_ID': orgId,
         'P_ITEM_CODE': itemCode,
-        'P_LOT_NUMBER': lotNo,
       },
     );
 
@@ -736,7 +631,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     debugPrint("URL    => $uri");
     debugPrint("ORG ID => $orgId");
     debugPrint("ITEM   => $itemCode");
-    debugPrint("LOT NO => $lotNo");
     debugPrint("======================================");
 
     final request = http.Request('GET', uri);
@@ -831,10 +725,9 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
       _intransitError = null;
       _intransitRows = [];
       _selectedIntransitIndex = 0;
-      _lotTotalQty = 0.0;
+      _itemTotalQty = 0.0;
       _lastParsedOrgId = null;
       _lastParsedItemCode = null;
-      _lastParsedLotNo = null;
       _lastParsedItemName = null;
     });
 
@@ -844,19 +737,14 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
           0;
 
       String? itemCode = _extractItemCodeFromScan(scanData);
-      String? lotNo = _extractLotNoFromScan(scanData);
       String? itemDisplayName = _extractItemDisplayNameFromScan(scanData);
-      if (!_looksLikeLotNo(lotNo)) lotNo = null;
 
       final st = context.read<ItemQrCubit>().state;
       if (st is ItemQrDataLoaded) {
         itemCode ??= _extractItemCodeFromItemName(st.userBatchQrData.itemname);
-        final lotFromCubit = st.userBatchQrData.lotno?.toString().trim();
-        if (_looksLikeLotNo(lotFromCubit)) lotNo = lotFromCubit;
       }
 
       itemCode = itemCode?.trim();
-      lotNo = lotNo?.trim();
       itemDisplayName = itemDisplayName?.trim();
 
       if ((itemDisplayName == null || itemDisplayName.isEmpty) &&
@@ -867,37 +755,33 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
 
       _lastParsedOrgId = orgId;
       _lastParsedItemCode = itemCode;
-      _lastParsedLotNo = lotNo;
       _lastParsedItemName = itemDisplayName;
 
       debugPrint("========== AFTER QR PARSE ==========");
       debugPrint("BASE URL        => $_baseUrl");
       debugPrint("PARSED orgId    => $orgId");
       debugPrint("PARSED itemCode => ${itemCode ?? '-'}");
-      debugPrint("PARSED lotNo    => ${lotNo ?? '-'}");
       debugPrint("===================================");
 
-      if (orgId == 0 ||
-          itemCode == null ||
-          itemCode.isEmpty ||
-          lotNo == null ||
-          lotNo.isEmpty) {
+      if (orgId == 0 || itemCode == null || itemCode.isEmpty) {
         setState(() {
           _intransitError =
-          "API params missing! orgId=$orgId, itemCode=${itemCode ?? '-'}, lotNo=${lotNo ?? '-'}";
+          "API params missing! orgId=$orgId, itemCode=${itemCode ?? '-'}";
         });
         return;
       }
 
-      final rows =
-      await _fetchIntransit(orgId: orgId, itemCode: itemCode, lotNo: lotNo);
+      final rows = await _fetchIntransit(
+        orgId: orgId,
+        itemCode: itemCode,
+      );
 
       if (!mounted) return;
 
       if (rows.isEmpty) {
         setState(() {
-          _intransitError = "No lot_trn_data found.";
-          _lotTotalQty = 0.0;
+          _intransitError = "No intransit item data found.";
+          _itemTotalQty = 0.0;
         });
         return;
       }
@@ -916,30 +800,29 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
       // Selected rack er qty controller e thakbe.
       _goodQtyController.text = _fmtQtyText(_getEditedRackQty(first));
 
-      // Blue card er qty hobe same lot er total qty.
-      final totalLotQty = _calculateLotTotalQty(rows);
+      // Blue card er QTY = selected item-er all rack quantity total.
+      final totalItemQty = _calculateItemTotalQty(rows);
 
-      debugPrint("========== LOT TOTAL QTY ==========");
-      debugPrint("LOT TOTAL QTY => $totalLotQty");
-      debugPrint("===================================");
+      debugPrint("========== ITEM TOTAL QTY ==========");
+      debugPrint("ITEM TOTAL QTY => $totalItemQty");
+      debugPrint("====================================");
 
       setState(() {
         _intransitRows = rows;
         _selectedIntransitIndex = 0;
-        _lotTotalQty = totalLotQty;
+        _itemTotalQty = totalItemQty;
         _lastParsedItemCode = first.itemCode.toString().trim().isNotEmpty
             ? first.itemCode.toString().trim()
             : _lastParsedItemCode;
         _lastParsedItemName = first.itemName.trim().isNotEmpty
             ? "${first.itemCode}-${first.itemName}"
             : _lastParsedItemName;
-        _lastParsedLotNo = lotNo;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _intransitError = e.toString();
-        _lotTotalQty = 0.0;
+        _itemTotalQty = 0.0;
       });
     } finally {
       if (!mounted) return;
@@ -1046,7 +929,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     required int inventoryItemId,
     required String subinventoryCode,
     required int locatorId,
-    required String lotNumber,
     required double quantity,
     required String userName,
     required String shipmentNumber,
@@ -1058,9 +940,9 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
         'p_inventory_item_id': inventoryItemId,
         'p_subinventory_code': subinventoryCode,
         'p_locator_id': locatorId,
-        'p_lot_number': lotNumber,
         'p_quantity': _fmtQty(quantity),
         'p_user_name': userName,
+        'p_lot_number': '',
         'p_shipment_number': shipmentNumber,
       },
     );
@@ -1074,7 +956,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     final resp = await req.send();
     final body = await resp.stream.bytesToString();
 
-    debugPrint("✅ INTRANSIT PUT => $uri");
+    debugPrint("✅ INTRANSIT NO-LOT PUT => $uri");
     debugPrint("✅ INTRANSIT PUT BASE URL => $_baseUrl");
     debugPrint(
       "INTRANSIT PUT HTTP ${resp.statusCode} => "
@@ -1389,7 +1271,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
         _intransitRows = [];
         _selectedIntransitIndex = 0;
         _intransitError = null;
-        _lotTotalQty = 0.0;
+        _itemTotalQty = 0.0;
         itemQrData = null;
         _goodQtyController.clear();
         _isSubmitting = false;
@@ -1563,7 +1445,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                 _rackEdited[key] = clamped;
 
                 setState(() {
-                  _lotTotalQty = _calculateLotTotalQty(_intransitRows);
+                  _itemTotalQty = _calculateItemTotalQty(_intransitRows);
                 });
 
                 if (selected) {
@@ -1944,9 +1826,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                       ? "${selectedRow.itemCode}-${selectedRow.itemName}"
                       : (_lastParsedItemName ?? itemQrData?.itemname ?? "");
 
-                  final displayLotNo =
-                  (_lastParsedLotNo ?? itemQrData?.lotno ?? "").toString();
-
                   return Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -1968,41 +1847,19 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            Expanded(
-                              flex: 2,
-                              child: Row(
-                                children: [
-                                  Text("Lot: ", style: textTheme.bodyMedium),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      displayLotNo,
-                                      style: textTheme.bodyMedium,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            Text(
+                              "QTY ($selectedUom): ",
+                              style: textTheme.bodyMedium,
                             ),
+                            const SizedBox(width: 5),
                             Expanded(
-                              child: Row(
-                                children: [
-                                  Text(
-                                    "Qty ($selectedUom): ",
-                                    style: textTheme.bodyMedium,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      _fmtQtyText(_lotTotalQty),
-                                      textAlign: TextAlign.right,
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                _fmtQtyText(_itemTotalQty),
+                                textAlign: TextAlign.right,
+                                style: textTheme.bodyMedium!.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
@@ -2024,7 +1881,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                           const Padding(
                             padding: EdgeInsets.only(top: 8),
                             child: Text(
-                              "Fetching lot_trn_data...",
+                              "Fetching item stock/rack data...",
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey,
@@ -2089,7 +1946,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content:
-                              Text("lot_trn_data list empty. Scan again."),
+                              Text("Item rack data list empty. Scan/select item again."),
                               backgroundColor: Colors.red,
                             ),
                           );
@@ -2100,22 +1957,9 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
 
                         final picked =
                         _intransitRows[_selectedIntransitIndex];
-                        final lot = (_lastParsedLotNo ?? itemQrData?.lotno ?? "")
-                            .toString()
-                            .trim();
-
                         final itemNameToStore = picked.itemName.trim().isNotEmpty
                             ? "${picked.itemCode}-${picked.itemName}"
                             : (_lastParsedItemName ?? itemQrData?.itemname ?? "-");
-
-                        if (lot.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text("Lot No not found."),
-                            ),
-                          );
-                          return;
-                        }
 
                         final k = _rowKey(picked);
                         final double editedQty =
@@ -2168,7 +2012,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                             inventoryItemId: picked.inventoryItemId,
                             subinventoryCode: subinv,
                             locatorId: picked.rackLocatorId,
-                            lotNumber: lot,
                             quantity: editedQty,
                             userName: loggedUser.userId.toString(),
                             shipmentNumber: shipmentNo,
@@ -2188,7 +2031,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                           final mapToStore = {
                             'itemname': itemNameToStore,
                             'custname': itemQrData?.custname,
-                            'lotno': lot,
                             'goodQty': editedQty,
                             'inventoryItemId': picked.inventoryItemId,
                             'locatorId': picked.rackLocatorId,
@@ -2258,7 +2100,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
               //       itemBuilder: (_, i) {
               //         final data = items[i];
               //         final itemName = (data['itemname'] as String?) ?? "-";
-              //         final lotNo = (data['lotno'] as String?) ?? "-";
               //         final goodQty = (data['goodQty'] ?? "-").toString();
               //         final locatorName =
               //         (data['locatorName'] ?? "").toString();
@@ -2295,9 +2136,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
               //               const SizedBox(height: 10),
               //               Row(
               //                 children: [
-              //                   Expanded(
-              //                     child: _buildInfoTile("Lot No", lotNo),
-              //                   ),
               //                   Expanded(
               //                     child: _buildInfoTile(
               //                       "Good Qty",
@@ -2374,7 +2212,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                     itemBuilder: (_, i) {
                       final data = items[i];
                       final itemName = (data['itemname'] as String?) ?? "-";
-                      final lotNo = (data['lotno'] as String?) ?? "-";
                       final goodQty = (data['goodQty'] ?? "-").toString();
                       final locatorName = (data['locatorName'] ?? "").toString();
                       final uom = (data['uom'] ?? data['UOM'] ?? '-').toString();
@@ -2445,9 +2282,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                       //         Row(
                       //           children: [
                       //             Expanded(
-                      //               child: _buildInfoTile("Lot No", lotNo),
-                      //             ),
-                      //             Expanded(
                       //               child: _buildInfoTile(
                       //                 "Good Qty",
                       //                 "$goodQty $uom",
@@ -2511,18 +2345,9 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
 
                               const SizedBox(height: 10),
 
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _buildInfoTile("Lot No", lotNo),
-                                  ),
-                                  Expanded(
-                                    child: _buildInfoTile(
-                                      "Good Qty",
-                                      "$goodQty $uom",
-                                    ),
-                                  ),
-                                ],
+                              _buildInfoTile(
+                                "QTY",
+                                "$goodQty $uom",
                               ),
                             ],
                           ),

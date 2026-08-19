@@ -1,9 +1,10 @@
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
 // import 'package:http/http.dart' as http;
+// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/config/app_config.dart';
 // import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 //
 // class ManualItemQrEntryData {
@@ -166,6 +167,25 @@
 // class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
 //   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 //
+//   late final AppConfig _config;
+//   late final String _baseUrl;
+//
+//   Uri _u(String path, {Map<String, dynamic>? query}) {
+//     final safePath = path.startsWith('/') ? path : '/$path';
+//     final uri = Uri.parse("$_baseUrl$safePath");
+//
+//     debugPrint("🌐 BASE URL => $_baseUrl");
+//     debugPrint("🌐 REQUEST URI => $uri");
+//
+//     if (query == null) return uri;
+//
+//     return uri.replace(
+//       queryParameters: query.map(
+//             (key, value) => MapEntry(key, value.toString()),
+//       ),
+//     );
+//   }
+//
 //   bool _isLoadingItem = false;
 //   Object? _itemError;
 //
@@ -189,6 +209,15 @@
 //   @override
 //   void initState() {
 //     super.initState();
+//
+//     try {
+//       _config = getService<AppConfig>();
+//     } catch (_) {
+//       _config = AppConfigImplRfl.instance;
+//     }
+//
+//     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+//     debugPrint("✅ FINAL BASE URL FROM CONFIG => $_baseUrl");
 //
 //     debugPrint("========== MANUAL ITEM QR DIALOG OPENED ==========");
 //     debugPrint("organizationId: ${widget.organizationId}");
@@ -319,21 +348,20 @@
 //       _lotNumber = "";
 //     });
 //
-//     final uri = Uri.parse(
-//       "https://ego.rflgroupbd.com:8077/ords/rpro/invtran/OrgWiseStock",
-//     ).replace(
-//       queryParameters: {
-//         "orgId": widget.orgId.toString(),
+//     final uri = _u(
+//       '/ords/rpro/invtran/OrgWiseStock',
+//       query: {
+//         'orgId': widget.orgId.toString(),
 //       },
 //     );
 //
 //     debugPrint("========== LOCAL ORG WISE STOCK ITEM API START ==========");
-//     debugPrint("METHOD: POST");
+//     debugPrint("METHOD: DELETE");
 //     debugPrint("URL: $uri");
 //     debugPrint("orgId: ${widget.orgId}");
 //
 //     try {
-//       final request = http.Request("POST", uri);
+//       final request = http.Request("DELETE", uri);
 //
 //       request.headers.addAll({
 //         "Accept": "application/json",
@@ -432,12 +460,11 @@
 //       _lotNumber = "";
 //     });
 //
-//     final uri = Uri.parse(
-//       "https://ego.rflgroupbd.com:8077/ords/rpro/invtran/OrgWiseStock",
-//     ).replace(
-//       queryParameters: {
-//         "orgId": widget.orgId.toString(),
-//         "P_INVENTORY_ITEM_ID": inventoryItemId.toString(),
+//     final uri = _u(
+//       '/ords/rpro/invtran/OrgWiseStock',
+//       query: {
+//         'orgId': widget.orgId.toString(),
+//         'P_INVENTORY_ITEM_ID': inventoryItemId.toString(),
 //       },
 //     );
 //
@@ -1518,6 +1545,10 @@
 
 
 
+
+
+
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1530,20 +1561,17 @@ class ManualItemQrEntryData {
   final String organizationId;
   final String itemCode;
   final String itemName;
-  final String lotNumber;
 
   const ManualItemQrEntryData({
     required this.organizationId,
     required this.itemCode,
     required this.itemName,
-    required this.lotNumber,
   });
 
   String get rawQrData {
     final org = organizationId.trim();
     final item = itemCode.trim();
     final name = itemName.trim();
-    final lot = lotNumber.trim();
 
     return """
 $item-$name
@@ -1560,16 +1588,6 @@ itemName: $name
 ITEM_NAME: $name
 Item_Name: $name
 
-lot: $lot
-Lot: $lot
-lot_no: $lot
-Lot_No: $lot
-LOT_NO: $lot
-lot_number: $lot
-Lot_Number: $lot
-LOT_NUMBER: $lot
-Lor_Number: $lot
-LOR_NUMBER: $lot
 """;
   }
 }
@@ -1708,9 +1726,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
   bool _isLoadingItem = false;
   Object? _itemError;
 
-  bool _isLoadingLot = false;
-  Object? _lotError;
-
   bool _isDuplicateAlertShowing = false;
 
   List<_LocalStockItem> _itemList = [];
@@ -1719,11 +1734,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
   /// Dropdown assertion fix:
   /// Dropdown value will be unique String key, not _LocalStockItem object.
   String? _selectedItemDropdownKey;
-
-  List<_LocalLotItem> _lotList = [];
-  _LocalLotItem? _selectedLot;
-
-  String _lotNumber = "";
 
   @override
   void initState() {
@@ -1839,15 +1849,9 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
     );
   }
 
-  void _clearItemAndLotSelection() {
+  void _clearItemSelection() {
     _selectedItem = null;
     _selectedItemDropdownKey = null;
-
-    _isLoadingLot = false;
-    _lotError = null;
-    _lotList = [];
-    _selectedLot = null;
-    _lotNumber = "";
   }
 
   Future<void> _loadOrgWiseStockItemList() async {
@@ -1860,11 +1864,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
       _selectedItem = null;
       _selectedItemDropdownKey = null;
 
-      _isLoadingLot = false;
-      _lotError = null;
-      _lotList = [];
-      _selectedLot = null;
-      _lotNumber = "";
     });
 
     final uri = _u(
@@ -1875,12 +1874,12 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
     );
 
     debugPrint("========== LOCAL ORG WISE STOCK ITEM API START ==========");
-    debugPrint("METHOD: POST");
+    debugPrint("METHOD: DELETE");
     debugPrint("URL: $uri");
     debugPrint("orgId: ${widget.orgId}");
 
     try {
-      final request = http.Request("POST", uri);
+      final request = http.Request("DELETE", uri);
 
       request.headers.addAll({
         "Accept": "application/json",
@@ -1946,119 +1945,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
         _selectedItem = null;
         _selectedItemDropdownKey = null;
 
-        _isLoadingLot = false;
-        _lotError = null;
-        _lotList = [];
-        _selectedLot = null;
-        _lotNumber = "";
-      });
-    }
-  }
-
-  Future<void> _loadLotListByItem(_LocalStockItem item) async {
-    if (widget.orgId == null) return;
-
-    final inventoryItemId = item.inventoryItemId;
-
-    if (inventoryItemId == null) {
-      setState(() {
-        _isLoadingLot = false;
-        _lotError = Exception("Inventory Item ID not found for selected item.");
-        _lotList = [];
-        _selectedLot = null;
-        _lotNumber = "";
-      });
-      return;
-    }
-
-    setState(() {
-      _isLoadingLot = true;
-      _lotError = null;
-      _lotList = [];
-      _selectedLot = null;
-      _lotNumber = "";
-    });
-
-    final uri = _u(
-      '/ords/rpro/invtran/OrgWiseStock',
-      query: {
-        'orgId': widget.orgId.toString(),
-        'P_INVENTORY_ITEM_ID': inventoryItemId.toString(),
-      },
-    );
-
-    debugPrint("========== LOCAL ORG WISE STOCK LOT API START ==========");
-    debugPrint("METHOD: PUT");
-    debugPrint("URL: $uri");
-    debugPrint("orgId: ${widget.orgId}");
-    debugPrint("P_INVENTORY_ITEM_ID: $inventoryItemId");
-    debugPrint("Selected itemCode: ${item.itemCode}");
-    debugPrint("Selected itemName: ${item.itemName}");
-
-    try {
-      final request = http.Request("PUT", uri);
-
-      request.headers.addAll({
-        "Accept": "application/json",
-      });
-
-      final streamedResponse = await request.send();
-      final body = await streamedResponse.stream.bytesToString();
-      final statusCode = streamedResponse.statusCode;
-
-      debugPrint("STATUS CODE: $statusCode");
-      debugPrint("RESPONSE BODY: $body");
-      debugPrint("========== LOCAL ORG WISE STOCK LOT API END ==========");
-
-      if (body.trim().isEmpty) {
-        throw Exception("Empty response from server. Please check lot API.");
-      }
-
-      if (_looksLikeHtml(body)) {
-        throw Exception(
-          "Server returned HTML error. HTTP $statusCode. Please check lot API.",
-        );
-      }
-
-      final decoded = _safeJsonDecode(body);
-
-      if (statusCode < 200 || statusCode >= 300) {
-        throw Exception(_extractApiMessage(decoded, body));
-      }
-
-      if (decoded is Map<String, dynamic>) {
-        final apiStatusCode = int.tryParse(
-          decoded["status_code"]?.toString() ?? "",
-        );
-
-        if (apiStatusCode != null && apiStatusCode != 200) {
-          throw Exception(_extractApiMessage(decoded, body));
-        }
-      }
-
-      final list = _parseLotList(decoded);
-
-      debugPrint("LOCAL LOT LIST LENGTH: ${list.length}");
-
-      if (!mounted) return;
-
-      setState(() {
-        _isLoadingLot = false;
-        _lotError = null;
-        _lotList = list;
-      });
-    } catch (e) {
-      debugPrint("========== LOCAL ORG WISE STOCK LOT API ERROR ==========");
-      debugPrint(e.toString());
-
-      if (!mounted) return;
-
-      setState(() {
-        _isLoadingLot = false;
-        _lotError = e;
-        _lotList = [];
-        _selectedLot = null;
-        _lotNumber = "";
       });
     }
   }
@@ -2131,125 +2017,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
     return list;
   }
 
-  List<_LocalLotItem> _parseLotList(dynamic decoded) {
-    dynamic rawList;
-
-    if (decoded is List) {
-      rawList = decoded;
-    } else if (decoded is Map<String, dynamic>) {
-      rawList = decoded["lot_list"] ??
-          decoded["lotList"] ??
-          decoded["lots"] ??
-          decoded["LOTS"] ??
-          decoded["lot_stock"] ??
-          decoded["lotStock"] ??
-          decoded["item_stock"] ??
-          decoded["itemStock"] ??
-          decoded["item_stock_list"] ??
-          decoded["itemStockList"] ??
-          decoded["stock_list"] ??
-          decoded["Stock_List"] ??
-          decoded["ORG_WISE_STOCK"] ??
-          decoded["org_wise_stock"] ??
-          decoded["items"] ??
-          decoded["data"] ??
-          decoded["rows"] ??
-          decoded["result"];
-
-      rawList ??= _findFirstMapList(decoded);
-    }
-
-    if (rawList is! List) {
-      debugPrint("Lot list key not found in response.");
-      debugPrint("Decoded response: $decoded");
-      return [];
-    }
-
-    final list = rawList
-        .whereType<Map>()
-        .map((e) => _LocalLotItem.fromJson(Map<String, dynamic>.from(e)))
-        .where((e) => e.lotNumber.trim().isNotEmpty)
-        .toList();
-
-    double toDoubleQty(String value) {
-      final cleanValue = value
-          .trim()
-          .replaceAll(",", "")
-          .replaceAll(" ", "");
-
-      if (cleanValue.isEmpty) return 0.0;
-
-      return double.tryParse(cleanValue) ?? 0.0;
-    }
-
-    String fmtQty(double value) {
-      if ((value - value.roundToDouble()).abs() < 0.000001) {
-        return value.round().toString();
-      }
-
-      return value
-          .toStringAsFixed(4)
-          .replaceFirst(RegExp(r'\.?0+$'), '');
-    }
-
-    final groupedMap = <String, _LocalLotItem>{};
-
-    for (final lot in list) {
-      final lotNo = lot.lotNumber.trim();
-      if (lotNo.isEmpty) continue;
-
-      final lotKey = lotNo.toUpperCase();
-      final oldLot = groupedMap[lotKey];
-
-      if (oldLot == null) {
-        final qty = toDoubleQty(lot.quantity);
-
-        final rawData = Map<String, dynamic>.from(lot.rawData);
-        rawData["qty"] = fmtQty(qty);
-        rawData["QTY"] = fmtQty(qty);
-        rawData["quantity"] = fmtQty(qty);
-        rawData["QUANTITY"] = fmtQty(qty);
-
-        groupedMap[lotKey] = _LocalLotItem(
-          rawData: rawData,
-          lotNumber: lotNo,
-          quantity: fmtQty(qty),
-        );
-      } else {
-        final oldQty = toDoubleQty(oldLot.quantity);
-        final newQty = toDoubleQty(lot.quantity);
-        final totalQty = oldQty + newQty;
-
-        final mergedRawData = Map<String, dynamic>.from(oldLot.rawData);
-        mergedRawData["qty"] = fmtQty(totalQty);
-        mergedRawData["QTY"] = fmtQty(totalQty);
-        mergedRawData["quantity"] = fmtQty(totalQty);
-        mergedRawData["QUANTITY"] = fmtQty(totalQty);
-
-        groupedMap[lotKey] = _LocalLotItem(
-          rawData: mergedRawData,
-          lotNumber: oldLot.lotNumber,
-          quantity: fmtQty(totalQty),
-        );
-      }
-    }
-
-    final uniqueList = groupedMap.values.toList();
-
-    uniqueList.sort(
-          (a, b) => a.lotNumber.toLowerCase().compareTo(
-        b.lotNumber.toLowerCase(),
-      ),
-    );
-
-    debugPrint("GROUPED LOT LIST LENGTH: ${uniqueList.length}");
-    for (final lot in uniqueList) {
-      debugPrint("LOT => ${lot.lotNumber}, TOTAL QTY => ${lot.quantity}");
-    }
-
-    return uniqueList;
-  }
-
   dynamic _findFirstMapList(dynamic value) {
     if (value is List && value.isNotEmpty && value.first is Map) {
       return value;
@@ -2301,8 +2068,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildItemDropdownSection(),
-              const SizedBox(height: 12),
-              _buildLotDropdownSection(),
             ],
           ),
         ),
@@ -2313,7 +2078,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
           child: const Text("Cancel"),
         ),
         ElevatedButton(
-          onPressed: (_isLoadingItem || _isLoadingLot)
+          onPressed: _isLoadingItem
               ? null
               : () async {
             final selectedItem = _selectedItem;
@@ -2329,12 +2094,10 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
 
             _formKey.currentState?.save();
 
-            final selectedLot = _selectedLot;
-
-            if (selectedItem == null || selectedLot == null) {
+            if (selectedItem == null) {
               await _showNormalAlert(
                 title: "Required",
-                message: "Please select item and lot number.",
+                message: "Please select item.",
               );
               return;
             }
@@ -2350,7 +2113,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
                 organizationId: widget.organizationId,
                 itemCode: selectedItem.itemCode,
                 itemName: selectedItem.itemName,
-                lotNumber: selectedLot.lotNumber,
               ),
             );
           },
@@ -2375,7 +2137,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
   }
 
 
-
   Future<String?> _openItemSelectionDialog() async {
     String searchText = "";
 
@@ -2394,6 +2155,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
                 item.itemCode,
                 item.itemName,
                 item.inventoryItemId?.toString() ?? "",
+                item.quantity,
                 item.label,
               ].join(" ").toLowerCase();
 
@@ -2472,6 +2234,16 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 13),
                             ),
+                            subtitle: Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                "Available Qty: ${item.quantity.isEmpty ? "0" : item.quantity}",
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -2519,7 +2291,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
 
     if (index < 0 || index >= _itemList.length) {
       setState(() {
-        _clearItemAndLotSelection();
+        _clearItemSelection();
       });
 
       await _showNormalAlert(
@@ -2533,7 +2305,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
 
     if (_hasItemDuplicateProblem(selected)) {
       setState(() {
-        _clearItemAndLotSelection();
+        _clearItemSelection();
       });
 
       await _showDuplicateItemAlert(selected);
@@ -2544,23 +2316,16 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
       _selectedItemDropdownKey = value;
       _selectedItem = selected;
 
-      _isLoadingLot = false;
-      _lotError = null;
-      _lotList = [];
-      _selectedLot = null;
-      _lotNumber = "";
     });
 
     debugPrint("========== LOCAL ITEM SELECTED ==========");
     debugPrint("itemCode: ${selected.itemCode}");
     debugPrint("itemName: ${selected.itemName}");
     debugPrint("inventoryItemId: ${selected.inventoryItemId}");
+    debugPrint("quantity: ${selected.quantity}");
     debugPrint("rawData: ${selected.rawData}");
 
-    await _loadLotListByItem(selected);
   }
-
-
 
 
   Widget _buildItemDropdownSection() {
@@ -2635,7 +2400,7 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         setState(() {
-          _clearItemAndLotSelection();
+          _clearItemSelection();
         });
       });
     }
@@ -2709,163 +2474,6 @@ class _ManualItemQrEntryDialogState extends State<_ManualItemQrEntryDialog> {
   }
 
 
-
-
-
-
-
-
-  Widget _buildLotDropdownSection() {
-    if (_selectedItem == null) {
-      return DropdownButtonFormField<_LocalLotItem>(
-        value: null,
-        isExpanded: true,
-        decoration: const InputDecoration(
-          labelText: "Lot Number",
-          hintText: "Select item first",
-          border: OutlineInputBorder(),
-          isDense: true,
-        ),
-        items: const [],
-        validator: (_) {
-          return "Select item first";
-        },
-        onChanged: null,
-      );
-    }
-
-    if (_isLoadingLot) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            SizedBox(
-              height: 22,
-              width: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text("Loading lot list..."),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_lotError != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            _lotError.toString(),
-            style: const TextStyle(
-              color: Colors.red,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () {
-              final item = _selectedItem;
-              if (item != null) {
-                _loadLotListByItem(item);
-              }
-            },
-            icon: const Icon(Icons.refresh),
-            label: const Text("Retry Lot"),
-          ),
-        ],
-      );
-    }
-
-    if (_lotList.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            "No lot found for this item",
-            style: TextStyle(color: Colors.red),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () {
-              final item = _selectedItem;
-              if (item != null) {
-                _loadLotListByItem(item);
-              }
-            },
-            icon: const Icon(Icons.refresh),
-            label: const Text("Reload Lot"),
-          ),
-        ],
-      );
-    }
-
-    final bool selectedLotStillAvailable =
-        _selectedLot == null || _lotList.any((lot) => identical(lot, _selectedLot));
-
-    final _LocalLotItem? safeSelectedLot =
-    selectedLotStillAvailable ? _selectedLot : null;
-
-    if (_selectedLot != null && !selectedLotStillAvailable) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        setState(() {
-          _selectedLot = null;
-          _lotNumber = "";
-        });
-      });
-    }
-
-    return DropdownButtonFormField<_LocalLotItem>(
-      value: safeSelectedLot,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: "Lot Number",
-        hintText: "Select lot number",
-        border: OutlineInputBorder(),
-        isDense: true,
-      ),
-      items: _lotList.map((lot) {
-        return DropdownMenuItem<_LocalLotItem>(
-          value: lot,
-          child: Text(
-            lot.label,
-            overflow: TextOverflow.ellipsis,
-          ),
-        );
-      }).toList(),
-      validator: (value) {
-        if (value == null) {
-          return "Lot Number is required";
-        }
-
-        if (value.lotNumber.trim().isEmpty) {
-          return "Lot Number not found";
-        }
-
-        return null;
-      },
-      onChanged: (value) {
-        setState(() {
-          _selectedLot = value;
-          _lotNumber = value?.lotNumber ?? "";
-        });
-
-        if (value != null) {
-          debugPrint("========== LOCAL LOT SELECTED ==========");
-          debugPrint("lotNumber: ${value.lotNumber}");
-          debugPrint("quantity: ${value.quantity}");
-          debugPrint("rawData: ${value.rawData}");
-        }
-      },
-      onSaved: (value) {
-        _lotNumber = value?.lotNumber ?? "";
-      },
-    );
-  }
 }
 
 class _LocalStockItem {
@@ -2873,12 +2481,14 @@ class _LocalStockItem {
   final String itemCode;
   final String itemName;
   final int? inventoryItemId;
+  final String quantity;
 
   const _LocalStockItem({
     required this.rawData,
     required this.itemCode,
     required this.itemName,
     required this.inventoryItemId,
+    required this.quantity,
   });
 
   factory _LocalStockItem.fromJson(Map<String, dynamic> json) {
@@ -2918,11 +2528,27 @@ class _LocalStockItem {
       "p_inventory_item_id",
     ]);
 
+    final quantity = _readValue(json, [
+      "qty",
+      "QTY",
+      "Qty",
+      "quantity",
+      "QUANTITY",
+      "Quantity",
+      "onhandQty",
+      "ONHAND_QTY",
+      "onhand_qty",
+      "availableQty",
+      "AVAILABLE_QTY",
+      "available_qty",
+    ]);
+
     return _LocalStockItem(
       rawData: json,
       itemCode: itemCode,
       itemName: itemName,
       inventoryItemId: int.tryParse(inventoryItemIdText),
+      quantity: quantity,
     );
   }
 
@@ -2963,99 +2589,3 @@ class _LocalStockItem {
   String toString() => label;
 }
 
-class _LocalLotItem {
-  final Map<String, dynamic> rawData;
-  final String lotNumber;
-  final String quantity;
-
-  const _LocalLotItem({
-    required this.rawData,
-    required this.lotNumber,
-    required this.quantity,
-  });
-
-  factory _LocalLotItem.fromJson(Map<String, dynamic> json) {
-    debugPrint("========== LOT RAW JSON ==========");
-    debugPrint(json.toString());
-
-    final lotNumber = _readValue(json, [
-      "lotNumber",
-      "LOT_NUMBER",
-      "lot_number",
-      "Lot_Number",
-      "Lot_number",
-      "Lor_Number",
-      "LOR_NUMBER",
-      "lor_number",
-      "lotNo",
-      "LOT_NO",
-      "lot_no",
-      "lot",
-      "LOT",
-      "batchNo",
-      "BATCH_NO",
-      "batch_no",
-      "batch",
-      "BATCH",
-    ]);
-
-    final quantity = _readValue(json, [
-      "quantity",
-      "QUANTITY",
-      "qty",
-      "QTY",
-      "Qty",
-      "onhandQty",
-      "ONHAND_QTY",
-      "onhand_qty",
-      "availableQty",
-      "AVAILABLE_QTY",
-      "available_qty",
-      "primaryQuantity",
-      "PRIMARY_QUANTITY",
-      "primary_quantity",
-    ]);
-
-    debugPrint("Parsed lotNumber: $lotNumber");
-    debugPrint("Parsed quantity: $quantity");
-
-    return _LocalLotItem(
-      rawData: json,
-      lotNumber: lotNumber,
-      quantity: quantity,
-    );
-  }
-
-  String get label {
-    if (quantity.trim().isNotEmpty) {
-      return "$lotNumber - Qty: $quantity";
-    }
-
-    return lotNumber;
-  }
-
-  static String _readValue(Map<String, dynamic> json, List<String> keys) {
-    final normalizedMap = <String, dynamic>{};
-
-    for (final entry in json.entries) {
-      normalizedMap[_normalizeKey(entry.key)] = entry.value;
-    }
-
-    for (final key in keys) {
-      final value = normalizedMap[_normalizeKey(key)];
-
-      if (value != null && value.toString().trim().isNotEmpty) {
-        return value.toString().trim();
-      }
-    }
-
-    return "";
-  }
-
-  static String _normalizeKey(String key) {
-    return key.toLowerCase().replaceAll(RegExp(r"[^a-z0-9]"), "");
-  }
-
-  @override
-  String toString() => label;
-}
