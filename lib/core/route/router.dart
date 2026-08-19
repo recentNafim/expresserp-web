@@ -78,6 +78,7 @@ import '../../presentations/forms/inv_forms/inv_c_15_screen/inv_c_15_screen.dart
 import '../../presentations/forms/inv_forms/inv_c_16_screen/inv_c_16_screen.dart';
 // import '../../presentations/forms/inv_forms/inv_c_18_screen/inv_c_18_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_19_screen/inv_c_19_screen.dart';
+import '../../presentations/forms/inv_forms/inv_c_20_screen/inv_c_20_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_39_screen/inv_c_39_screen.dart';
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
 import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
@@ -847,6 +848,16 @@ class AppNavigation {
         name: InvC39Screen.routeName,
         builder: (context, state) {
           return InvC39Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: InvC20Screen.routePath,
+        name: InvC20Screen.routeName,
+        builder: (context, state) {
+          return InvC20Screen(fromName: state.extra as String);
         },
       ),
 

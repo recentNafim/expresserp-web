@@ -1983,17 +1983,6 @@ class _InvC15ScreenBodyState extends State<InvC15ScreenBody> {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
   Future<void> _openCbmCustomInputDialog({
     required String title,
     required TextEditingController controller,

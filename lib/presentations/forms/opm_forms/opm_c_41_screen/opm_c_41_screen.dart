@@ -2226,6 +2226,9 @@ import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
+import '../../../../app_dependency/di_container.dart';
+import '../../../../config/app_config.dart';
+
 class OpmC41Screen extends StatelessWidget {
   const OpmC41Screen({super.key, required this.fromName});
 
@@ -2252,14 +2255,16 @@ class _OpmC41Body extends StatefulWidget {
 class _OpmC41BodyState extends State<_OpmC41Body> {
   late final UserInfoModel loggedUser;
 
-  static const String _userRoleApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/user-role";
+  late final AppConfig _config;
+  late final String _baseUrl;
 
-  static const String _marketShopListApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+    String get _userRoleApiUrl =>"$_baseUrl/ords/rpro/market-size/user-role";
 
-  static const String _shopProductSaveApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/shop";
+  String get _marketShopListApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/market-list";
+
+  String get _shopProductSaveApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/shop";
 
 
   final List<MarketInfo> _marketList = [];
@@ -2294,6 +2299,11 @@ class _OpmC41BodyState extends State<_OpmC41Body> {
     super.initState();
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+
+    _config = getService<AppConfig>();
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+
+    debugPrint("OPM-C-47 DYNAMIC BASE URL => $_baseUrl");
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshPageData();

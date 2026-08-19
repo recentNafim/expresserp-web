@@ -2729,6 +2729,9 @@ import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
+import '../../../../app_dependency/di_container.dart';
+import '../../../../config/app_config.dart';
+
 class OpmC45Screen extends StatelessWidget {
   const OpmC45Screen({super.key, required this.fromName});
 
@@ -2756,26 +2759,30 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   late final UserInfoModel loggedUser;
+  late final AppConfig _config;
+  late final String _baseUrl;
 
-  static const String _userRoleApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/user-role";
 
-  static const String _surveyTypeApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
 
-  static const String _surveyTypeFieldApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
+  String get _userRoleApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/user-role";
 
-  static const String _lovItemPutApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+  String get _surveyTypeApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/survay-type";
 
-  static const String _surveyDetailSaveApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+  String get _surveyTypeFieldApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/survay-type";
 
-  static const String _marketListGetApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
+  String get _lovItemPutApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/get-category";
 
-  // "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survey-detail-items";
+  String get _surveyDetailSaveApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/market-list";
+
+  String get _marketListGetApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/market-list";
+
+  // "$_baseUrl/ords/rpro/market-size/survey-detail-items";
 
   /// Jodi specific non-market survey type er under e field create korte chao,
   /// tahole ekhane SURVEY_TYPE_ID boshao.
@@ -2916,6 +2923,11 @@ class _OpmC45BodyState extends State<_OpmC45Body> {
     super.initState();
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+
+    _config = getService<AppConfig>();
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+
+    debugPrint("OPM-C-47 DYNAMIC BASE URL => $_baseUrl");
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshPageData();

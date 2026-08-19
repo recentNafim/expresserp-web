@@ -10,6 +10,9 @@ import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
+import '../../../../app_dependency/di_container.dart';
+import '../../../../config/app_config.dart';
+
 class OpmC39Screen extends StatelessWidget {
   const OpmC39Screen({super.key, required this.fromName});
 
@@ -38,23 +41,50 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
 
   late final UserInfoModel loggedUser;
 
-  static const String _userRoleApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/user-role";
+  // static const String _userRoleApiUrl =
+  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/user-role";
+  //
+  // static const String _surveyTypeApiUrl =
+  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
+  //
+  // static const String _surveyTypeFieldApiUrl =
+  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
+  //
+  // static const String _lovItemPutApiUrl =
+  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+  //
+  // static const String _marketSurveySaveApiUrl =
+  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+  //
+  // static const String _salesZoneApiUrl =
+  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/zone";
 
-  static const String _surveyTypeApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
 
-  static const String _surveyTypeFieldApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/survay-type";
 
-  static const String _lovItemPutApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+  String get _userRoleApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/user-role";
 
-  static const String _marketSurveySaveApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/get-category";
+  String get _surveyTypeApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/survay-type";
 
-  static const String _salesZoneApiUrl =
-      "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/zone";
+  String get _surveyTypeFieldApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/survay-type";
+
+  String get _lovItemPutApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/get-category";
+
+  String get _marketSurveySaveApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/get-category";
+
+  String get _salesZoneApiUrl =>
+      "$_baseUrl/ords/rpro/market-size/zone";
+
+
+
+
+
+
+
 
   static const String _nominatimReverseApiUrl =
       "https://nominatim.openstreetmap.org/reverse";
@@ -128,9 +158,18 @@ class _OpmC39BodyState extends State<_OpmC39Body> {
     }
   }
 
+  late final AppConfig _config;
+  late final String _baseUrl;
+
   @override
   void initState() {
     super.initState();
+
+
+    _config = getService<AppConfig>();
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+
+    debugPrint("OPM-C-39 DYNAMIC BASE URL => $_baseUrl");
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
