@@ -420,12 +420,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
   }
 
 
-
-
-
-
-
-
   Future<String> _getOrCreateShipmentNo() async {
     if (_activeShipmentNo != null && _activeShipmentNo!.trim().isNotEmpty) {
       return _activeShipmentNo!;
@@ -1096,115 +1090,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
   }
 
 
-
-
-
-
-
-
-
-
-  // Future<void> _submitTransfer() async {
-  //   if (_isSubmitting) return;
-  //
-  //   if (!_isBoxReady || _chalanBox.isEmpty) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(content: Text("No items found. Please add items first.")),
-  //     );
-  //     return;
-  //   }
-  //
-  //   if (_selectedToDepot == null) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(content: Text("Please select To Organization.")),
-  //     );
-  //     return;
-  //   }
-  //
-  //   final snStr = _resolveShipmentNoForSubmit();
-  //   if (snStr == null || snStr.trim().isEmpty) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       const SnackBar(
-  //         content: Text("Shipment No not found. Add at least 1 item first."),
-  //       ),
-  //     );
-  //     return;
-  //   }
-  //
-  //   final snInt = int.tryParse(snStr.trim());
-  //   if (snInt == null) {
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(content: Text("Invalid Shipment No: $snStr")),
-  //     );
-  //     return;
-  //   }
-  //
-  //   final toOrgId = _selectedToDepot!.organizationId;
-  //   final userId = loggedUser.userId.toString();
-  //
-  //   setState(() => _isSubmitting = true);
-  //
-  //   try {
-  //     await _postTransectShipment(
-  //       shipmentNumber: snInt,
-  //       toOrganizationId: toOrgId,
-  //       userId: userId,
-  //     );
-  //
-  //     final hiveItemsSnapshot =
-  //     _chalanBox.values.whereType<Map>().cast<Map>().toList();
-  //
-  //     final report = _buildReportFromHive(
-  //       shipmentNo: snInt,
-  //       hiveItems: hiveItemsSnapshot,
-  //     );
-  //
-  //     await _chalanBox.clear();
-  //     _resetShipmentNo();
-  //
-  //     if (!mounted) return;
-  //
-  //     setState(() {
-  //       _intransitRows = [];
-  //       _selectedIntransitIndex = 0;
-  //       _intransitError = null;
-  //       itemQrData = null;
-  //       _goodQtyController.clear();
-  //       _isSubmitting = false;
-  //     });
-  //
-  //     Navigator.push(
-  //       context,
-  //       MaterialPageRoute(
-  //         builder: (_) => IsoShipmentPdfPage(
-  //           report: report,
-  //           initialTarget: PrintTarget.a4,
-  //         ),
-  //       ),
-  //     );
-  //   } catch (e) {
-  //     if (!mounted) return;
-  //     setState(() => _isSubmitting = false);
-  //
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: Text("Transect failed: $e"),
-  //         backgroundColor: Colors.red,
-  //       ),
-  //     );
-  //   } finally {
-  //     if (mounted && _isSubmitting) {
-  //       setState(() => _isSubmitting = false);
-  //     }
-  //   }
-  // }
-
-
-
-
-
-
-
   Future<void> _submitTransfer() async {
     if (_isSubmitting) return;
 
@@ -1322,13 +1207,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
       }
     }
   }
-
-
-
-
-
-
-
 
 
 
@@ -2082,75 +1960,6 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
 
               const SizedBox(height: 12),
 
-              // ValueListenableBuilder<Box>(
-              //   valueListenable: _chalanBox.listenable(),
-              //   builder: (context, box, _) {
-              //     if (box.isEmpty) {
-              //       return const Center(child: Text("No items added"));
-              //     }
-              //
-              //     final items = box.values.toList().cast<Map>();
-              //
-              //     return ListView.separated(
-              //       shrinkWrap: true,
-              //       physics: const NeverScrollableScrollPhysics(),
-              //       itemCount: items.length,
-              //       separatorBuilder: (_, __) =>
-              //       const SizedBox(height: 10),
-              //       itemBuilder: (_, i) {
-              //         final data = items[i];
-              //         final itemName = (data['itemname'] as String?) ?? "-";
-              //         final goodQty = (data['goodQty'] ?? "-").toString();
-              //         final locatorName =
-              //         (data['locatorName'] ?? "").toString();
-              //         final uom =
-              //         (data['uom'] ?? data['UOM'] ?? '-').toString();
-              //
-              //         return Container(
-              //           padding: const EdgeInsets.all(14),
-              //           decoration: BoxDecoration(
-              //             color: Colors.white.withOpacity(0.65),
-              //             borderRadius: BorderRadius.circular(12),
-              //             border: Border.all(color: Colors.black12),
-              //           ),
-              //           child: Column(
-              //             crossAxisAlignment: CrossAxisAlignment.start,
-              //             children: [
-              //               Text(
-              //                 itemName,
-              //                 style: const TextStyle(
-              //                   fontSize: 16,
-              //                   fontWeight: FontWeight.bold,
-              //                 ),
-              //               ),
-              //               if (locatorName.isNotEmpty) ...[
-              //                 const SizedBox(height: 6),
-              //                 Text(
-              //                   "Locator: $locatorName",
-              //                   style: const TextStyle(
-              //                     fontSize: 12,
-              //                     color: Colors.black54,
-              //                   ),
-              //                 ),
-              //               ],
-              //               const SizedBox(height: 10),
-              //               Row(
-              //                 children: [
-              //                   Expanded(
-              //                     child: _buildInfoTile(
-              //                       "Good Qty",
-              //                       "$goodQty $uom",
-              //                     ),
-              //                   ),
-              //                 ],
-              //               ),
-              //             ],
-              //           ),
-              //         );
-              //       },
-              //     );
-              //   },
-              // ),
 
 
               ValueListenableBuilder<Box>(
@@ -2216,83 +2025,7 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                       final locatorName = (data['locatorName'] ?? "").toString();
                       final uom = (data['uom'] ?? data['UOM'] ?? '-').toString();
 
-                      // return Dismissible(
-                      //   key: ValueKey(box.keyAt(i)),
-                      //   direction: DismissDirection.endToStart,
-                      //   confirmDismiss: (_) async {
-                      //     await deleteItem(i);
-                      //     return false;
-                      //   },
-                      //   background: Container(
-                      //     alignment: Alignment.centerRight,
-                      //     padding: const EdgeInsets.only(right: 20),
-                      //     decoration: BoxDecoration(
-                      //       color: Colors.red,
-                      //       borderRadius: BorderRadius.circular(12),
-                      //     ),
-                      //     child: const Icon(
-                      //       Icons.delete,
-                      //       color: Colors.white,
-                      //     ),
-                      //   ),
-                      //   child: Container(
-                      //     padding: const EdgeInsets.all(14),
-                      //     decoration: BoxDecoration(
-                      //       color: Colors.white.withOpacity(0.65),
-                      //       borderRadius: BorderRadius.circular(12),
-                      //       border: Border.all(color: Colors.black12),
-                      //     ),
-                      //     child: Column(
-                      //       crossAxisAlignment: CrossAxisAlignment.start,
-                      //       children: [
-                      //         Row(
-                      //           children: [
-                      //             Expanded(
-                      //               child: Text(
-                      //                 itemName,
-                      //                 style: const TextStyle(
-                      //                   fontSize: 16,
-                      //                   fontWeight: FontWeight.bold,
-                      //                 ),
-                      //               ),
-                      //             ),
-                      //             IconButton(
-                      //               onPressed: () => deleteItem(i),
-                      //               icon: const Icon(
-                      //                 Icons.delete_outline,
-                      //                 color: Colors.red,
-                      //               ),
-                      //             ),
-                      //           ],
-                      //         ),
-                      //
-                      //         if (locatorName.isNotEmpty) ...[
-                      //           const SizedBox(height: 6),
-                      //           Text(
-                      //             "Locator: $locatorName",
-                      //             style: const TextStyle(
-                      //               fontSize: 12,
-                      //               color: Colors.black54,
-                      //             ),
-                      //           ),
-                      //         ],
-                      //
-                      //         const SizedBox(height: 10),
-                      //
-                      //         Row(
-                      //           children: [
-                      //             Expanded(
-                      //               child: _buildInfoTile(
-                      //                 "Good Qty",
-                      //                 "$goodQty $uom",
-                      //               ),
-                      //             ),
-                      //           ],
-                      //         ),
-                      //       ],
-                      //     ),
-                      //   ),
-                      // );
+
 
 
                       return Dismissible(
