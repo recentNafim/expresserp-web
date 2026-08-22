@@ -306,6 +306,121 @@
 //     }
 //   }
 //
+//
+//   Future<void> _deleteCurrentShipmentItems() async {
+//     if (_isDeletingShipmentItems) return;
+//
+//     if (!_isBoxReady || _chalanBox.isEmpty) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(
+//           content: Text("No added items found."),
+//           backgroundColor: Colors.red,
+//         ),
+//       );
+//       return;
+//     }
+//
+//     final shipmentNo = _resolveShipmentNoForSubmit();
+//
+//     if (shipmentNo == null || shipmentNo.trim().isEmpty) {
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         const SnackBar(
+//           content: Text("Shipment No not found. Can't delete."),
+//           backgroundColor: Colors.red,
+//         ),
+//       );
+//       return;
+//     }
+//
+//     final shouldDelete = await showDialog<bool>(
+//       context: context,
+//       barrierDismissible: false,
+//       builder: (ctx) => AlertDialog(
+//         title: const Text("Delete Shipment Items"),
+//         content: Text(
+//           "Are you sure you want to delete all items of "
+//               "Shipment No: $shipmentNo?\n\n"
+//               "This will delete the shipment from server and "
+//               "also remove all added items from this device.",
+//         ),
+//         actions: [
+//           TextButton(
+//             onPressed: () => Navigator.of(ctx).pop(false),
+//             child: const Text("No"),
+//           ),
+//           TextButton(
+//             onPressed: () => Navigator.of(ctx).pop(true),
+//             child: const Text(
+//               "Yes, Delete",
+//               style: TextStyle(
+//                 color: Colors.red,
+//                 fontWeight: FontWeight.bold,
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//
+//     if (shouldDelete != true) return;
+//
+//     if (mounted) {
+//       setState(() => _isDeletingShipmentItems = true);
+//     }
+//
+//     try {
+//       debugPrint("==========================================");
+//       debugPrint("🗑️ DELETE SHIPMENT ITEMS START");
+//       debugPrint("SHIPMENT NO => $shipmentNo");
+//       debugPrint("BASE URL    => $_baseUrl");
+//       debugPrint("==========================================");
+//
+//       // First delete the shipment from the server.
+//       await _deleteIntransitShipmentByShipmentNo(shipmentNo.trim());
+//
+//       debugPrint("✅ SERVER DELETE SUCCESS");
+//
+//       // Only after server success, clear the local Hive items.
+//       await _chalanBox.clear();
+//
+//       debugPrint("✅ HIVE ITEMS CLEARED");
+//
+//       _resetShipmentNo();
+//
+//       debugPrint("✅ SHIPMENT NUMBER RESET");
+//       debugPrint("==========================================");
+//
+//       if (!mounted) return;
+//
+//       setState(() {});
+//
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(
+//           content: Text("Shipment $shipmentNo deleted successfully."),
+//           backgroundColor: Colors.green,
+//         ),
+//       );
+//     } catch (e) {
+//       debugPrint("❌ DELETE SHIPMENT FAILED => $e");
+//
+//       if (!mounted) return;
+//
+//       // API failed, so Hive is intentionally kept unchanged.
+//       ScaffoldMessenger.of(context).showSnackBar(
+//         SnackBar(
+//           content: Text(
+//             "Delete failed. Items were not removed from device.\n$e",
+//           ),
+//           backgroundColor: Colors.red,
+//         ),
+//       );
+//     } finally {
+//       if (mounted) {
+//         setState(() => _isDeletingShipmentItems = false);
+//       }
+//     }
+//   }
+//
 //   bool _isSubmitting = false;
 //
 //   String? _resolveShipmentNoForSubmit() {
@@ -963,6 +1078,7 @@
 //   }
 //
 //   bool _isExitDeleting = false;
+//   bool _isDeletingShipmentItems = false;
 //
 //   Future<bool> _handleWillPop() async {
 //     if (!_isBoxReady) return true;
@@ -1165,7 +1281,7 @@
 //       Navigator.push(
 //         context,
 //         MaterialPageRoute(
-//           builder: (_) => IsoShipmentPdfPage(
+//           builder: (_) => IsoShipmentPdfPage20(
 //             report: report,
 //             initialTarget: PrintTarget.a4,
 //           ),
@@ -1970,127 +2086,155 @@
 //                   }
 //
 //                   final items = box.values.toList().cast<Map>();
+//                   final shipmentNo = _resolveShipmentNoForSubmit();
 //
-//                   Future<void> deleteItem(int index) async {
-//                     final shouldDelete = await showDialog<bool>(
-//                       context: context,
-//                       builder: (ctx) => AlertDialog(
-//                         title: const Text("Delete Item"),
-//                         content: const Text("Are you sure you want to delete this item?"),
-//                         actions: [
-//                           TextButton(
-//                             onPressed: () => Navigator.of(ctx).pop(false),
-//                             child: const Text("No"),
+//                   return Column(
+//                     crossAxisAlignment: CrossAxisAlignment.stretch,
+//                     children: [
+//                       Container(
+//                         padding: const EdgeInsets.symmetric(
+//                           horizontal: 14,
+//                           vertical: 10,
+//                         ),
+//                         decoration: BoxDecoration(
+//                           color: Colors.red.withOpacity(0.06),
+//                           borderRadius: BorderRadius.circular(12),
+//                           border: Border.all(
+//                             color: Colors.red.withOpacity(0.20),
 //                           ),
-//                           TextButton(
-//                             onPressed: () => Navigator.of(ctx).pop(true),
-//                             child: const Text(
-//                               "Yes",
-//                               style: TextStyle(color: Colors.red),
+//                         ),
+//                         child: Row(
+//                           children: [
+//                             const Icon(
+//                               Icons.local_shipping_outlined,
+//                               size: 22,
 //                             ),
-//                           ),
-//                         ],
-//                       ),
-//                     );
-//
-//                     if (shouldDelete != true) return;
-//
-//                     final key = box.keyAt(index);
-//                     await box.delete(key);
-//
-//                     if (box.isEmpty) {
-//                       _resetShipmentNo();
-//                     }
-//
-//                     if (mounted) {
-//                       setState(() {});
-//                       ScaffoldMessenger.of(context).showSnackBar(
-//                         const SnackBar(
-//                           content: Text("Item deleted successfully"),
-//                           backgroundColor: Colors.green,
-//                         ),
-//                       );
-//                     }
-//                   }
-//
-//                   return ListView.separated(
-//                     shrinkWrap: true,
-//                     physics: const NeverScrollableScrollPhysics(),
-//                     itemCount: items.length,
-//                     separatorBuilder: (_, __) => const SizedBox(height: 10),
-//                     itemBuilder: (_, i) {
-//                       final data = items[i];
-//                       final itemName = (data['itemname'] as String?) ?? "-";
-//                       final goodQty = (data['goodQty'] ?? "-").toString();
-//                       final locatorName = (data['locatorName'] ?? "").toString();
-//                       final uom = (data['uom'] ?? data['UOM'] ?? '-').toString();
-//
-//
-//
-//
-//                       return Dismissible(
-//                         key: ValueKey(box.keyAt(i)),
-//                         direction: DismissDirection.startToEnd, // left to right
-//                         confirmDismiss: (_) async {
-//                           await deleteItem(i);
-//                           return false;
-//                         },
-//                         background: Container(
-//                           alignment: Alignment.centerLeft,
-//                           padding: const EdgeInsets.only(left: 20),
-//                           decoration: BoxDecoration(
-//                             color: Colors.red,
-//                             borderRadius: BorderRadius.circular(12),
-//                           ),
-//                           child: const Icon(
-//                             Icons.delete,
-//                             color: Colors.white,
-//                           ),
-//                         ),
-//                         child: Container(
-//                           padding: const EdgeInsets.all(14),
-//                           decoration: BoxDecoration(
-//                             color: Colors.white.withOpacity(0.65),
-//                             borderRadius: BorderRadius.circular(12),
-//                             border: Border.all(color: Colors.black12),
-//                           ),
-//                           child: Column(
-//                             crossAxisAlignment: CrossAxisAlignment.start,
-//                             children: [
-//                               Text(
-//                                 itemName,
-//                                 style: const TextStyle(
-//                                   fontSize: 16,
-//                                   fontWeight: FontWeight.bold,
-//                                 ),
+//                             const SizedBox(width: 10),
+//                             Expanded(
+//                               child: Column(
+//                                 crossAxisAlignment: CrossAxisAlignment.start,
+//                                 children: [
+//                                   const Text(
+//                                     "Current Shipment",
+//                                     style: TextStyle(
+//                                       fontSize: 12,
+//                                       color: Colors.black54,
+//                                     ),
+//                                   ),
+//                                   const SizedBox(height: 2),
+//                                   Text(
+//                                     shipmentNo == null || shipmentNo.trim().isEmpty
+//                                         ? "-"
+//                                         : shipmentNo,
+//                                     style: const TextStyle(
+//                                       fontSize: 15,
+//                                       fontWeight: FontWeight.bold,
+//                                     ),
+//                                   ),
+//                                   const SizedBox(height: 2),
+//                                   Text(
+//                                     "${items.length} item${items.length > 1 ? 's' : ''} added",
+//                                     style: const TextStyle(
+//                                       fontSize: 12,
+//                                       color: Colors.black54,
+//                                     ),
+//                                   ),
+//                                 ],
 //                               ),
-//
-//                               if (locatorName.isNotEmpty) ...[
-//                                 const SizedBox(height: 6),
-//                                 Text(
-//                                   "Locator: $locatorName",
-//                                   style: const TextStyle(
-//                                     fontSize: 12,
-//                                     color: Colors.black54,
+//                             ),
+//                             const SizedBox(width: 10),
+//                             SizedBox(
+//                               height: 40,
+//                               child: ElevatedButton.icon(
+//                                 style: ElevatedButton.styleFrom(
+//                                   backgroundColor: Colors.red,
+//                                   foregroundColor: Colors.white,
+//                                   padding: const EdgeInsets.symmetric(
+//                                     horizontal: 12,
+//                                   ),
+//                                   shape: RoundedRectangleBorder(
+//                                     borderRadius: BorderRadius.circular(10),
 //                                   ),
 //                                 ),
-//                               ],
-//
-//                               const SizedBox(height: 10),
-//
-//                               _buildInfoTile(
-//                                 "QTY",
-//                                 "$goodQty $uom",
+//                                 onPressed: _isDeletingShipmentItems
+//                                     ? null
+//                                     : _deleteCurrentShipmentItems,
+//                                 icon: _isDeletingShipmentItems
+//                                     ? const SizedBox(
+//                                   height: 16,
+//                                   width: 16,
+//                                   child: CircularProgressIndicator(
+//                                     strokeWidth: 2,
+//                                     color: Colors.white,
+//                                   ),
+//                                 )
+//                                     : const Icon(
+//                                   Icons.delete_outline,
+//                                   size: 18,
+//                                 ),
+//                                 label: Text(
+//                                   _isDeletingShipmentItems
+//                                       ? "Deleting..."
+//                                       : "Delete",
+//                                 ),
 //                               ),
-//                             ],
-//                           ),
+//                             ),
+//                           ],
 //                         ),
-//                       );
+//                       ),
+//                       const SizedBox(height: 12),
+//                       ListView.separated(
+//                         shrinkWrap: true,
+//                         physics: const NeverScrollableScrollPhysics(),
+//                         itemCount: items.length,
+//                         separatorBuilder: (_, __) => const SizedBox(height: 10),
+//                         itemBuilder: (_, i) {
+//                           final data = items[i];
+//                           final itemName = (data['itemname'] as String?) ?? "-";
+//                           final goodQty = (data['goodQty'] ?? "-").toString();
+//                           final locatorName =
+//                           (data['locatorName'] ?? "").toString();
+//                           final uom =
+//                           (data['uom'] ?? data['UOM'] ?? '-').toString();
 //
-//
-//
-//
-//                     },
+//                           return Container(
+//                             padding: const EdgeInsets.all(14),
+//                             decoration: BoxDecoration(
+//                               color: Colors.white.withOpacity(0.65),
+//                               borderRadius: BorderRadius.circular(12),
+//                               border: Border.all(color: Colors.black12),
+//                             ),
+//                             child: Column(
+//                               crossAxisAlignment: CrossAxisAlignment.start,
+//                               children: [
+//                                 Text(
+//                                   itemName,
+//                                   style: const TextStyle(
+//                                     fontSize: 16,
+//                                     fontWeight: FontWeight.bold,
+//                                   ),
+//                                 ),
+//                                 if (locatorName.isNotEmpty) ...[
+//                                   const SizedBox(height: 6),
+//                                   Text(
+//                                     "Locator: $locatorName",
+//                                     style: const TextStyle(
+//                                       fontSize: 12,
+//                                       color: Colors.black54,
+//                                     ),
+//                                   ),
+//                                 ],
+//                                 const SizedBox(height: 10),
+//                                 _buildInfoTile(
+//                                   "QTY",
+//                                   "$goodQty $uom",
+//                                 ),
+//                               ],
+//                             ),
+//                           );
+//                         },
+//                       ),
+//                     ],
 //                   );
 //                 },
 //               ),
@@ -2125,10 +2269,7 @@
 //     );
 //   }
 // }
-
-
-
-
+//
 
 
 
@@ -2143,7 +2284,6 @@ import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
-import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/item_qr_cubit.dart';
@@ -3282,142 +3422,821 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     return shouldLeave ?? false;
   }
 
-  ShipmentReport _buildReportFromHive({
-    required int shipmentNo,
-    required List<Map> hiveItems,
+  // ============================================================
+  // SHIPMENT PRINT API HELPERS
+  // PDF data source is now SERVER API, not Hive.
+  // ============================================================
+
+
+  // ============================================================
+  // PENDING SHIPMENT PDF
+  // GET /ords/rpro/invtran/userqr_shipment_print?userid=...
+  //
+  // Only PRINT_STATUS = 0 shipments are shown.
+  // Multiple rows belonging to the same SHIPMENT_NUMBER are grouped
+  // into one pending-PDF card.
+  // ============================================================
+
+  Future<List<Map<String, dynamic>>> _fetchPendingPrintShipments() async {
+    final userId = loggedUser.userId.toString().trim();
+
+    if (userId.isEmpty) {
+      throw Exception("Logged-in User ID not found.");
+    }
+
+    final uri = _u(
+      '/ords/rpro/invtran/userqr_shipment_print',
+      query: {
+        'userid': userId,
+      },
+    );
+
+    debugPrint("==========================================");
+    debugPrint("🖨️ PENDING SHIPMENT PRINT LIST");
+    debugPrint("METHOD  => GET");
+    debugPrint("URL     => $uri");
+    debugPrint("USER ID => $userId");
+    debugPrint("==========================================");
+
+    final response = await http.get(
+      uri,
+      headers: const {
+        'Accept': 'application/json',
+      },
+    );
+
+    final body = utf8.decode(response.bodyBytes).trim();
+
+    debugPrint(
+      "PENDING PRINT HTTP ${response.statusCode} => "
+          "${body.length > 3000 ? body.substring(0, 3000) : body}",
+    );
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        "Pending print API failed: HTTP ${response.statusCode}",
+      );
+    }
+
+    final decoded = _safeJsonDecode(body);
+
+    if (decoded is! Map) {
+      throw Exception("Invalid pending print response format.");
+    }
+
+    final root = Map<String, dynamic>.from(decoded);
+
+    final statusCodeRaw = root['status_code'];
+    final int? statusCode = statusCodeRaw is int
+        ? statusCodeRaw
+        : int.tryParse(statusCodeRaw?.toString() ?? '');
+
+    final message = (root['message'] ?? '').toString().trim();
+
+    if (statusCode != null && statusCode != 200) {
+      throw Exception(
+        message.isNotEmpty
+            ? message
+            : "Pending print API returned status_code=$statusCode",
+      );
+    }
+
+    final rawList = root['user_shipment_data'];
+
+    if (rawList is! List) {
+      throw Exception(
+        "user_shipment_data not found in pending print response.",
+      );
+    }
+
+    final allRows = rawList
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    // ------------------------------------------------------------
+    // PRINT_STATUS = 0 means pending print.
+    // Also keep only SUCCESS transactions when the field is present.
+    // ------------------------------------------------------------
+    final pendingRows = allRows.where((row) {
+      final printStatusRaw = row['PRINT_STATUS'];
+
+      final int? printStatus = printStatusRaw is num
+          ? printStatusRaw.toInt()
+          : int.tryParse(printStatusRaw?.toString().trim() ?? '');
+
+      final transactionStatus =
+      (row['TRANSACTION_STATUS'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase();
+
+      final bool successful =
+          transactionStatus.isEmpty || transactionStatus == 'SUCCESS';
+
+      return printStatus == 0 && successful;
+    }).toList();
+
+    if (pendingRows.isEmpty) {
+      return <Map<String, dynamic>>[];
+    }
+
+    // ------------------------------------------------------------
+    // Group rows by shipment number so one shipment appears once
+    // even if the shipment contains multiple items.
+    // ------------------------------------------------------------
+    final grouped = <String, List<Map<String, dynamic>>>{};
+
+    for (final row in pendingRows) {
+      final shipmentNo =
+      (row['SHIPMENT_NUMBER'] ?? '').toString().trim();
+
+      if (shipmentNo.isEmpty) continue;
+
+      grouped.putIfAbsent(
+        shipmentNo,
+            () => <Map<String, dynamic>>[],
+      );
+
+      grouped[shipmentNo]!.add(row);
+    }
+
+    final result = <Map<String, dynamic>>[];
+
+    for (final entry in grouped.entries) {
+      final shipmentNo = entry.key;
+      final rows = entry.value;
+
+      if (rows.isEmpty) continue;
+
+      final first = rows.first;
+
+      num totalQty = 0;
+
+      for (final row in rows) {
+        final qtyRaw = row['SHIPMENT_QTY'];
+
+        final num qty = qtyRaw is num
+            ? qtyRaw
+            : num.tryParse(qtyRaw?.toString().trim() ?? '') ?? 0;
+
+        totalQty += qty;
+      }
+
+      result.add({
+        'shipmentNo': shipmentNo,
+        'fromOrg': (first['FROM_ORG_CODE'] ?? '-').toString().trim(),
+        'toOrg': (first['TO_ORG_CODE'] ?? '-').toString().trim(),
+        'transactionDate':
+        (first['TRANSACTION_DATE'] ?? '').toString().trim(),
+        'itemCount': rows.length,
+        'totalQty': totalQty,
+        'firstItem':
+        (first['ITEM_NAME'] ??
+            first['ITEM_DESCRIPTION'] ??
+            first['ITEM_CODE'] ??
+            '-')
+            .toString()
+            .trim(),
+      });
+    }
+
+    // Newer / larger shipment number first.
+    result.sort((a, b) {
+      final aNo = int.tryParse(a['shipmentNo'].toString()) ?? 0;
+      final bNo = int.tryParse(b['shipmentNo'].toString()) ?? 0;
+      return bNo.compareTo(aNo);
+    });
+
+    debugPrint("✅ PENDING SHIPMENT COUNT => ${result.length}");
+
+    return result;
+  }
+
+  String _pendingQtyText(dynamic value) {
+    final num qty = value is num
+        ? value
+        : num.tryParse(value?.toString() ?? '') ?? 0;
+
+    if (qty % 1 == 0) {
+      return qty.toInt().toString();
+    }
+
+    return qty.toString();
+  }
+
+  Widget _pendingInfoChip({
+    required IconData icon,
+    required String text,
   }) {
-    String _fmtOrgLine(DepotModel? d) {
-      final code = (d?.organizationCode ?? "").toString().trim();
-      final name = (d?.organizationName ?? "").toString().trim();
-      if (code.isNotEmpty && name.isNotEmpty) return "$code - $name";
-      if (code.isNotEmpty) return code;
-      if (name.isNotEmpty) return name;
-      return "-";
-    }
-
-    num _toNum(dynamic v) {
-      if (v == null) return 0;
-      if (v is num) return v;
-      return num.tryParse(v.toString()) ?? 0;
-    }
-
-    String _asStr(dynamic v) => (v ?? "").toString().trim();
-
-    final orgLine = _fmtOrgLine(_selectedFromDepot);
-    final customerLine = _fmtOrgLine(_selectedToDepot);
-    final copyText = "ORIGINAL";
-
-    final first = hiveItems.isNotEmpty ? hiveItems.first : <dynamic, dynamic>{};
-    final tripNo = _asStr(first['tripNo']);
-    final tripName = _asStr(first['tripName']);
-    final driverId = _asStr(first['driverId']);
-
-    final items = <ShipmentItem>[];
-    for (int i = 0; i < hiveItems.length; i++) {
-      final m = hiveItems[i];
-
-      final name = _asStr(m['itemname']).isNotEmpty ? _asStr(m['itemname']) : "-";
-      final qty = _toNum(m['goodQty']);
-      final uom = _asStr(m['uom']).isNotEmpty
-          ? _asStr(m['uom'])
-          : (_asStr(m['UOM']).isNotEmpty ? _asStr(m['UOM']) : "-");
-
-      items.add(ShipmentItem(sl: i + 1, name: name, qty: qty, uom: uom));
-    }
-
-    return ShipmentReport(
-      printedId: "Shipment No: $shipmentNo",
-      printedOn: DateTime.now(),
-      org: orgLine,
-      customer: customerLine,
-      delNo: shipmentNo.toString(),
-      delDate: DateTime.now(),
-      copyText: copyText,
-      items: items,
-      tripNo: tripNo,
-      tripName: tripName,
-      driverId: driverId,
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 15,
+            color: Colors.grey.shade700,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade800,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
+  Widget _pendingShipmentCard({
+    required BuildContext sheetContext,
+    required Map<String, dynamic> data,
+  }) {
+    final shipmentNo =
+    (data['shipmentNo'] ?? '').toString().trim();
+
+    final fromOrg =
+    (data['fromOrg'] ?? '-').toString().trim();
+
+    final toOrg =
+    (data['toOrg'] ?? '-').toString().trim();
+
+    final transactionDate =
+    (data['transactionDate'] ?? '').toString().trim();
+
+    final itemCount =
+        int.tryParse(data['itemCount']?.toString() ?? '') ?? 0;
+
+    final firstItem =
+    (data['firstItem'] ?? '-').toString().trim();
+
+    final totalQty = _pendingQtyText(data['totalQty']);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.grey.shade200,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          final shipmentNoInt = int.tryParse(shipmentNo);
+
+          if (shipmentNoInt == null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  "Invalid Shipment No: $shipmentNo",
+                ),
+                backgroundColor: Colors.red,
+              ),
+            );
+            return;
+          }
+
+          final userId = loggedUser.userId.toString().trim();
+
+          Navigator.of(sheetContext).pop();
+
+          await Future.delayed(
+            const Duration(milliseconds: 150),
+          );
+
+          if (!mounted) return;
+
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => IsoShipmentPdfPage20(
+                userId: userId,
+                shipmentNo: shipmentNoInt,
+                initialTarget: PrintTarget.a4,
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    height: 42,
+                    width: 42,
+                    decoration: BoxDecoration(
+                      color: Colors.blue.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.picture_as_pdf_rounded,
+                      color: Colors.blue.shade700,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Shipment #$shipmentNo",
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          "$fromOrg  →  $toOrg",
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: Colors.grey.shade500,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                firstItem.isEmpty ? "-" : firstItem,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  _pendingInfoChip(
+                    icon: Icons.inventory_2_outlined,
+                    text: "$itemCount item${itemCount == 1 ? '' : 's'}",
+                  ),
+                  _pendingInfoChip(
+                    icon: Icons.numbers_rounded,
+                    text: "Qty $totalQty",
+                  ),
+                  if (transactionDate.isNotEmpty)
+                    _pendingInfoChip(
+                      icon: Icons.schedule_rounded,
+                      text: transactionDate,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPendingPrintBottomSheet() async {
+    final userId = loggedUser.userId.toString().trim();
+
+    if (userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Logged-in User ID not found."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    Future<List<Map<String, dynamic>>> pendingFuture =
+    _fetchPendingPrintShipments();
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.94,
+              expand: false,
+              builder: (context, scrollController) {
+                return Container(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 10),
+                        Container(
+                          height: 4,
+                          width: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            14,
+                            8,
+                            10,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                height: 40,
+                                width: 40,
+                                decoration: BoxDecoration(
+                                  color: Colors.blue.shade50,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.pending_actions_rounded,
+                                  color: Colors.blue.shade700,
+                                ),
+                              ),
+                              const SizedBox(width: 11),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "Pending Shipment PDF",
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      "Tap a shipment to open PDF",
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: "Refresh",
+                                onPressed: () {
+                                  setModalState(() {
+                                    pendingFuture =
+                                        _fetchPendingPrintShipments();
+                                  });
+                                },
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: "Close",
+                                onPressed: () {
+                                  Navigator.of(sheetContext).pop();
+                                },
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Divider(
+                          height: 1,
+                          color: Colors.grey.shade200,
+                        ),
+                        Expanded(
+                          child:
+                          FutureBuilder<List<Map<String, dynamic>>>(
+                            future: pendingFuture,
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState ==
+                                  ConnectionState.waiting) {
+                                return const Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircularProgressIndicator(),
+                                      SizedBox(height: 12),
+                                      Text(
+                                        "Loading pending shipment PDFs...",
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+
+                              if (snapshot.hasError) {
+                                final errorText = snapshot.error
+                                    .toString()
+                                    .replaceFirst(
+                                  "Exception: ",
+                                  "",
+                                );
+
+                                return Center(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.error_outline_rounded,
+                                          size: 48,
+                                          color: Colors.red.shade400,
+                                        ),
+                                        const SizedBox(height: 10),
+                                        const Text(
+                                          "Unable to load pending PDF list",
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          errorText,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.red.shade600,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        ElevatedButton.icon(
+                                          onPressed: () {
+                                            setModalState(() {
+                                              pendingFuture =
+                                                  _fetchPendingPrintShipments();
+                                            });
+                                          },
+                                          icon: const Icon(
+                                            Icons.refresh_rounded,
+                                          ),
+                                          label: const Text("Retry"),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+
+                              final list =
+                                  snapshot.data ??
+                                      <Map<String, dynamic>>[];
+
+                              if (list.isEmpty) {
+                                return Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.task_alt_rounded,
+                                          size: 56,
+                                          color: Colors.green.shade500,
+                                        ),
+                                        const SizedBox(height: 12),
+                                        const Text(
+                                          "No pending PDF found",
+                                          style: TextStyle(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                          "All available shipment PDFs are already processed.",
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.grey.shade600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+
+                              return ListView.builder(
+                                controller: scrollController,
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  14,
+                                  24,
+                                ),
+                                itemCount: list.length,
+                                itemBuilder: (context, index) {
+                                  return _pendingShipmentCard(
+                                    sheetContext: sheetContext,
+                                    data: list[index],
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _clearSubmittedUiState() {
+    _intransitRows = [];
+    _selectedIntransitIndex = 0;
+    _intransitError = null;
+    _itemTotalQty = 0.0;
+    itemQrData = null;
+    _scanInventoryItemId = null;
+    _scanLocatorId = null;
+    _lastParsedOrgId = null;
+    _lastParsedItemCode = null;
+    _lastParsedItemName = null;
+    _goodQtyController.clear();
+
+    for (final controller in _rackCtrl.values) {
+      controller.dispose();
+    }
+
+    _rackCtrl.clear();
+    _rackEdited.clear();
+  }
 
   Future<void> _submitTransfer() async {
     if (_isSubmitting) return;
 
     if (!_isBoxReady || _chalanBox.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("No items found. Please add items first.")),
+        const SnackBar(
+          content: Text(
+            "No items found. Please add items first.",
+          ),
+        ),
       );
       return;
     }
 
     if (_selectedToDepot == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please select To Organization.")),
+        const SnackBar(
+          content: Text(
+            "Please select To Organization.",
+          ),
+        ),
       );
       return;
     }
 
     final snStr = _resolveShipmentNoForSubmit();
+
     if (snStr == null || snStr.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Shipment No not found. Add at least 1 item first."),
+          content: Text(
+            "Shipment No not found. Add at least 1 item first.",
+          ),
         ),
       );
       return;
     }
 
     final snInt = int.tryParse(snStr.trim());
+
     if (snInt == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Invalid Shipment No: $snStr")),
+        SnackBar(
+          content: Text(
+            "Invalid Shipment No: $snStr",
+          ),
+        ),
       );
       return;
     }
 
     final toOrgId = _selectedToDepot!.organizationId;
-    final userId = loggedUser.userId.toString();
+
+    // Always use the currently logged-in user.
+    final userId = loggedUser.userId.toString().trim();
+
+    if (userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Logged-in User ID not found."),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
 
     setState(() => _isSubmitting = true);
 
+    bool transectCompleted = false;
+
     try {
+      // =====================================================
+      // STEP 1: TRANSECT
+      // =====================================================
       final transectResponse = await _postTransectShipment(
         shipmentNumber: snInt,
         toOrganizationId: toOrgId,
         userId: userId,
       );
 
-      debugPrint("✅ TRANSECT SUCCESS RESPONSE => $transectResponse");
+      transectCompleted = true;
 
-      final hiveItemsSnapshot =
-      _chalanBox.values.whereType<Map>().cast<Map>().toList();
+      debugPrint("==========================================");
+      debugPrint("✅ TRANSECT SUCCESS");
+      debugPrint("SHIPMENT NO => $snInt");
+      debugPrint("USER ID     => $userId");
+      debugPrint("RESPONSE    => $transectResponse");
+      debugPrint("==========================================");
 
-      final report = _buildReportFromHive(
-        shipmentNo: snInt,
-        hiveItems: hiveItemsSnapshot,
-      );
-
+      // =====================================================
+      // STEP 2: TRANSECT SUCCESS -> CLEAR LOCAL TEMP DATA
+      //
+      // The PDF page now loads its own data directly from:
+      // GET /ords/rpro/invtran/userqr_shipment_print?userid=...
+      //
+      // Clear Hive first so the already-successful shipment cannot
+      // accidentally be transected for a second time.
+      // =====================================================
       await _chalanBox.clear();
       _resetShipmentNo();
 
       if (!mounted) return;
 
       setState(() {
-        _intransitRows = [];
-        _selectedIntransitIndex = 0;
-        _intransitError = null;
-        _itemTotalQty = 0.0;
-        itemQrData = null;
-        _goodQtyController.clear();
+        _clearSubmittedUiState();
         _isSubmitting = false;
       });
 
-      Navigator.push(
+      // =====================================================
+      // STEP 3: OPEN API-BASED PDF PAGE
+      //
+      // IMPORTANT:
+      // Do NOT pass `report:` anymore.
+      // IsoShipmentPdfPage20 requires userId + shipmentNo and
+      // fetches the shipment-print API by itself.
+      // =====================================================
+      await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => IsoShipmentPdfPage(
-            report: report,
+          builder: (_) => IsoShipmentPdfPage20(
+            userId: userId,
+            shipmentNo: snInt,
             initialTarget: PrintTarget.a4,
           ),
         ),
@@ -3425,20 +4244,42 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     } catch (e) {
       if (!mounted) return;
 
-      setState(() => _isSubmitting = false);
-
-      var errorMsg = e.toString().trim();
-      if (errorMsg.startsWith("Exception: ")) {
-        errorMsg = errorMsg.replaceFirst("Exception: ", "").trim();
+      if (_isSubmitting) {
+        setState(() => _isSubmitting = false);
       }
 
-      debugPrint("❌ TRANSECT FAILED => $errorMsg");
+      var errorMsg = e.toString().trim();
+
+      if (errorMsg.startsWith("Exception: ")) {
+        errorMsg = errorMsg
+            .replaceFirst("Exception: ", "")
+            .trim();
+      }
+
+      debugPrint("==========================================");
+      debugPrint(
+        transectCompleted
+            ? "❌ POST-TRANSECT FLOW ERROR"
+            : "❌ TRANSECT FAILED",
+      );
+      debugPrint("TRANSECT COMPLETED => $transectCompleted");
+      debugPrint("ERROR => $errorMsg");
+      debugPrint("==========================================");
 
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text("Transect Failed"),
-          content: Text(errorMsg),
+          title: Text(
+            transectCompleted
+                ? "Shipment Completed"
+                : "Transect Failed",
+          ),
+          content: Text(
+            transectCompleted
+                ? "Transect completed successfully, but an error "
+                "occurred while opening the PDF page.\n\n$errorMsg"
+                : errorMsg,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
@@ -3447,18 +4288,12 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
           ],
         ),
       );
-
-      // ERROR হলে:
-      // PDF open হবে না
-      // Hive clear হবে না
-      // Added item list থাকবে
     } finally {
       if (mounted && _isSubmitting) {
         setState(() => _isSubmitting = false);
       }
     }
   }
-
 
 
   @override
@@ -3647,7 +4482,18 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
       onWillPop: _handleWillPop,
       child: Scaffold(
         resizeToAvoidBottomInset: true,
-        appBar: CommonAppBar(appBartitle: "inv20${widget.fromName}"),
+        appBar: AppBar(
+          title: Text("inv20${widget.fromName}"),
+          actions: [
+            IconButton(
+              tooltip: "Pending Shipment PDF",
+              onPressed: _showPendingPrintBottomSheet,
+              icon: const Icon(
+                Icons.pending_actions_rounded,
+              ),
+            ),
+          ],
+        ),
         body: !_isBoxReady
             ? const Center(child: CircularProgressIndicator())
             : BlocListener<ItemQrCubit, ItemQrState>(
@@ -4404,4 +5250,8 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
     );
   }
 }
+
+
+
+
 
