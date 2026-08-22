@@ -3791,28 +3791,28 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
                 ],
               ),
               const SizedBox(height: 12),
-              Text(
-                firstItem.isEmpty ? "-" : firstItem,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
+              // Text(
+              //   firstItem.isEmpty ? "-" : firstItem,
+              //   maxLines: 2,
+              //   overflow: TextOverflow.ellipsis,
+              //   style: const TextStyle(
+              //     fontSize: 13,
+              //     fontWeight: FontWeight.w600,
+              //   ),
+              // ),
+              // const SizedBox(height: 10),
               Wrap(
                 spacing: 7,
                 runSpacing: 7,
                 children: [
-                  _pendingInfoChip(
-                    icon: Icons.inventory_2_outlined,
-                    text: "$itemCount item${itemCount == 1 ? '' : 's'}",
-                  ),
-                  _pendingInfoChip(
-                    icon: Icons.numbers_rounded,
-                    text: "Qty $totalQty",
-                  ),
+                  // _pendingInfoChip(
+                  //   icon: Icons.inventory_2_outlined,
+                  //   text: "$itemCount item${itemCount == 1 ? '' : 's'}",
+                  // ),
+                  // _pendingInfoChip(
+                  //   icon: Icons.numbers_rounded,
+                  //   text: "Qty $totalQty",
+                  // ),
                   if (transactionDate.isNotEmpty)
                     _pendingInfoChip(
                       icon: Icons.schedule_rounded,
@@ -4489,7 +4489,8 @@ class _InvC20ScreenBodyState extends State<InvC20ScreenBody> {
               tooltip: "Pending Shipment PDF",
               onPressed: _showPendingPrintBottomSheet,
               icon: const Icon(
-                Icons.pending_actions_rounded,
+                color: Colors.green,
+                Icons.print_outlined//pending_actions_rounded,
               ),
             ),
           ],
