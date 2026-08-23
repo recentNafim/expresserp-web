@@ -8,10 +8,52 @@ import 'package:pran_rfl_erp/app_data/models/user_qr_print_response.dart';
 import 'package:pran_rfl_erp/core/extentions/extentions.dart';
 import 'dart:convert';
 
+import '../../app_dependency/di_container.dart';
+import '../../config/app_config.dart';
+
 class PdfService {
+
+
+
+
+
+
+
+
   static Future<Uint8List> createBatchQrPdf(
     UserBatchQrData userBatchQrData,
   ) async {
+
+
+
+
+    final AppConfig appConfig = getService<AppConfig>();
+
+// Example configured URL:
+// https://ego.rflgroupbd.com:8077/ords/rpro
+    final Uri configuredUri = Uri.parse(
+      appConfig.baseUrl.replaceAll(RegExp(r'/$'), ''),
+    );
+
+// শুধু dynamic server অংশ নেওয়া হবে:
+// https://ego.rflgroupbd.com:8077
+    final String serverBaseUrl =
+        '${configuredUri.scheme}://${configuredUri.authority}';
+
+// Dynamic Location Wise Stock Report URL
+    final String locationWiseStockReportUrl = Uri.parse(
+      '$serverBaseUrl/ords/r/rpro/smartqr/location-wise-stock-report2',
+    ).replace(
+      queryParameters: {
+        'P86_JOB_ORDER': userBatchQrData.jobno ?? '',
+      },
+    ).toString();
+
+    debugPrint(
+      'LOCATION WISE STOCK REPORT URL => $locationWiseStockReportUrl',
+    );
+
+
 
     debugPrint("++++++++++++pdf creating : ${userBatchQrData}+++++++++++++++++++++++++++");
 
@@ -217,7 +259,7 @@ class PdfService {
                               "${userBatchQrData.jobno}\n"
                               "${userBatchQrData.locLocator}\n"
                               "${"Good Qty:${userBatchQrData.goodQty}"}\n"
-                              "${userBatchQrData.toQrJson()}\nhttps://ego.rflgroupbd.com:8077/ords/r/rpro/smartqr/location-wise-stock-report2?P86_JOB_ORDER=${userBatchQrData.jobno}",
+                              "${userBatchQrData.toQrJson()}\n$locationWiseStockReportUrl",
                     ),
                   ],
                 ),
@@ -231,227 +273,7 @@ class PdfService {
     return data;
   }
 
-  // static Future<Uint8List> createGrnQrPdf(GrnQr grnQrData) async {
-  //   final pdf = pw.Document();
-  //
-  //
-  //
-  //   debugPrint("++++++++++data in pdf ++++++${grnQrData.toJson().toString()}+++++++++++++++++++");
-  //   debugPrint("++++++++++data in pdf locator ++++++${grnQrData.locatorId.toString()}+++++++++++++++++++");
-  //
-  //   pdf.addPage(
-  //     pw.Page(
-  //       orientation: pw.PageOrientation.landscape,
-  //       pageFormat: PdfPageFormat.standard.copyWith(
-  //         height: 5.6 * PdfPageFormat.cm,
-  //         width: 10.41 * PdfPageFormat.cm,
-  //         marginBottom: 0.05 * PdfPageFormat.cm,
-  //         marginLeft: 0.05 * PdfPageFormat.cm,
-  //         marginRight: 0.05 * PdfPageFormat.cm,
-  //         marginTop: 0.05 * PdfPageFormat.cm,
-  //       ),
-  //       build: (pw.Context context) {
-  //         return pw.Container(
-  //           // color: PdfColors.amber,
-  //           padding: const pw.EdgeInsets.only(
-  //             right: 9,
-  //             left: 9,
-  //             top: 3,
-  //             bottom: 3,
-  //           ),
-  //           child: pw.Column(
-  //             mainAxisAlignment: pw.MainAxisAlignment.center,
-  //             children: [
-  //               pw.Row(
-  //                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-  //                 children: [
-  //                   pw.Expanded(
-  //                     flex: 1,
-  //                     child: pw.Container(
-  //                       padding: const pw.EdgeInsets.symmetric(
-  //                         horizontal: 5,
-  //                         vertical: 5,
-  //                       ),
-  //                       decoration: const pw.BoxDecoration(
-  //                         border: pw.Border(
-  //                           left: pw.BorderSide(color: PdfColors.black),
-  //                           right: pw.BorderSide(color: PdfColors.black),
-  //                           top: pw.BorderSide(color: PdfColors.black),
-  //                           bottom: pw.BorderSide(color: PdfColors.black),
-  //                         ),
-  //                         color: PdfColors.white,
-  //                       ),
-  //                       child: pw.Column(
-  //                         crossAxisAlignment: pw.CrossAxisAlignment.start,
-  //                         children: [
-  //                           pw.Text(
-  //                             "${grnQrData.itemCode ?? ""}-${grnQrData.itemName ?? ""}",
-  //                             textAlign: pw.TextAlign.left,
-  //                             style: const pw.TextStyle(
-  //                               fontSize: 8,
-  //                               color: PdfColors.black,
-  //                             ),
-  //                           ),
-  //                           pw.Divider(
-  //                             color: PdfColors.black,
-  //                             height: 5,
-  //                             indent: 0,
-  //                             endIndent: 0,
-  //                           ),
-  //
-  //                           pw.Text(
-  //                             "Org: ${grnQrData.organizationId}-${grnQrData.organizationCode ?? ""}",
-  //                             textAlign: pw.TextAlign.left,
-  //                             style: const pw.TextStyle(
-  //                               fontSize: 8,
-  //
-  //                               color: PdfColors.black,
-  //                             ),
-  //                           ),
-  //                           pw.Divider(
-  //                             color: PdfColors.black,
-  //                             height: 5,
-  //                             indent: 0,
-  //                             endIndent: 0,
-  //                           ),
-  //                           pw.Row(
-  //                             children: [
-  //                               pw.Expanded(
-  //                                 flex: 2,
-  //                                 child: pw.Row(
-  //                                   crossAxisAlignment:
-  //                                       pw.CrossAxisAlignment.start,
-  //                                   children: [
-  //                                     pw.Text(
-  //                                       "Lot: ",
-  //                                       textAlign: pw.TextAlign.left,
-  //                                       style: const pw.TextStyle(
-  //                                         fontSize: 8,
-  //
-  //                                         color: PdfColors.black,
-  //                                       ),
-  //                                     ),
-  //                                     pw.Text(
-  //                                       "${grnQrData.lotNumber}",
-  //                                       textAlign: pw.TextAlign.left,
-  //                                       style: const pw.TextStyle(
-  //                                         fontSize: 8,
-  //                                         color: PdfColors.black,
-  //                                       ),
-  //                                     ),
-  //                                   ],
-  //                                 ),
-  //                               ),
-  //                               pw.SizedBox(width: 10),
-  //                               pw.Expanded(
-  //                                 child: pw.Row(
-  //                                   crossAxisAlignment:
-  //                                       pw.CrossAxisAlignment.start,
-  //                                   children: [
-  //                                     pw.Text(
-  //                                       "Qty: ",
-  //                                       textAlign: pw.TextAlign.left,
-  //                                       style: const pw.TextStyle(
-  //                                         fontSize: 8,
-  //
-  //                                         color: PdfColors.black,
-  //                                       ),
-  //                                     ),
-  //                                     pw.Expanded(
-  //                                       child: pw.Text(
-  //                                         grnQrData.qty?.toString() ?? "",
-  //                                         textAlign: pw.TextAlign.right,
-  //                                         style: const pw.TextStyle(
-  //                                           fontSize: 8,
-  //                                           color: PdfColors.black,
-  //                                         ),
-  //                                       ),
-  //                                     ),
-  //                                   ],
-  //                                 ),
-  //                               ),
-  //                             ],
-  //                           ),
-  //
-  //                           pw.Divider(
-  //                             color: PdfColors.black,
-  //                             height: 5,
-  //                             indent: 0,
-  //                             endIndent: 0,
-  //                           ),
-  //                           pw.Text(
-  //                             "Job Order: ${grnQrData.jobOrderNo ?? ""}",
-  //                             textAlign: pw.TextAlign.left,
-  //                             style: const pw.TextStyle(
-  //                               fontSize: 8,
-  //
-  //                               color: PdfColors.black,
-  //                             ),
-  //                           ),
-  //                           pw.Divider(
-  //                             color: PdfColors.black,
-  //                             height: 5,
-  //                             indent: 0,
-  //                             endIndent: 0,
-  //                           ),
-  //                           pw.Text(
-  //                             "Locator: ${grnQrData.locatorDesc ?? ""}",
-  //                             textAlign: pw.TextAlign.left,
-  //                             style: const pw.TextStyle(
-  //                               fontSize: 8,
-  //
-  //                               color: PdfColors.black,
-  //                             ),
-  //                           ),
-  //
-  //                         ],
-  //                       ),
-  //                     ),
-  //                   ),
-  //                   pw.SizedBox(width: 7),
-  //                   pw.BarcodeWidget(
-  //                     color: PdfColors.black,
-  //                     barcode: pw.Barcode.qrCode(),
-  //                     width: 80,
-  //                     height: 80,
-  //                     data:
-  //                         "${grnQrData.lotNumber}"
-  //                             "\n${grnQrData.organizationId}"
-  //                             "\n${grnQrData.qty}"
-  //                             "\n${grnQrData.inventoryItemId}"
-  //                             "\n${grnQrData.itemCode}-${grnQrData.itemName}"
-  //                             "\n${grnQrData.subInventoryCode}"
-  //                             "\n${grnQrData.locatorDesc}"
-  //                              "\n${grnQrData.locatorId.toString()}"
-  //                       "\n${grnQrData.poHeaderId}"
-  //                       "\n${grnQrData.poLineId}"
-  //                       "\n${grnQrData.poDistributionId}",
-  //                   ),
-  //                 ],
-  //               ),
-  //             ],
-  //           ),
-  //         );
-  //       },
-  //     ),
-  //   );
-  //   Uint8List data = await pdf.save();
-  //   return data;
-  // }
 
-
-
-
-
-// ================================================================
-// GRN QR PDF
-// ================================================================
-
-
-
-  // ================================================================
-// GRN QR PDF
-// ================================================================
   static Future<Uint8List> createGrnQrPdf(
       GrnQr grnQrData, {
         String poNo = "",
