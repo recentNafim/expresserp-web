@@ -1,4 +1,5 @@
 //
+//
 // import 'dart:convert';
 // import 'dart:math' as math;
 //
@@ -10,6 +11,7 @@
 // import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 // import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
 // import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/config/app_config.dart';
 // import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 // import 'package:pran_rfl_erp/core/utils/image_constant.dart';
 // import 'package:pran_rfl_erp/global_blocs/bloc/user_menu_bloc.dart';
@@ -82,6 +84,8 @@
 //
 // class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 //   late UserInfoModel loggedUser;
+//   late final String _baseUrl;
+//
 //   bool _goCompanySelectAfterLogout = false;
 //
 //   bool _isDashboardLoading = true;
@@ -95,6 +99,9 @@
 //     super.initState();
 //
 //     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+//     _baseUrl = _resolveDynamicBaseUrl();
+//
+//     debugPrint('Dashboard dynamic base URL: $_baseUrl');
 //
 //     context.read<UserMenuBloc>().add(
 //       UserMenuGet(userId: loggedUser.userId),
@@ -210,6 +217,59 @@
 //     context.read<LoginBloc>().add(Logout());
 //   }
 //
+//   String _removeTrailingSlashes(String value) {
+//     return value.trim().replaceAll(RegExp(r'/+$'), '');
+//   }
+//
+//   String _resolveDynamicBaseUrl() {
+//     final loggedState = context.read<LoggedUserInfoCubit>().state;
+//     final String savedCompanyBaseUrl =
+//         loggedState.companyModel?.baseUrl.trim() ?? '';
+//
+//     try {
+//       final String injectedBaseUrl = getService<AppConfig>().baseUrl.trim();
+//
+//       if (injectedBaseUrl.isNotEmpty) {
+//         return _removeTrailingSlashes(injectedBaseUrl);
+//       }
+//     } catch (error) {
+//       debugPrint('AppConfig base URL read failed: $error');
+//     }
+//
+//     if (savedCompanyBaseUrl.isNotEmpty) {
+//       return _removeTrailingSlashes(savedCompanyBaseUrl);
+//     }
+//
+//     return '';
+//   }
+//
+//   Uri _buildApiUri(
+//       String path, {
+//         Map<String, dynamic>? queryParameters,
+//       }) {
+//     final String safePath = path.startsWith('/') ? path : '/$path';
+//     final Uri uri = Uri.parse('$_baseUrl$safePath');
+//
+//     if (queryParameters == null || queryParameters.isEmpty) {
+//       return uri;
+//     }
+//
+//     return uri.replace(
+//       queryParameters: queryParameters.map(
+//             (key, value) => MapEntry(key, value.toString()),
+//       ),
+//     );
+//   }
+//
+//   bool _isValidBaseUrl(String value) {
+//     final Uri? parsedUrl = Uri.tryParse(value);
+//
+//     return parsedUrl != null &&
+//         parsedUrl.hasScheme &&
+//         parsedUrl.hasAuthority &&
+//         (parsedUrl.scheme == 'http' || parsedUrl.scheme == 'https');
+//   }
+//
 //   Future<void> _loadDashboard() async {
 //     if (mounted) {
 //       setState(() {
@@ -219,25 +279,47 @@
 //     }
 //
 //     try {
-//       final uri = Uri.parse(
-//         'https://ego.rflgroupbd.com:8077/ords/rpro/batch/opmDashboardSM?userid=${loggedUser.userId}',
+//       if (_baseUrl.isEmpty) {
+//         throw Exception('Selected company base URL not found');
+//       }
+//
+//       if (!_isValidBaseUrl(_baseUrl)) {
+//         throw Exception('Selected company base URL is invalid: $_baseUrl');
+//       }
+//
+//       final Uri uri = _buildApiUri(
+//         '/ords/rpro/batch/opmDashboardSM',
+//         queryParameters: {
+//           'userid': loggedUser.userId,
+//         },
 //       );
 //
-//       final response = await http.post(
+//       debugPrint('Dashboard API URL: $uri');
+//
+//       final http.Response response = await http
+//           .post(
 //         uri,
 //         headers: const {
 //           'Accept': 'application/json',
 //         },
-//       );
+//       )
+//           .timeout(const Duration(seconds: 30));
 //
 //       if (response.statusCode != 200) {
-//         throw Exception('Failed to load dashboard data');
+//         throw Exception(
+//           'Dashboard API failed. Status: ${response.statusCode}, '
+//               'Response: ${response.body}',
+//         );
 //       }
 //
-//       final Map<String, dynamic> jsonMap =
-//       jsonDecode(response.body) as Map<String, dynamic>;
+//       final dynamic decodedResponse = jsonDecode(response.body);
 //
-//       final parsed = _DashboardApiResponse.fromJson(jsonMap);
+//       if (decodedResponse is! Map<String, dynamic>) {
+//         throw const FormatException('Invalid dashboard API response');
+//       }
+//
+//       final _DashboardApiResponse parsed =
+//       _DashboardApiResponse.fromJson(decodedResponse);
 //
 //       if (!mounted) return;
 //
@@ -246,11 +328,14 @@
 //         _isDashboardLoading = false;
 //         _currentCarouselIndex = 0;
 //       });
-//     } catch (e) {
+//     } catch (error, stackTrace) {
+//       debugPrint('Dashboard load error: $error');
+//       debugPrintStack(stackTrace: stackTrace);
+//
 //       if (!mounted) return;
 //
 //       setState(() {
-//         _dashboardError = e.toString();
+//         _dashboardError = error.toString().replaceFirst('Exception: ', '');
 //         _isDashboardLoading = false;
 //         _cards = const [];
 //         _currentCarouselIndex = 0;
@@ -1310,6 +1395,13 @@
 
 
 
+
+
+
+
+
+
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -1362,6 +1454,54 @@ const LinearGradient _dashHeaderGradient = LinearGradient(
     _dashSecondary,
   ],
 );
+
+
+/// ===============================================================
+/// DASHBOARD RESPONSIVE SIZING
+/// ===============================================================
+/// Mobile এবং Tablet-এর screen size অনুযায়ী text/icon/spacing scale করে।
+class _DashboardResponsive {
+  const _DashboardResponsive({
+    required this.scale,
+    required this.isTablet,
+    required this.screenWidth,
+  });
+
+  final double scale;
+  final bool isTablet;
+  final double screenWidth;
+
+  factory _DashboardResponsive.of(BuildContext context) {
+    final Size size = MediaQuery.sizeOf(context);
+    final double shortestSide = size.shortestSide;
+    final bool isTablet = shortestSide >= 600;
+
+    // Phone-এ scale খুব বেশি/কম হবে না।
+    // Tablet-এ screen বড় হওয়ার সাথে controlled ভাবে size বাড়বে।
+    final double scale = isTablet
+        ? (shortestSide / 600).clamp(1.15, 1.35).toDouble()
+        : (shortestSide / 390).clamp(0.92, 1.08).toDouble();
+
+    return _DashboardResponsive(
+      scale: scale,
+      isTablet: isTablet,
+      screenWidth: size.width,
+    );
+  }
+
+  double s(double value) => value * scale;
+
+  double font(double value) => value * scale;
+
+  int get moduleColumnCount {
+    if (screenWidth >= 1400) return 6;
+    if (screenWidth >= 1100) return 5;
+    if (screenWidth >= 700) return 4;
+    return 3;
+  }
+
+  double get moduleAspectRatio => isTablet ? 0.95 : 0.82;
+}
 
 class ModulesDashboardScreen extends StatelessWidget {
   const ModulesDashboardScreen({super.key});
@@ -1428,6 +1568,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
+    final responsive = _DashboardResponsive.of(buttonContext);
     final RenderBox button = buttonContext.findRenderObject() as RenderBox;
 
     final RenderBox overlay =
@@ -1458,15 +1599,16 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           value: "logout",
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.logout,
                 color: _dashPrimary,
-                size: 20,
+                size: responsive.s(20),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: responsive.s(10)),
               Text(
                 "Logout",
                 style: textTheme.bodyMedium!.copyWith(
+                  fontSize: responsive.font(14),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -1477,15 +1619,16 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           value: "switch",
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.swap_horiz,
                 color: _dashPrimary,
-                size: 22,
+                size: responsive.s(22),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: responsive.s(10)),
               Text(
                 "Switch",
                 style: textTheme.bodyMedium!.copyWith(
+                  fontSize: responsive.font(14),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -1654,22 +1797,33 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Widget _buildDashboardSection() {
+    final responsive = _DashboardResponsive.of(context);
+
     if (_isDashboardLoading) {
-      return const SizedBox(
-        height: 185,
-        child: Center(child: CircularProgressIndicator()),
+      return SizedBox(
+        height: responsive.s(185),
+        child: Center(
+          child: SizedBox(
+            width: responsive.s(28),
+            height: responsive.s(28),
+            child: const CircularProgressIndicator(),
+          ),
+        ),
       );
     }
 
     if (_dashboardError != null) {
       return SizedBox(
-        height: 185,
+        height: responsive.s(185),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(responsive.s(16)),
           child: Center(
             child: Text(
               _dashboardError!,
               textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(
+                fontSize: responsive.font(14),
+              ),
             ),
           ),
         ),
@@ -1680,9 +1834,14 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       return const SizedBox.shrink();
     }
 
-    final screenHeight = MediaQuery.of(context).size.height;
-    final double carouselHeight =
-    (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final double carouselHeight = (screenHeight *
+        (responsive.isTablet ? 0.30 : 0.22))
+        .clamp(
+      responsive.s(165),
+      responsive.s(responsive.isTablet ? 220 : 195),
+    )
+        .toDouble();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1720,7 +1879,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             },
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: responsive.s(8)),
         if (_cards.length > 1)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1731,9 +1890,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  height: 7,
-                  width: isActive ? 20 : 7,
+                  margin: EdgeInsets.symmetric(horizontal: responsive.s(4)),
+                  height: responsive.s(7),
+                  width: isActive ? responsive.s(20) : responsive.s(7),
                   decoration: BoxDecoration(
                     color: isActive
                         ? _dashPrimary
@@ -1749,16 +1908,18 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Widget _buildModuleGrid(List<dynamic> menuItems) {
+    final responsive = _DashboardResponsive.of(context);
+
     if (menuItems.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: responsive.s(12)),
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(responsive.s(16)),
             decoration: BoxDecoration(
               color: _dashModuleBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(responsive.s(14)),
               border: Border.all(
                 color: _dashBorder,
               ),
@@ -1766,7 +1927,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             child: Center(
               child: Text(
                 "No module found",
-                style: textTheme.bodyMedium,
+                style: textTheme.bodyMedium?.copyWith(
+                  fontSize: responsive.font(14),
+                ),
               ),
             ),
           ),
@@ -1775,14 +1938,19 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     }
 
     return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
+      padding: EdgeInsets.fromLTRB(
+        responsive.s(12),
+        responsive.s(8),
+        responsive.s(12),
+        responsive.s(30),
+      ),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: menuItems.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 0.82,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: responsive.moduleColumnCount,
+        crossAxisSpacing: responsive.s(10),
+        mainAxisSpacing: responsive.s(10),
+        childAspectRatio: responsive.moduleAspectRatio,
       ),
       itemBuilder: (context, index) {
         final item = menuItems[index];
@@ -1802,15 +1970,16 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Widget _buildMainBody(List<dynamic> menuItems) {
+    final responsive = _DashboardResponsive.of(context);
     final bool showDashboardArea =
         _isDashboardLoading || _dashboardError != null || _cards.isNotEmpty;
 
     return Column(
       children: [
         if (showDashboardArea) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: responsive.s(8)),
           _buildDashboardSection(),
-          const SizedBox(height: 10),
+          SizedBox(height: responsive.s(10)),
         ],
         Expanded(
           child: RefreshIndicator(
@@ -1824,6 +1993,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
   @override
   Widget build(BuildContext context) {
+    final responsive = _DashboardResponsive.of(context);
+
     return Scaffold(
       backgroundColor: _dashBg,
       body: Column(
@@ -1836,7 +2007,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                 bottomRight: Radius.circular(20),
               ),
             ),
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.all(responsive.s(8)),
             child: Column(
               children: [
                 SizedBox(height: MediaQuery.of(context).viewPadding.top),
@@ -1848,13 +2019,13 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                         context.pushNamed(UserProfileScreen.routeName);
                       },
                       child: Container(
-                        height: 80,
-                        width: 80,
-                        padding: const EdgeInsets.all(5),
+                        height: responsive.s(80),
+                        width: responsive.s(80),
+                        padding: EdgeInsets.all(responsive.s(5)),
                         decoration: BoxDecoration(
                           border: Border.all(
                             color: appTheme.white,
-                            width: 2,
+                            width: responsive.s(2),
                           ),
                           image: DecorationImage(
                             fit: BoxFit.fill,
@@ -1864,7 +2035,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: responsive.s(10)),
                     Expanded(
                       child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
                         builder: (context, state) {
@@ -1878,18 +2049,21 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                     Text(
                                       state.userInfoModel?.userName ?? "",
                                       style: textTheme.bodyMedium!.copyWith(
+                                        fontSize: responsive.font(14),
                                         color: appTheme.white,
                                       ),
                                     ),
                                     Text(
                                       "ID: ${state.userInfoModel?.userId ?? ""}",
                                       style: textTheme.bodyMedium!.copyWith(
+                                        fontSize: responsive.font(14),
                                         color: appTheme.white,
                                       ),
                                     ),
                                     Text(
                                       "Company: ${state.companyModel?.comName ?? ""}",
                                       style: textTheme.bodyMedium!.copyWith(
+                                        fontSize: responsive.font(14),
                                         color: appTheme.white,
                                       ),
                                     ),
@@ -1914,13 +2088,13 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                 },
                                 builder: (context, state) {
                                   if (state is LoginLoading) {
-                                    return const SizedBox(
-                                      height: 36,
-                                      width: 36,
+                                    return SizedBox(
+                                      height: responsive.s(36),
+                                      width: responsive.s(36),
                                       child: Padding(
-                                        padding: EdgeInsets.all(7),
+                                        padding: EdgeInsets.all(responsive.s(7)),
                                         child: CircularProgressIndicator(
-                                          strokeWidth: 2,
+                                          strokeWidth: responsive.s(2),
                                           color: Colors.white,
                                         ),
                                       ),
@@ -1939,7 +2113,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                         icon: Icon(
                                           Icons.more_vert,
                                           color: appTheme.white,
-                                          size: 32,
+                                          size: responsive.s(32),
                                         ),
                                       );
                                     },
@@ -1972,7 +2146,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
         ],
       ),
       bottomNavigationBar: Container(
-        height: 30,
+        height: responsive.s(30),
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.centerLeft,
@@ -1993,16 +2167,18 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             Text(
               "Version:",
               style: textTheme.bodyMedium!.copyWith(
+                fontSize: responsive.font(13),
                 color: appTheme.white,
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: responsive.s(10)),
             BlocBuilder<AppInfoCubitCubit, String?>(
               builder: (context, state) {
                 if (state != null) {
                   return Text(
                     state,
                     style: textTheme.bodyMedium!.copyWith(
+                      fontSize: responsive.font(13),
                       color: appTheme.white,
                     ),
                   );
@@ -2105,29 +2281,33 @@ class _ModuleGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final responsive = _DashboardResponsive.of(context);
     final iconData = _iconForTitle(title);
     final iconColor = _iconBgColor(title);
 
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(responsive.s(16)),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(responsive.s(16)),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: responsive.s(6),
+            vertical: responsive.s(8),
+          ),
           decoration: BoxDecoration(
             color: _dashModuleBg,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(responsive.s(16)),
             border: Border.all(
               color: _dashBorder,
-              width: 1.2,
+              width: responsive.s(1.2),
             ),
             boxShadow: [
               BoxShadow(
                 color: _dashPrimary.withOpacity(0.08),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                blurRadius: responsive.s(12),
+                offset: Offset(0, responsive.s(4)),
               ),
             ],
           ),
@@ -2135,26 +2315,26 @@ class _ModuleGridCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                height: 46,
-                width: 46,
+                height: responsive.s(46),
+                width: responsive.s(46),
                 decoration: BoxDecoration(
                   color: iconColor,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
                       color: iconColor.withOpacity(0.22),
-                      blurRadius: 7,
-                      offset: const Offset(0, 3),
+                      blurRadius: responsive.s(7),
+                      offset: Offset(0, responsive.s(3)),
                     ),
                   ],
                 ),
                 child: Icon(
                   iconData,
                   color: Colors.white,
-                  size: 24,
+                  size: responsive.s(24),
                 ),
               ),
-              const SizedBox(height: 7),
+              SizedBox(height: responsive.s(7)),
               Flexible(
                 child: Text(
                   title,
@@ -2162,7 +2342,7 @@ class _ModuleGridCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodySmall!.copyWith(
-                    fontSize: 12,
+                    fontSize: responsive.font(12),
                     fontWeight: FontWeight.w800,
                     color: _dashTextDark,
                     height: 1.15,
@@ -2399,7 +2579,12 @@ class _DashboardStatCard extends StatelessWidget {
     return buffer.toString().split('').reversed.join();
   }
 
-  Widget _valueRows(List<MapEntry<String, dynamic>> visibleEntries) {
+  Widget _valueRows(
+      BuildContext context,
+      List<MapEntry<String, dynamic>> visibleEntries,
+      ) {
+    final responsive = _DashboardResponsive.of(context);
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(
@@ -2408,7 +2593,7 @@ class _DashboardStatCard extends StatelessWidget {
           final entry = visibleEntries[index];
 
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
+            padding: EdgeInsets.symmetric(vertical: responsive.s(3)),
             child: Row(
               children: [
                 Expanded(
@@ -2417,17 +2602,17 @@ class _DashboardStatCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall!.copyWith(
-                      fontSize: 12,
+                      fontSize: responsive.font(12),
                       fontWeight: FontWeight.bold,
                       color: _dashTextDark,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: responsive.s(8)),
                 Text(
                   _formatValue(entry.value),
                   style: textTheme.bodySmall!.copyWith(
-                    fontSize: 12,
+                    fontSize: responsive.font(12),
                     fontWeight: FontWeight.bold,
                     color: _dashTextDark,
                   ),
@@ -2442,6 +2627,7 @@ class _DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final responsive = _DashboardResponsive.of(context);
     final complete = _readDouble(data['Complete %']);
     final pending = _readDouble(data['Pending %']);
     final showChart = lable == "Task Status" && (complete + pending) > 0;
@@ -2453,29 +2639,29 @@ class _DashboardStatCard extends StatelessWidget {
       height: height,
       width: double.infinity,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: EdgeInsets.symmetric(horizontal: responsive.s(10)),
         child: Material(
-          borderRadius: BorderRadius.circular(12),
-          elevation: 10,
+          borderRadius: BorderRadius.circular(responsive.s(12)),
+          elevation: responsive.s(10),
           clipBehavior: Clip.antiAlias,
           child: GestureDetector(
             onTap: onTap,
             child: Container(
-              padding: const EdgeInsets.all(5),
+              padding: EdgeInsets.all(responsive.s(5)),
               decoration: BoxDecoration(
                 color: _dashPrimary.withOpacity(0.14),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(responsive.s(12)),
               ),
               child: Container(
                 decoration: BoxDecoration(
                   color: _dashCardBg,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(responsive.s(10)),
                 ),
                 child: Column(
                   children: [
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      padding: EdgeInsets.symmetric(vertical: responsive.s(7)),
                       decoration: const BoxDecoration(
                         gradient: _dashHeaderGradient,
                         borderRadius: BorderRadius.only(
@@ -2487,6 +2673,7 @@ class _DashboardStatCard extends StatelessWidget {
                         child: Text(
                           lable,
                           style: textTheme.bodyMedium!.copyWith(
+                            fontSize: responsive.font(14),
                             color: appTheme.white,
                             fontWeight: FontWeight.bold,
                           ),
@@ -2495,20 +2682,20 @@ class _DashboardStatCard extends StatelessWidget {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: responsive.s(10),
+                          vertical: responsive.s(6),
                         ),
                         child: showChart
                             ? Row(
                           children: [
                             Expanded(
                               flex: 6,
-                              child: _valueRows(visibleEntries),
+                              child: _valueRows(context, visibleEntries),
                             ),
-                            const SizedBox(width: 10),
+                            SizedBox(width: responsive.s(10)),
                             SizedBox(
-                              width: 115,
+                              width: responsive.s(115),
                               child: _MadeDuePieChart(
                                 made: complete,
                                 due: pending,
@@ -2518,7 +2705,7 @@ class _DashboardStatCard extends StatelessWidget {
                             ),
                           ],
                         )
-                            : _valueRows(visibleEntries),
+                            : _valueRows(context, visibleEntries),
                       ),
                     ),
                   ],
@@ -2547,12 +2734,14 @@ class _MadeDuePieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final responsive = _DashboardResponsive.of(context);
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         SizedBox(
-          width: 55,
-          height: 55,
+          width: responsive.s(55),
+          height: responsive.s(55),
           child: CustomPaint(
             painter: _PiePainter(
               made: made,
@@ -2563,9 +2752,9 @@ class _MadeDuePieChart extends StatelessWidget {
             child: const SizedBox.expand(),
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: responsive.s(6)),
         const _LegendRow(color: Colors.green, text: "Complete"),
-        const SizedBox(height: 4),
+        SizedBox(height: responsive.s(4)),
         const _LegendRow(color: Colors.amber, text: "Pending"),
       ],
     );
@@ -2583,24 +2772,26 @@ class _LegendRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final responsive = _DashboardResponsive.of(context);
+
     return Row(
       children: [
         Container(
-          width: 9,
-          height: 9,
+          width: responsive.s(9),
+          height: responsive.s(9),
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
           ),
         ),
-        const SizedBox(width: 7),
+        SizedBox(width: responsive.s(7)),
         Expanded(
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: textTheme.bodySmall!.copyWith(
-              fontSize: 12,
+              fontSize: responsive.font(12),
               fontWeight: FontWeight.w700,
               color: _dashTextDark,
             ),
@@ -2661,7 +2852,7 @@ class _PiePainter extends CustomPainter {
         text: "${made.toStringAsFixed(0)}%",
         style: textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w900,
-          fontSize: 11,
+          fontSize: math.min(size.width, size.height) * 0.20,
           color: Colors.black87,
         ),
       ),
