@@ -1,5 +1,4 @@
 
-
 import 'dart:convert';
 import 'dart:developer';
 
@@ -541,10 +540,10 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
       }
 
       // ----------------------------------------------------------------------
-      // Unique Batch Map
+      // Unique Batch Map + FULL RAW DETAILS
       //
-      // Same batch-এর multiple material line থাকলেও
-      // dropdown-এ batch একবার দেখাবে।
+      // Same batch-এর multiple line থাকলেও dropdown-এ batch একবার দেখাবে,
+      // কিন্তু selected batch-এর সব API row/details model-এর মধ্যে রাখা হবে।
       // ----------------------------------------------------------------------
 
       final Map<String, BatchItemModel> uniqueBatchMap = {};
@@ -578,27 +577,26 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
           _organizationCode = organizationCode;
         }
 
-        // --------------------------------------------------------------------
-        // Existing batch => increase line count
-        // --------------------------------------------------------------------
-
         if (uniqueBatchMap.containsKey(batchNo)) {
           final BatchItemModel previous =
           uniqueBatchMap[batchNo]!;
 
+          final List<Map<String, dynamic>> updatedDetails = [
+            ...previous.details,
+            row,
+          ];
+
           uniqueBatchMap[batchNo] = previous.copyWith(
-            lineCount: previous.lineCount + 1,
+            lineCount: updatedDetails.length,
+            details: updatedDetails,
           );
         } else {
-          // ------------------------------------------------------------------
-          // New batch
-          // ------------------------------------------------------------------
-
           uniqueBatchMap[batchNo] = BatchItemModel(
             organizationId: organizationId,
             organizationCode: organizationCode,
             batchNo: batchNo,
             lineCount: 1,
+            details: [row],
           );
         }
       }
@@ -916,52 +914,52 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
           // ------------------------------------------------------------------
           // Title
           // ------------------------------------------------------------------
+          //
+          // const Text(
+          //   "Organization Wise Batch",
+          //
+          //   style: TextStyle(
+          //     fontSize: 18,
+          //
+          //     fontWeight:
+          //     FontWeight.w600,
+          //   ),
+          // ),
+          //
+          // const SizedBox(
+          //   height: 5,
+          // ),
+          //
+          // Text(
+          //   "Select Organization and then select Batch.",
+          //
+          //   style: TextStyle(
+          //     fontSize: 13,
+          //
+          //     color:
+          //     Colors.grey.shade600,
+          //   ),
+          // ),
 
-          const Text(
-            "Organization Wise Batch",
-
-            style: TextStyle(
-              fontSize: 18,
-
-              fontWeight:
-              FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(
-            height: 5,
-          ),
-
-          Text(
-            "Select Organization and then select Batch.",
-
-            style: TextStyle(
-              fontSize: 13,
-
-              color:
-              Colors.grey.shade600,
-            ),
-          ),
-
-          const SizedBox(
-            height: 16,
-          ),
+          // const SizedBox(
+          //   height: 16,
+          // ),
 
           // ==============================================================
           // ORGANIZATION LABEL
           // ==============================================================
 
-          const Text(
-            "Organization",
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(
-            height: 7,
-          ),
+          // const Text(
+          //   "Organization",
+          //   style: TextStyle(
+          //     fontSize: 13,
+          //     fontWeight: FontWeight.w600,
+          //   ),
+          // ),
+          //
+          // const SizedBox(
+          //   height: 7,
+          // ),
 
           // ==============================================================
           // ORGANIZATION DROPDOWN
@@ -1108,17 +1106,17 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
           // BATCH LABEL
           // ==============================================================
 
-          const Text(
-            "Batch",
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(
-            height: 7,
-          ),
+          // const Text(
+          //   "Batch",
+          //   style: TextStyle(
+          //     fontSize: 13,
+          //     fontWeight: FontWeight.w600,
+          //   ),
+          // ),
+          //
+          // const SizedBox(
+          //   height: 7,
+          // ),
 
           // ==============================================================
           // BATCH DROPDOWN
@@ -1316,182 +1314,322 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
   // ==========================================================================
 
   Widget _buildSelectedBatchCard() {
-    final BatchItemModel batch =
-    _selectedBatch!;
+    final BatchItemModel batch = _selectedBatch!;
 
     return Padding(
-      padding:
-      const EdgeInsets.fromLTRB(
+      padding: const EdgeInsets.fromLTRB(
         16,
         18,
         16,
         10,
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ------------------------------------------------------------------
+          // BATCH SUMMARY
+          // ------------------------------------------------------------------
 
-      child: Container(
-        width:
-        double.infinity,
+          // Container(
+          //   width: double.infinity,
+          //   padding: const EdgeInsets.all(16),
+          //   decoration: BoxDecoration(
+          //     borderRadius: BorderRadius.circular(14),
+          //     border: Border.all(
+          //       color: Colors.grey.shade300,
+          //     ),
+          //   ),
+          //   child: Row(
+          //     crossAxisAlignment: CrossAxisAlignment.center,
+          //     children: [
+          //       Container(
+          //         width: 48,
+          //         height: 48,
+          //         decoration: BoxDecoration(
+          //           color: Theme.of(context)
+          //               .colorScheme
+          //               .primaryContainer,
+          //           borderRadius: BorderRadius.circular(12),
+          //         ),
+          //         child: Icon(
+          //           Icons.inventory_2_outlined,
+          //           color: Theme.of(context)
+          //               .colorScheme
+          //               .onPrimaryContainer,
+          //         ),
+          //       ),
+          //       const SizedBox(width: 14),
+          //       Expanded(
+          //         child: Column(
+          //           crossAxisAlignment: CrossAxisAlignment.start,
+          //           children: [
+          //             Text(
+          //               "Batch No: ${batch.batchNo}",
+          //               style: const TextStyle(
+          //                 fontSize: 16,
+          //                 fontWeight: FontWeight.w600,
+          //               ),
+          //             ),
+          //             const SizedBox(height: 6),
+          //             Wrap(
+          //               spacing: 12,
+          //               runSpacing: 6,
+          //               children: [
+          //                 _buildSmallInfo(
+          //                   icon: Icons.business_outlined,
+          //                   text: batch.organizationCode.isEmpty
+          //                       ? "Org ID: ${batch.organizationId}"
+          //                       : batch.organizationCode,
+          //                 ),
+          //                 _buildSmallInfo(
+          //                   icon: Icons.format_list_numbered,
+          //                   text: "Lines: ${batch.details.length}",
+          //                 ),
+          //               ],
+          //             ),
+          //             if (_selectedOrganization != null) ...[
+          //               const SizedBox(height: 6),
+          //               Text(
+          //                 _selectedOrganization!
+          //                     .organizationName
+          //                     .toString(),
+          //                 style: TextStyle(
+          //                   fontSize: 12,
+          //                   color: Colors.grey.shade600,
+          //                 ),
+          //               ),
+          //             ],
+          //           ],
+          //         ),
+          //       ),
+          //       const SizedBox(width: 8),
+          //       const Icon(Icons.check_circle_outline),
+          //     ],
+          //   ),
+          // ),
 
-        padding:
-        const EdgeInsets.all(
-          16,
-        ),
+          const SizedBox(height: 16),
 
-        decoration:
-        BoxDecoration(
-          borderRadius:
-          BorderRadius.circular(
-            14,
+          Text(
+            "Full Batch Details",
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
 
-          border:
-          Border.all(
-            color:
-            Colors.grey.shade300,
+          const SizedBox(height: 4),
+
+          Text(
+            "${batch.details.length} line(s) returned from batch API",
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+            ),
           ),
-        ),
 
-        child: Row(
-          crossAxisAlignment:
-          CrossAxisAlignment.center,
+          const SizedBox(height: 12),
 
-          children: [
-            // ----------------------------------------------------------------
-            // ICON
-            // ----------------------------------------------------------------
+          // ------------------------------------------------------------------
+          // EVERY API ROW / EVERY FIELD
+          // ------------------------------------------------------------------
 
-            Container(
-              width: 48,
-              height: 48,
-
-              decoration:
-              BoxDecoration(
-                color:
-                Theme.of(context)
-                    .colorScheme
-                    .primaryContainer,
-
-                borderRadius:
-                BorderRadius.circular(
-                  12,
-                ),
-              ),
-
-              child: Icon(
-                Icons.inventory_2_outlined,
-
-                color:
-                Theme.of(context)
-                    .colorScheme
-                    .onPrimaryContainer,
-              ),
+          ...batch.details.asMap().entries.map(
+                (entry) => _buildBatchDetailCard(
+              lineNo: entry.key + 1,
+              row: entry.value,
             ),
-
-            const SizedBox(
-              width: 14,
-            ),
-
-            // ----------------------------------------------------------------
-            // BATCH INFO
-            // ----------------------------------------------------------------
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment:
-                CrossAxisAlignment.start,
-
-                children: [
-                  Text(
-                    "Batch No: ${batch.batchNo}",
-
-                    maxLines:
-                    1,
-
-                    overflow:
-                    TextOverflow.ellipsis,
-
-                    style:
-                    const TextStyle(
-                      fontSize: 16,
-
-                      fontWeight:
-                      FontWeight.w600,
-                    ),
-                  ),
-
-                  const SizedBox(
-                    height: 6,
-                  ),
-
-                  Wrap(
-                    spacing:
-                    12,
-
-                    runSpacing:
-                    6,
-
-                    children: [
-                      _buildSmallInfo(
-                        icon:
-                        Icons.business_outlined,
-
-                        text:
-                        batch.organizationCode.isEmpty
-                            ? "Org ID: ${batch.organizationId}"
-                            : batch.organizationCode,
-                      ),
-
-                      _buildSmallInfo(
-                        icon:
-                        Icons.format_list_numbered,
-
-                        text:
-                        "Lines: ${batch.lineCount}",
-                      ),
-                    ],
-                  ),
-
-                  if (_selectedOrganization != null) ...[
-                    const SizedBox(
-                      height: 6,
-                    ),
-
-                    Text(
-                      _selectedOrganization!
-                          .organizationName
-                          .toString(),
-
-                      maxLines:
-                      2,
-
-                      overflow:
-                      TextOverflow.ellipsis,
-
-                      style:
-                      TextStyle(
-                        fontSize:
-                        12,
-
-                        color:
-                        Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-            const SizedBox(
-              width: 8,
-            ),
-
-            const Icon(
-              Icons.check_circle_outline,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+  }
+
+  // ==========================================================================
+  // FULL BATCH DETAIL LINE CARD
+  // ==========================================================================
+
+  Widget _buildBatchDetailCard({
+    required int lineNo,
+    required Map<String, dynamic> row,
+  }) {
+    final List<MapEntry<String, dynamic>> fields =
+    row.entries.toList();
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 11,
+            ),
+            decoration: BoxDecoration(
+              color: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest
+                  .withValues(alpha: 0.45),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(12),
+                topRight: Radius.circular(12),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.receipt_long_outlined,
+                  size: 18,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    "Batch Line $lineNo",
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          if (fields.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text("No detail found"),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final bool wide = constraints.maxWidth >= 650;
+                  final double itemWidth = wide
+                      ? (constraints.maxWidth - 14) / 2
+                      : constraints.maxWidth;
+
+                  return Wrap(
+                    spacing: 14,
+                    runSpacing: 10,
+                    children: fields.map(
+                          (field) {
+                        return SizedBox(
+                          width: itemWidth,
+                          child: _buildBatchField(
+                            label: _formatFieldName(field.key),
+                            value: _formatFieldValue(field.value),
+                          ),
+                        );
+                      },
+                    ).toList(),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================================================
+  // BATCH DETAIL FIELD
+  // ==========================================================================
+
+  Widget _buildBatchField({
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 10,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: Colors.grey.shade200,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          SelectableText(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatFieldName(String key) {
+    final String normalized = key
+        .replaceAll(RegExp(r'[_\-]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    if (normalized.isEmpty) {
+      return key;
+    }
+
+    return normalized
+        .split(' ')
+        .map(
+          (word) {
+        if (word.isEmpty) {
+          return word;
+        }
+
+        return "${word[0].toUpperCase()}${word.substring(1)}";
+      },
+    )
+        .join(' ');
+  }
+
+  String _formatFieldValue(dynamic value) {
+    if (value == null) {
+      return "-";
+    }
+
+    if (value is String) {
+      final String text = value.trim();
+      return text.isEmpty ? "-" : text;
+    }
+
+    if (value is Map || value is List) {
+      try {
+        return jsonEncode(value);
+      } catch (_) {
+        return value.toString();
+      }
+    }
+
+    return value.toString();
   }
 
   // ==========================================================================
@@ -1503,35 +1641,19 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
     required String text,
   }) {
     return Row(
-      mainAxisSize:
-      MainAxisSize.min,
-
+      mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
           icon,
-
-          size:
-          15,
-
-          color:
-          Colors.grey.shade600,
+          size: 15,
+          color: Colors.grey.shade600,
         ),
-
-        const SizedBox(
-          width:
-          4,
-        ),
-
+        const SizedBox(width: 4),
         Text(
           text,
-
-          style:
-          TextStyle(
-            fontSize:
-            12,
-
-            color:
-            Colors.grey.shade700,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey.shade700,
           ),
         ),
       ],
@@ -1661,18 +1783,20 @@ class _OpmC50BodyState extends State<_OpmC50Body> {
 
 class BatchItemModel {
   final int organizationId;
-
   final String organizationCode;
-
   final String batchNo;
-
   final int lineCount;
+
+  /// এই batch-এর API থেকে পাওয়া সব raw row.
+  /// ফলে selected batch-এর full detail UI-তে দেখানো যায়।
+  final List<Map<String, dynamic>> details;
 
   const BatchItemModel({
     required this.organizationId,
     required this.organizationCode,
     required this.batchNo,
     required this.lineCount,
+    required this.details,
   });
 
   BatchItemModel copyWith({
@@ -1680,38 +1804,26 @@ class BatchItemModel {
     String? organizationCode,
     String? batchNo,
     int? lineCount,
+    List<Map<String, dynamic>>? details,
   }) {
     return BatchItemModel(
       organizationId:
-      organizationId ??
-          this.organizationId,
-
+      organizationId ?? this.organizationId,
       organizationCode:
-      organizationCode ??
-          this.organizationCode,
-
+      organizationCode ?? this.organizationCode,
       batchNo:
-      batchNo ??
-          this.batchNo,
-
+      batchNo ?? this.batchNo,
       lineCount:
-      lineCount ??
-          this.lineCount,
+      lineCount ?? this.lineCount,
+      details:
+      details ?? this.details,
     );
   }
-
-  // ==========================================================================
-  // CustomDropdownSearch-এ Batch No দেখানোর জন্য
-  // ==========================================================================
 
   @override
   String toString() {
     return batchNo;
   }
-
-  // ==========================================================================
-  // Equality
-  // ==========================================================================
 
   @override
   bool operator ==(Object other) {
@@ -1732,3 +1844,4 @@ class BatchItemModel {
     );
   }
 }
+
