@@ -66,6 +66,7 @@ flutter:
   
   assets:
     - assets/images/
+    - assets/animations/production.mp4
 
 
 
