@@ -1,4 +1,5 @@
 
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -6,15 +7,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:pran_rfl_erp/app_data/models/company_model.dart';
+import 'package:pran_rfl_erp/app_data/models/item_stock_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
+import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
+import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
 
-import 'models/firm_plan_order_item.dart';
 import 'models/recipe_item.dart';
 import 'models/shift_item.dart';
 
@@ -194,7 +200,17 @@ class OpmC51Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _OpmC51Body(fromName: fromName);
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (context) => ItemStockListBloc(getService()),
+        ),
+        BlocProvider(
+          create: (context) => VariableStateHandlerCubit<UserOrg>(),
+        ),
+      ],
+      child: _OpmC51Body(fromName: fromName),
+    );
   }
 }
 
@@ -212,6 +228,8 @@ class _OpmC51Body extends StatefulWidget {
 class _OpmC51BodyState extends State<_OpmC51Body> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
+  final TextEditingController _quantityController = TextEditingController();
+
   final TextEditingController _shiftController = TextEditingController();
   final TextEditingController _hrController = TextEditingController();
   final TextEditingController _sublineController = TextEditingController();
@@ -221,7 +239,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
   late final AppConfig _config;
   late final String _baseUrl;
 
-  bool _isLoading = false;
   bool _isRecipeLoading = false;
 
   bool _isShiftLoading = false;
@@ -238,15 +255,11 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
   bool _isFpoConfirmDialogOpen = false;
   String? _creatingRecipeKey;
 
-  String? _errorMessage;
   String? _recipeErrorMessage;
   String? _recipeSuccessMessage;
 
   String? _fpoCreateSuccessMessage;
   String? _fpoCreateErrorMessage;
-
-  List<FirmPlanOrderItem> _joList = [];
-  FirmPlanOrderItem? _selectedJoItem;
 
   List<RecipeItem> _recipeList = [];
 
@@ -273,15 +286,13 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       await _loadSelectedCompany();
 
       if (!mounted) return;
-      await _getFirmPlanOrderData();
-
-      if (!mounted) return;
       await _getShiftList();
     });
   }
 
   @override
   void dispose() {
+    _quantityController.dispose();
     _shiftController.dispose();
     _hrController.dispose();
     _sublineController.dispose();
@@ -442,149 +453,42 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     }
   }
 
-  Future<void> _getFirmPlanOrderData() async {
-    final UserInfoModel? user =
-        loggedUser ?? context.read<LoggedUserInfoCubit>().state.userInfoModel;
+  Future<void> _onOrganizationChanged(UserOrg? value) async {
+    if (value == null) return;
 
-    loggedUser = user;
+    context
+        .read<VariableStateHandlerCubit<UserOrg>>()
+        .update(value);
 
-    if (user == null) {
-      if (!mounted) return;
+    context.read<ItemStockListBloc>().add(
+      ItemStockListDeselect(),
+    );
 
+    context.read<ItemStockListBloc>().add(
+      ItemStockListGet(
+        orgId: value.organizationId ?? 0,
+      ),
+    );
+
+    if (mounted) {
       setState(() {
-        _isLoading = false;
-        _errorMessage = "User information not found. Please login again.";
-        _joList = [];
-        _selectedJoItem = null;
         _recipeList = [];
         _recipeErrorMessage = null;
         _recipeSuccessMessage = null;
         _fpoCreateSuccessMessage = null;
         _fpoCreateErrorMessage = null;
+
         _sublineList = [];
         _selectedSubline = null;
         _sublineErrorMessage = null;
-        _isSublineLoading = false;
         _sublineController.clear();
       });
-
-      _showSnackBar("User information not found. Please login again.");
-      return;
     }
 
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-      _joList = [];
-      _selectedJoItem = null;
-      _recipeList = [];
-      _recipeErrorMessage = null;
-      _recipeSuccessMessage = null;
-      _fpoCreateSuccessMessage = null;
-      _fpoCreateErrorMessage = null;
-
-      if (!_isPranCompany) {
-        _sublineList = [];
-        _selectedSubline = null;
-        _sublineErrorMessage = null;
-        _isSublineLoading = false;
-        _sublineController.clear();
-      }
-    });
-
-    try {
-      final Uri url = _u(
-        '/ords/rpro/opm/batch/firm_plan_order_get_data',
-        query: {
-          'p_user_name': user.userId.toString(),
-        },
+    if (_isPranCompany) {
+      await _getSublineList(
+        organizationCode: value.organizationCode?.toString() ?? '',
       );
-
-      final http.Response response = await http.get(
-        url,
-        headers: const {
-          'Accept': 'application/json',
-        },
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception("Server error: ${response.statusCode}");
-      }
-
-      final dynamic decoded = jsonDecode(response.body);
-
-      if (decoded is! Map<String, dynamic>) {
-        throw Exception("Invalid server response.");
-      }
-
-      final FirmPlanOrderResponse firmPlanOrderResponse =
-      FirmPlanOrderResponse.fromJson(decoded);
-
-      if (firmPlanOrderResponse.statusCode != 200) {
-        throw Exception(
-          firmPlanOrderResponse.message.isNotEmpty
-              ? firmPlanOrderResponse.message
-              : "Failed to load data.",
-        );
-      }
-
-      if (!mounted) return;
-
-      if (firmPlanOrderResponse.joList.isEmpty) {
-        setState(() {
-          _joList = [];
-          _selectedJoItem = null;
-          _errorMessage = "No pending job order data found.";
-          _sublineList = [];
-          _selectedSubline = null;
-          _sublineErrorMessage = null;
-          _isSublineLoading = false;
-          _sublineController.clear();
-        });
-        return;
-      }
-
-      final FirmPlanOrderItem firstItem = firmPlanOrderResponse.joList.first;
-
-      setState(() {
-        _joList = firmPlanOrderResponse.joList;
-        _selectedJoItem = firstItem;
-        _recipeList = [];
-        _recipeErrorMessage = null;
-        _recipeSuccessMessage = null;
-        _fpoCreateSuccessMessage = null;
-        _fpoCreateErrorMessage = null;
-
-        if (!_isPranCompany) {
-          _sublineList = [];
-          _selectedSubline = null;
-          _sublineErrorMessage = null;
-          _isSublineLoading = false;
-          _sublineController.clear();
-        }
-      });
-
-      if (_isPranCompany) {
-        await _getSublineList(
-          organizationCode: firstItem.orgCode,
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _errorMessage = e.toString().replaceFirst("Exception: ", "");
-      });
-
-      _showSnackBar(_errorMessage ?? "Something went wrong.");
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
     }
   }
 
@@ -624,8 +528,15 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       return;
     }
 
+    final UserOrg? selectedOrganization =
+        context.read<VariableStateHandlerCubit<UserOrg>>().state;
+
     final String selectedOrganizationCode =
-    (organizationCode ?? _selectedJoItem?.orgCode ?? '').trim();
+    (organizationCode ??
+        selectedOrganization?.organizationCode?.toString() ??
+        '')
+        .trim()
+        .toUpperCase();
 
     if (selectedOrganizationCode.isEmpty) {
       if (!mounted) return;
@@ -635,11 +546,11 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         _sublineList = [];
         _selectedSubline = null;
         _sublineErrorMessage =
-        "Please select job order item first to load subline.";
+        "Please select organization first to load subline.";
         _sublineController.clear();
       });
 
-      _showSnackBar("Please select job order item first to load subline.");
+      _showSnackBar("Please select organization first to load subline.");
       return;
     }
 
@@ -723,16 +634,44 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
 
     if (_isRecipeLoading) return;
 
-    if (_selectedJoItem == null) {
-      _showSnackBar("Please select an item first.");
-      return;
-    }
-
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    final FirmPlanOrderItem selectedItem = _selectedJoItem!;
+    final UserOrg? selectedOrganization =
+        context.read<VariableStateHandlerCubit<UserOrg>>().state;
+
+    final ItemStockListState itemStockState =
+        context.read<ItemStockListBloc>().state;
+    final ItemStock? selectedItem = itemStockState.selectedValue;
+
+    if (selectedOrganization == null) {
+      _showSnackBar('Please select Organization.');
+      return;
+    }
+
+    if (selectedItem == null) {
+      _showSnackBar('Please select Item.');
+      return;
+    }
+
+    final String orgCode =
+    (selectedOrganization.organizationCode ?? '')
+        .toString()
+        .trim()
+        .toUpperCase();
+    final String itemCode =
+    (selectedItem.itemCode ?? '').toString().trim();
+
+    if (orgCode.isEmpty) {
+      _showSnackBar('Organization Code not found.');
+      return;
+    }
+
+    if (itemCode.isEmpty) {
+      _showSnackBar('Item Code not found.');
+      return;
+    }
 
     final String shift =
     (_selectedShift?.categoryName ?? _shiftController.text).trim();
@@ -754,8 +693,8 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
 
     final Map<String, dynamic> queryParams = {
       'p_hr': hr,
-      'P_ITEM_CODE': selectedItem.itemCode,
-      'P_ORG_CODE': selectedItem.orgCode,
+      'P_ITEM_CODE': itemCode,
+      'P_ORG_CODE': orgCode,
       'p_shift': shift,
     };
 
@@ -879,20 +818,8 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     return match.group(0) ?? "";
   }
 
-  String _readBatchSizeFromSelectedItem(FirmPlanOrderItem item) {
-    final String qtyText = _cleanQtyText(item.orderQtyText.toString());
-
-    if (qtyText.isNotEmpty) {
-      return qtyText;
-    }
-
-    final String qty = _cleanQtyText(item.orderQty.toString());
-
-    if (qty.isNotEmpty) {
-      return qty;
-    }
-
-    return "";
+  String _readManualBatchSize() {
+    return _cleanQtyText(_quantityController.text);
   }
 
   String _readValueFromApiMessage(String message, String key) {
@@ -990,14 +917,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       return;
     }
 
-    if (_selectedJoItem == null) {
-      _showSnackBar("Please select job order item first.");
-      return;
-    }
-
-    final FirmPlanOrderItem selectedItem = _selectedJoItem!;
-
-    final String batchSize = _readBatchSizeFromSelectedItem(selectedItem);
+    final String batchSize = _readManualBatchSize();
 
     if (batchSize.isEmpty) {
       _showSnackBar("Batch size / quantity not found.");
@@ -1047,7 +967,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     _isFpoConfirmDialogOpen = true;
 
     final bool isConfirmed = await _showFpoCreateConfirmDialog(
-      jobOrderNo: selectedItem.jobOrderNo,
       orgCode: recipe.organizationCode,
       productNo: recipe.itemCode,
       recipeVersion: recipe.recipeVersion,
@@ -1085,7 +1004,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         'p_batch_size_uom': recipe.primaryUomCode,
         'p_product_no': recipe.itemCode,
         'p_recipe_version': recipe.recipeVersion,
-        'p_attribute20': selectedItem.jobOrderNo,
         'p_attribute10': shift,
         'p_attribute11': hr,
         'p_attribute21': isPranCompany ? subline : 'null',
@@ -1189,7 +1107,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
   }
 
   Future<bool> _showFpoCreateConfirmDialog({
-    required String jobOrderNo,
     required String orgCode,
     required String productNo,
     required String recipeVersion,
@@ -1214,9 +1131,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Confirm dialog-e always selected Job Order-er JO No show korte hobe.
-                // PRAN-er subline/SLNO ekhane show kora jabe na, karon user dropdown theke JO select kore.
-                _infoRow("JO No", jobOrderNo),
                 _infoRow("Org Code", orgCode),
                 _infoRow("Product No", productNo),
                 _infoRow("Recipe Version", recipeVersion),
@@ -1362,108 +1276,165 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     );
   }
 
-  String _jobOrderSelectedText(FirmPlanOrderItem item) {
-    return "JO: ${item.jobOrderNo} | Org: ${item.orgCode} | Item: ${item.itemCode} | Qty: ${item.orderQtyText}";
-  }
-
-  String _jobOrderSearchText(FirmPlanOrderItem item) {
-    return [
-      item.jobOrderNo,
-      item.orgCode,
-      item.itemCode,
-      item.itemName,
-      item.itemUom,
-      item.orderQtyText,
-      item.orderQty,
-    ].join(" ").toLowerCase();
-  }
-
-  void _selectJobOrderItem(FirmPlanOrderItem? value) {
-    final String previousOrgCode = (_selectedJoItem?.orgCode ?? '').trim();
-    final String newOrgCode = (value?.orgCode ?? '').trim();
-    final bool shouldReloadSubline =
-        _isPranCompany && value != null && previousOrgCode != newOrgCode;
-
+  void _clearDependentResults({bool clearSubline = false}) {
     setState(() {
-      _selectedJoItem = value;
       _recipeList = [];
       _recipeErrorMessage = null;
       _recipeSuccessMessage = null;
       _fpoCreateSuccessMessage = null;
       _fpoCreateErrorMessage = null;
 
-      if (_isPranCompany && (value == null || shouldReloadSubline)) {
+      if (clearSubline) {
         _sublineList = [];
         _selectedSubline = null;
         _sublineErrorMessage = null;
         _sublineController.clear();
-      } else if (!_isPranCompany) {
-        _sublineController.clear();
       }
     });
-
-    if (shouldReloadSubline) {
-      _getSublineList(organizationCode: newOrgCode);
-    }
   }
 
-  Widget _jobOrderDropdownField() {
-    final FirmPlanOrderItem? selectedItem = _selectedJoItem;
+  Widget _manualProductionFields() {
+    final UserOrg? selectedOrganization =
+        context.watch<VariableStateHandlerCubit<UserOrg>>().state;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(4),
-      onTap: _joList.isEmpty
-          ? null
-          : () async {
-        FocusScope.of(context).unfocus();
+    return Card(
+      elevation: 2,
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              "Production Information",
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              "Select organization and item, then enter batch quantity.",
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.blueGrey,
+              ),
+            ),
+            const SizedBox(height: 14),
 
-        final FirmPlanOrderItem? value =
-        await _showJobOrderSearchBottomSheet();
+            BlocBuilder<UserOrgBloc, UserOrgState>(
+              builder: (context, state) {
+                return CustomDropdownSearch<UserOrg>(
+                  hintText: "Select Org",
+                  enabled: state is UserOrgSuccess
+                      ? state.userOrg.isNotEmpty
+                      : false,
+                  items: state is UserOrgSuccess
+                      ? state.userOrg
+                      : [],
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    await _onOrganizationChanged(value);
+                  },
+                  validator: (value) {
+                    if (value == null) {
+                      return "Please Select Organization";
+                    }
+                    return null;
+                  },
+                );
+              },
+            ),
 
-        if (!mounted || value == null) return;
+            const SizedBox(height: 10),
 
-        _selectJobOrderItem(value);
-      },
-      child: InputDecorator(
-        decoration: _inputDecoration(
-          label: "Select Job Order Item",
-        ).copyWith(
-          suffixIcon: const Icon(Icons.keyboard_arrow_down),
-        ),
-        child: Text(
-          selectedItem == null
-              ? "Select Job Order Item"
-              : _jobOrderSelectedText(selectedItem),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight:
-            selectedItem == null ? FontWeight.w400 : FontWeight.w600,
-            color: selectedItem == null ? Colors.grey.shade600 : Colors.black,
-          ),
+            BlocBuilder<ItemStockListBloc, ItemStockListState>(
+              builder: (context, state) {
+                return CustomDropdownSearch<ItemStock>(
+                  hintText: "Select Item",
+                  value: state.selectedValue,
+                  enabled: state.isSuccess &&
+                      (state.itemStockList?.isNotEmpty ?? false),
+                  items: state.itemStockList ?? [],
+                  validator: (value) {
+                    if (value == null) {
+                      return "Please Select Item";
+                    }
+                    return null;
+                  },
+                  onChanged: (value) {
+                    if (value == null) return;
+
+                    context.read<ItemStockListBloc>().add(
+                      ItemStockListSelect(value: value),
+                    );
+
+                    if (mounted) {
+                      setState(() {
+                        _recipeList = [];
+                        _recipeErrorMessage = null;
+                        _recipeSuccessMessage = null;
+                        _fpoCreateSuccessMessage = null;
+                        _fpoCreateErrorMessage = null;
+                      });
+                    }
+                  },
+                );
+              },
+            ),
+
+            const SizedBox(height: 12),
+
+            TextFormField(
+              controller: _quantityController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              decoration: _inputDecoration(
+                label: "Quantity / Batch Size",
+                hintText: "Enter Quantity",
+              ),
+              onChanged: (_) => _clearDependentResults(),
+              validator: (value) {
+                final String qty = _cleanQtyText(value ?? "");
+                if (qty.isEmpty) {
+                  return "Please enter valid Quantity";
+                }
+
+                final double? parsed = double.tryParse(qty);
+                if (parsed == null || parsed <= 0) {
+                  return "Quantity must be greater than 0";
+                }
+                return null;
+              },
+            ),
+
+            if (_isPranCompany && selectedOrganization != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _isSublineLoading
+                      ? null
+                      : () => _getSublineList(
+                    organizationCode:
+                    selectedOrganization.organizationCode
+                        ?.toString() ??
+                        '',
+                  ),
+                  icon: _isSublineLoading
+                      ? const SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                      : const Icon(Icons.refresh),
+                  label: const Text("Reload Subline"),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
-    );
-  }
-
-  Future<FirmPlanOrderItem?> _showJobOrderSearchBottomSheet() async {
-    return showModalBottomSheet<FirmPlanOrderItem>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(18),
-        ),
-      ),
-      builder: (BuildContext sheetContext) {
-        return _JobOrderSearchBottomSheet(
-          joList: _joList,
-          selectedJoItem: _selectedJoItem,
-          jobOrderSearchText: _jobOrderSearchText,
-        );
-      },
     );
   }
 
@@ -1719,11 +1690,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     );
   }
 
-  Widget _selectedItemDetails() {
-    if (_selectedJoItem == null) {
-      return const SizedBox.shrink();
-    }
-
+  Widget _recipeInputDetails() {
     return Card(
       elevation: 2,
       margin: EdgeInsets.zero,
@@ -1970,15 +1937,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     );
   }
 
-  Widget _loadingWidget() {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.only(top: 30),
-        child: CircularProgressIndicator(),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1991,311 +1949,15 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
             padding: const EdgeInsets.all(16),
             children: [
               const SizedBox(height: 12),
-              if (_isLoading) _loadingWidget(),
-              if (!_isLoading && _errorMessage != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    border: Border.all(color: Colors.red.shade200),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(
-                      color: Colors.red,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-              if (!_isLoading && _joList.isNotEmpty) ...[
-                _jobOrderDropdownField(),
-                const SizedBox(height: 16),
-                _selectedItemDetails(),
-                _recipeResultWidget(),
-              ],
+              _manualProductionFields(),
+              const SizedBox(height: 16),
+              _recipeInputDetails(),
+              _recipeResultWidget(),
             ],
           ),
         ),
       ),
       bottomNavigationBar: const UserDetailsWidget(),
-    );
-  }
-}
-
-class _JobOrderSearchBottomSheet extends StatefulWidget {
-  const _JobOrderSearchBottomSheet({
-    required this.joList,
-    required this.selectedJoItem,
-    required this.jobOrderSearchText,
-  });
-
-  final List<FirmPlanOrderItem> joList;
-  final FirmPlanOrderItem? selectedJoItem;
-  final String Function(FirmPlanOrderItem item) jobOrderSearchText;
-
-  @override
-  State<_JobOrderSearchBottomSheet> createState() =>
-      _JobOrderSearchBottomSheetState();
-}
-
-class _JobOrderSearchBottomSheetState
-    extends State<_JobOrderSearchBottomSheet> {
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocusNode = FocusNode();
-
-  late List<FirmPlanOrderItem> _filteredList;
-
-  @override
-  void initState() {
-    super.initState();
-    _filteredList = List<FirmPlanOrderItem>.from(widget.joList);
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    _searchFocusNode.dispose();
-    super.dispose();
-  }
-
-  void _filterList(String value) {
-    final String query = value.trim().toLowerCase();
-
-    setState(() {
-      if (query.isEmpty) {
-        _filteredList = List<FirmPlanOrderItem>.from(widget.joList);
-      } else {
-        _filteredList = widget.joList.where((FirmPlanOrderItem item) {
-          return widget.jobOrderSearchText(item).contains(query);
-        }).toList();
-      }
-    });
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-
-    setState(() {
-      _filteredList = List<FirmPlanOrderItem>.from(widget.joList);
-    });
-  }
-
-  Widget _buildJobOrderTile(
-      BuildContext context,
-      FirmPlanOrderItem item,
-      ) {
-    final bool isSelected = widget.selectedJoItem == item;
-
-    return InkWell(
-      onTap: () {
-        Navigator.of(context).pop(item);
-      },
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: isSelected ? Colors.green.shade50 : Colors.grey.shade50,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected ? Colors.green : Colors.grey.shade300,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    "JO No: ${item.jobOrderNo}",
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    "Org Code: ${item.orgCode}",
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    "Item Code: ${item.itemCode}",
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  if (item.itemName.trim().isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      "Item Name: ${item.itemName}",
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                  const SizedBox(height: 2),
-                  Text(
-                    "Quantity: ${item.orderQtyText} ${item.itemUom}",
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isSelected)
-              const Padding(
-                padding: EdgeInsets.only(left: 8),
-                child: Icon(
-                  Icons.check_circle,
-                  color: Colors.green,
-                  size: 20,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      padding: EdgeInsets.only(bottom: keyboardInset),
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.78,
-        minChildSize: 0.45,
-        maxChildSize: 0.92,
-        builder: (
-            BuildContext context,
-            ScrollController scrollController,
-            ) {
-          return CustomScrollView(
-            controller: scrollController,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        height: 4,
-                        width: 45,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade400,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              "Select Job Order Item",
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                            },
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _searchController,
-                        focusNode: _searchFocusNode,
-                        autofocus: true,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          hintText: "Search by JO, Org, Item, Qty...",
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: _searchController.text.isEmpty
-                              ? null
-                              : IconButton(
-                            onPressed: _clearSearch,
-                            icon: const Icon(Icons.clear),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
-                        onChanged: _filterList,
-                      ),
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          "Found ${_filteredList.length} item(s)",
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.blueGrey,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                  ),
-                ),
-              ),
-              if (_filteredList.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text(
-                        "No item found",
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                          (BuildContext context, int index) {
-                        return _buildJobOrderTile(
-                          context,
-                          _filteredList[index],
-                        );
-                      },
-                      childCount: _filteredList.length,
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
     );
   }
 }
