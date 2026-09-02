@@ -108,6 +108,7 @@ import '../../presentations/forms/po_forms/po_c_7_screen/po_c_7_screen.dart';
 import '../../presentations/forms/po_forms/po_c_8_screen/po_c_8_screen.dart';
 import '../../presentations/forms/po_forms/po_c_9_screen/po_c_9_screen.dart';
 import '../../presentations/forms/sys_admin_forms/sys_admin_c_8_screen/sys_admin_c_8_screen.dart';
+import '../../presentations/forms/sys_admin_forms/sys_admin_c_9_screen/sys_admin_c_9_screen.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -956,6 +957,15 @@ class AppNavigation {
         },
       ),
 
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: SysAdminC9Screen.routePath,
+        name: SysAdminC9Screen.routeName,
+        builder: (context, state) {
+          return SysAdminC9Screen(fromName: state.extra as String);
+        },
+      ),
 
 
 
