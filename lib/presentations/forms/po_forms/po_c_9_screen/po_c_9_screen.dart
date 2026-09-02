@@ -64,14 +64,39 @@
 //     super.initState();
 //
 //     _config = getService<AppConfig>();
-//     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+//     _baseUrl = _normalizeRproBaseUrl(_config.baseUrl);
 //
 //     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 //
-//     debugPrint("✅ PO-C-9 DYNAMIC BASE URL => $_baseUrl");
+//     debugPrint("========================================");
+//     debugPrint("✅ PO-C-9 RAW BASE URL   => ${_config.baseUrl}");
+//     debugPrint("✅ PO-C-9 FINAL BASE URL => $_baseUrl");
+//     debugPrint("========================================");
 //
 //     /// Test value chaile uncomment kore test korte paro
-//     /// _receiptNumController.text = "527100030113";
+//     /// _receiptNumController.text = "70516490000002";
+//   }
+//
+//   String _normalizeRproBaseUrl(String rawBaseUrl) {
+//     String baseUrl = rawBaseUrl.trim();
+//
+//     // Remove trailing slash/slashes.
+//     baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+//
+//     // Already complete ORDS base URL.
+//     if (baseUrl.toLowerCase().endsWith('/ords/rpro')) {
+//       return baseUrl;
+//     }
+//
+//     // If base URL already ends with /ords, only append /rpro.
+//     if (baseUrl.toLowerCase().endsWith('/ords')) {
+//       return '$baseUrl/rpro';
+//     }
+//
+//     // Example:
+//     // https://e502.sihirbox.com:8072
+//     // -> https://e502.sihirbox.com:8072/ords/rpro
+//     return '$baseUrl/ords/rpro';
 //   }
 //
 //   @override
@@ -170,64 +195,101 @@
 //         },
 //       );
 //
-//       debugPrint("Multiple Item GRN List GET API URL: $uri");
+//       debugPrint("==========================================");
+//       debugPrint("✅ Multiple Item GRN List GET API");
+//       debugPrint("✅ URL     => $uri");
+//       debugPrint("✅ Receipt => $receiptNum");
+//       debugPrint("==========================================");
 //
 //       final response = await http.get(
 //         uri,
 //         headers: const {
 //           "Accept": "application/json",
-//           "Content-Type": "application/json",
 //         },
 //       ).timeout(
 //         const Duration(seconds: 30),
 //       );
 //
-//       debugPrint("GET Status Code: ${response.statusCode}");
-//       debugPrint("GET Response Body: ${response.body}");
+//       debugPrint("==========================================");
+//       debugPrint("GET Status Code   => ${response.statusCode}");
+//       debugPrint("GET Response Body => ${response.body}");
+//       debugPrint("==========================================");
 //
 //       if (!mounted) return;
 //
-//       if (response.statusCode == 200) {
-//         final Map<String, dynamic> decodedBody =
-//         jsonDecode(response.body) as Map<String, dynamic>;
-//
-//         final result = MultipleItemGrnListResponse.fromJson(decodedBody);
-//
-//         if (result.statusCode == 200 &&
-//             result.returnStatus.toUpperCase() == "S") {
-//           if (result.items.isEmpty) {
-//             setState(() {
-//               _multipleItemGrnListResponse = result;
-//               _grnItems = [];
-//               _selectedTransactionIds.clear();
-//               _errorMessage = "No item found.";
-//             });
-//           } else {
-//             _createReceivedQtyControllers(result.items);
-//
-//             setState(() {
-//               _multipleItemGrnListResponse = result;
-//               _grnItems = result.items;
-//               _selectedTransactionIds.clear();
-//               _errorMessage = null;
-//             });
-//           }
-//         } else {
-//           setState(() {
-//             _errorMessage = "No data found or invalid response.";
-//           });
-//         }
-//       } else {
+//       if (response.statusCode < 200 || response.statusCode >= 300) {
 //         setState(() {
 //           _errorMessage =
-//           "API Error: ${response.statusCode}\n${response.body}";
+//           "API Error: ${response.statusCode}\n\n"
+//               "URL:\n$uri\n\n"
+//               "Response:\n${response.body}";
 //         });
+//         return;
 //       }
-//     } catch (e) {
+//
+//       dynamic decodedResponse;
+//       try {
+//         decodedResponse = jsonDecode(response.body);
+//       } catch (e) {
+//         setState(() {
+//           _errorMessage =
+//           "Invalid JSON response.\n\n"
+//               "URL:\n$uri\n\n"
+//               "Response:\n${response.body}";
+//         });
+//         return;
+//       }
+//
+//       if (decodedResponse is! Map<String, dynamic>) {
+//         setState(() {
+//           _errorMessage =
+//           "Invalid API response format. Expected JSON object.\n\n"
+//               "URL:\n$uri";
+//         });
+//         return;
+//       }
+//
+//       final result = MultipleItemGrnListResponse.fromJson(decodedResponse);
+//
+//       if (result.statusCode != 200 ||
+//           result.returnStatus.toUpperCase() != "S") {
+//         setState(() {
+//           _multipleItemGrnListResponse = result;
+//           _errorMessage =
+//           "No data found or invalid response.\n\n"
+//               "Body Status Code: ${result.statusCode}\n"
+//               "Return Status: ${result.returnStatus}\n\n"
+//               "Response:\n${response.body}";
+//         });
+//         return;
+//       }
+//
+//       if (result.items.isEmpty) {
+//         setState(() {
+//           _multipleItemGrnListResponse = result;
+//           _grnItems = [];
+//           _selectedTransactionIds.clear();
+//           _errorMessage = "No item found.";
+//         });
+//         return;
+//       }
+//
+//       _createReceivedQtyControllers(result.items);
+//
+//       setState(() {
+//         _multipleItemGrnListResponse = result;
+//         _grnItems = result.items;
+//         _selectedTransactionIds.clear();
+//         _errorMessage = null;
+//       });
+//     } catch (e, stackTrace) {
+//       debugPrint("❌ Multiple Item GRN List GET Error => $e");
+//       debugPrint("$stackTrace");
+//
 //       if (!mounted) return;
 //
 //       setState(() {
-//         _errorMessage = "Something went wrong: $e";
+//         _errorMessage = "Something went wrong:\n$e";
 //       });
 //     } finally {
 //       if (!mounted) return;
@@ -292,7 +354,10 @@
 //           },
 //         );
 //
-//         debugPrint("Multiple Item GRN PUT API URL: $uri");
+//         debugPrint("==========================================");
+//         debugPrint("✅ Multiple Item GRN PUT API");
+//         debugPrint("✅ URL => $uri");
+//         debugPrint("==========================================");
 //
 //         try {
 //           /// Important:
@@ -1484,13 +1549,8 @@
 //     required this.requestStatus,
 //   });
 // }
-
-
-
-
-
-
-
+//
+//
 
 
 
@@ -2715,20 +2775,42 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "Transaction ID: ${item.transactionId}",
+                        item.itemName.trim().isEmpty
+                            ? "Unknown Item"
+                            : item.itemName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                           color: Colors.black87,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       Text(
-                        "PO Line ID: ${item.poLineId}",
+                        "Item Code: ${item.itemCode.trim().isEmpty ? "-" : item.itemCode}",
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: Colors.black54,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        "PO Number: ${item.poNumber.trim().isEmpty ? "-" : item.poNumber}",
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xff1E5AA8),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        "Transaction ID: ${item.transactionId}",
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black45,
                         ),
                       ),
                     ],
@@ -2764,7 +2846,6 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
             ],
           ),
           const SizedBox(height: 12),
-          _buildInfoRow("PO Header ID", item.poHeaderId.toString()),
           _buildInfoRow("Line Location", item.poLineLocationId.toString()),
           _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
           _buildInfoRow("Vendor ID", item.vendorId.toString()),
@@ -2773,7 +2854,6 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
             "Organization",
             "${item.organizationCode} (${item.organizationId})",
           ),
-          _buildInfoRow("Inspection", item.inspectionRequiredFlag),
           _buildInfoRow("Transaction Type", item.transactionType),
         ],
       ),
@@ -2966,6 +3046,9 @@ class MultipleItemGrnListItem {
   final int transactionId;
   final int poHeaderId;
   final int poLineId;
+  final String itemName;
+  final String itemCode;
+  final String poNumber;
   final num quantity;
   final String unitOfMeasure;
   final int poLineLocationId;
@@ -2981,6 +3064,9 @@ class MultipleItemGrnListItem {
     required this.transactionId,
     required this.poHeaderId,
     required this.poLineId,
+    required this.itemName,
+    required this.itemCode,
+    required this.poNumber,
     required this.quantity,
     required this.unitOfMeasure,
     required this.poLineLocationId,
@@ -2995,21 +3081,107 @@ class MultipleItemGrnListItem {
 
   factory MultipleItemGrnListItem.fromJson(Map<String, dynamic> json) {
     return MultipleItemGrnListItem(
-      transactionId: _asInt(json["transaction_id"]),
-      poHeaderId: _asInt(json["po_header_id"]),
-      poLineId: _asInt(json["po_line_id"]),
-      quantity: _asNum(json["quantity"]),
-      unitOfMeasure: json["unit_of_measure"]?.toString() ?? "",
-      poLineLocationId: _asInt(json["po_line_location_id"]),
-      poDistributionId: _asInt(json["po_distribution_id"]),
-      vendorId: _asInt(json["vendor_id"]),
-      operatingUnitId: _asInt(json["operating_unit_id"]),
-      organizationId: _asInt(json["organization_id"]),
-      organizationCode: json["organization_code"]?.toString() ?? "",
-      inspectionRequiredFlag:
-      json["inspection_required_flag"]?.toString() ?? "",
-      transactionType: json["transaction_type"]?.toString() ?? "",
+      transactionId: _asInt(_valueByKeys(json, [
+        "transaction_id",
+        "transactionId",
+      ])),
+      poHeaderId: _asInt(_valueByKeys(json, [
+        "po_header_id",
+        "poHeaderId",
+      ])),
+      poLineId: _asInt(_valueByKeys(json, [
+        "po_line_id",
+        "poLineId",
+      ])),
+      itemName: _asString(_valueByKeys(json, [
+        "item_name",
+        "itemName",
+        "item_description",
+      ])),
+      itemCode: _asString(_valueByKeys(json, [
+        "item_code",
+        "itemCode",
+        "item_number",
+      ])),
+      poNumber: _asString(_valueByKeys(json, [
+        "po_number",
+        "po_num",
+        "po_no",
+        "poNumber",
+      ])),
+      quantity: _asNum(_valueByKeys(json, [
+        "quantity",
+        "qty",
+      ])),
+      unitOfMeasure: _asString(_valueByKeys(json, [
+        "unit_of_measure",
+        "uom",
+        "unitOfMeasure",
+      ])),
+      poLineLocationId: _asInt(_valueByKeys(json, [
+        "po_line_location_id",
+        "poLineLocationId",
+      ])),
+      poDistributionId: _asInt(_valueByKeys(json, [
+        "po_distribution_id",
+        "poDistributionId",
+      ])),
+      vendorId: _asInt(_valueByKeys(json, [
+        "vendor_id",
+        "vendorId",
+      ])),
+      operatingUnitId: _asInt(_valueByKeys(json, [
+        "operating_unit_id",
+        "operatingUnitId",
+      ])),
+      organizationId: _asInt(_valueByKeys(json, [
+        "organization_id",
+        "organizationId",
+      ])),
+      organizationCode: _asString(_valueByKeys(json, [
+        "organization_code",
+        "organizationCode",
+      ])),
+      inspectionRequiredFlag: _asString(_valueByKeys(json, [
+        "inspection_required_flag",
+        "inspectionRequiredFlag",
+      ])),
+      transactionType: _asString(_valueByKeys(json, [
+        "transaction_type",
+        "transactionType",
+      ])),
     );
+  }
+
+  /// API response-er key uppercase/lowercase/mixed-case holeo value ber kore.
+  /// Example: item_name / ITEM_NAME / Item_Name sob support korbe.
+  static dynamic _valueByKeys(
+      Map<String, dynamic> json,
+      List<String> possibleKeys,
+      ) {
+    for (final key in possibleKeys) {
+      if (json.containsKey(key) && json[key] != null) {
+        return json[key];
+      }
+    }
+
+    final Map<String, dynamic> lowerCaseMap = {
+      for (final entry in json.entries) entry.key.toLowerCase(): entry.value,
+    };
+
+    for (final key in possibleKeys) {
+      final value = lowerCaseMap[key.toLowerCase()];
+      if (value != null) {
+        return value;
+      }
+    }
+
+    return null;
+  }
+
+  static String _asString(dynamic value) {
+    if (value == null) return "";
+    return value.toString().trim();
   }
 
   static int _asInt(dynamic value) {
@@ -3045,5 +3217,4 @@ class MultipleItemGrnPutResult {
     required this.requestStatus,
   });
 }
-
 

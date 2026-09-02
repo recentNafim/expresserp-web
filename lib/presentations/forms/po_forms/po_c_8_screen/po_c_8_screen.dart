@@ -770,7 +770,7 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
         children: [
           _buildDialogInfoRow("Message", message),
           const SizedBox(height: 10),
-          _buildDialogInfoRow("Receipt No", receiptNum),
+          _buildDialogInfoRow("Receipt No", receiptNum, selectable: true),
           const SizedBox(height: 10),
           _buildDialogInfoRow("Request ID", requestId),
         ],
@@ -787,7 +787,43 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
     );
   }
 
-  Widget _buildDialogInfoRow(String title, String value) {
+  // Widget _buildDialogInfoRow(String title, String value) {
+  //   return Row(
+  //     crossAxisAlignment: CrossAxisAlignment.start,
+  //     children: [
+  //       SizedBox(
+  //         width: 90,
+  //         child: Text(
+  //           "$title:",
+  //           style: const TextStyle(
+  //             fontSize: 13,
+  //             fontWeight: FontWeight.w800,
+  //             color: Colors.black87,
+  //           ),
+  //         ),
+  //       ),
+  //       Expanded(
+  //         child: Text(
+  //           value,
+  //           style: const TextStyle(
+  //             fontSize: 13,
+  //             fontWeight: FontWeight.w600,
+  //             color: Colors.black87,
+  //           ),
+  //         ),
+  //       ),
+  //     ],
+  //   );
+  // }
+
+
+
+
+  Widget _buildDialogInfoRow(
+      String title,
+      String value, {
+        bool selectable = false,
+      }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -802,8 +838,18 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
             ),
           ),
         ),
+
         Expanded(
-          child: Text(
+          child: selectable
+              ? SelectableText(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
+          )
+              : Text(
             value,
             style: const TextStyle(
               fontSize: 13,
@@ -815,7 +861,6 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
       ],
     );
   }
-
 
 
 
