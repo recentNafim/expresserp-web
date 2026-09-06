@@ -783,8 +783,8 @@ class _SysAdminC9ScreenBodyState
                         const SizedBox(height: 14),
                         TextFormField(
                           controller: _userIdController,
-                          keyboardType:
-                          TextInputType.number,
+                          // keyboardType:
+                          // TextInputType.number,
                           textInputAction:
                           TextInputAction.search,
                           inputFormatters: [
@@ -793,6 +793,7 @@ class _SysAdminC9ScreenBodyState
                           ],
                           decoration:
                           const InputDecoration(
+
                             labelText: 'User ID',
                             hintText: 'Enter User ID',
                             prefixIcon: Icon(
@@ -853,92 +854,7 @@ class _SysAdminC9ScreenBodyState
                   ),
                 ),
 
-                // const SizedBox(height: 12),
 
-                // =============================================
-                // USER SUMMARY
-                // =============================================
-
-                // if (_hasSearched)
-                //   Card(
-                //     margin: EdgeInsets.zero,
-                //     elevation: 1,
-                //     child: Padding(
-                //       padding: const EdgeInsets.symmetric(
-                //         horizontal: 14,
-                //         vertical: 11,
-                //       ),
-                //       child: Row(
-                //         children: [
-                //           const CircleAvatar(
-                //             child: Icon(
-                //               Icons.person_outline,
-                //             ),
-                //           ),
-                //           // const SizedBox(width: 10),
-                //           // Expanded(
-                //           //   child: Column(
-                //           //     crossAxisAlignment:
-                //           //     CrossAxisAlignment.start,
-                //           //     children: [
-                //           //       Text(
-                //           //         _loadedUserName.isNotEmpty
-                //           //             ? _loadedUserName
-                //           //             : 'User',
-                //           //         maxLines: 1,
-                //           //         overflow:
-                //           //         TextOverflow.ellipsis,
-                //           //         style: const TextStyle(
-                //           //           fontSize: 15,
-                //           //           fontWeight:
-                //           //           FontWeight.w600,
-                //           //         ),
-                //           //       ),
-                //           //       const SizedBox(height: 2),
-                //           //       Text(
-                //           //         'User ID: ${_loadedUserId.isNotEmpty ? _loadedUserId : _userIdController.text.trim()}',
-                //           //         style: TextStyle(
-                //           //           fontSize: 13,
-                //           //           color:
-                //           //           Colors.grey.shade600,
-                //           //         ),
-                //           //       ),
-                //           //     ],
-                //           //   ),
-                //           // ),
-                //           Container(
-                //             padding:
-                //             const EdgeInsets.symmetric(
-                //               horizontal: 10,
-                //               vertical: 5,
-                //             ),
-                //             decoration: BoxDecoration(
-                //               color: Theme.of(context)
-                //                   .colorScheme
-                //                   .primaryContainer,
-                //               borderRadius:
-                //               BorderRadius.circular(20),
-                //             ),
-                //             child: Text(
-                //               '${_orgAccessList.length} Org',
-                //               style: const TextStyle(
-                //                 fontWeight: FontWeight.bold,
-                //               ),
-                //             ),
-                //           ),
-                //         ],
-                //       ),
-                //     ),
-                //   ),
-
-                // if (_hasSearched)
-                //   const SizedBox(height: 12),
-
-                // const SizedBox(height: 14),
-
-                // =============================================
-                // HEADER
-                // =============================================
 
                 Row(
                   children: [

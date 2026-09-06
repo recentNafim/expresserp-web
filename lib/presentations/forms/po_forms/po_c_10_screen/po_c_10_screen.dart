@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -1535,34 +1534,200 @@
 //     );
 //   }
 //
+//   // Widget _buildLocatorDropdown(MultipleItemGrnListItem item) {
+//   //   final int organizationId = item.organizationId;
+//   //   final bool isLoading = _loadingLocatorOrgIds.contains(organizationId);
+//   //   final String? loadError = _locatorLoadErrorsByOrg[organizationId];
+//   //   final List<GrnLocatorItem> locators =
+//   //       _locatorItemsByOrg[organizationId] ?? const <GrnLocatorItem>[];
+//   //
+//   //   final int? selectedLocatorId =
+//   //   _selectedLocatorIdByItem[item];
+//   //
+//   //   final bool selectedValueExists = selectedLocatorId != null &&
+//   //       locators.any((locator) => locator.locatorId == selectedLocatorId);
+//   //
+//   //   if (isLoading) {
+//   //     return Container(
+//   //       width: double.infinity,
+//   //       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+//   //       decoration: BoxDecoration(
+//   //         color: const Color(0xffF7F9FC),
+//   //         borderRadius: BorderRadius.circular(10),
+//   //         border: Border.all(color: Colors.grey.shade300),
+//   //       ),
+//   //       child: const Row(
+//   //         children: [
+//   //           SizedBox(
+//   //             height: 18,
+//   //             width: 18,
+//   //             child: CircularProgressIndicator(strokeWidth: 2),
+//   //           ),
+//   //           SizedBox(width: 10),
+//   //           Expanded(
+//   //             child: Text(
+//   //               "Loading locators...",
+//   //               style: TextStyle(
+//   //                 fontSize: 13,
+//   //                 fontWeight: FontWeight.w600,
+//   //                 color: Colors.black54,
+//   //               ),
+//   //             ),
+//   //           ),
+//   //         ],
+//   //       ),
+//   //     );
+//   //   }
+//   //
+//   //   if (loadError != null && locators.isEmpty) {
+//   //     return Container(
+//   //       width: double.infinity,
+//   //       padding: const EdgeInsets.all(12),
+//   //       decoration: BoxDecoration(
+//   //         color: Colors.red.shade50,
+//   //         borderRadius: BorderRadius.circular(10),
+//   //         border: Border.all(color: Colors.red.shade200),
+//   //       ),
+//   //       child: Row(
+//   //         children: [
+//   //           const Icon(Icons.error_outline, color: Colors.red),
+//   //           const SizedBox(width: 8),
+//   //           Expanded(
+//   //             child: Text(
+//   //               loadError,
+//   //               style: const TextStyle(
+//   //                 fontSize: 12,
+//   //                 fontWeight: FontWeight.w600,
+//   //                 color: Colors.red,
+//   //               ),
+//   //             ),
+//   //           ),
+//   //           TextButton(
+//   //             onPressed: _isSubmitting
+//   //                 ? null
+//   //                 : () => _retryLocatorLoad(organizationId),
+//   //             child: const Text("Retry"),
+//   //           ),
+//   //         ],
+//   //       ),
+//   //     );
+//   //   }
+//   //
+//   //   return DropdownButtonFormField<int>(
+//   //     key: ValueKey(
+//   //       "locator_${item.receiveTxnId}_${selectedLocatorId ?? 0}_${locators.length}",
+//   //     ),
+//   //     value: selectedValueExists ? selectedLocatorId : null,
+//   //     isExpanded: true,
+//   //     menuMaxHeight: 350,
+//   //     decoration: InputDecoration(
+//   //       labelText: "Locator",
+//   //       hintText: "Select Locator",
+//   //       prefixIcon: const Icon(Icons.location_on_outlined),
+//   //       filled: true,
+//   //       fillColor: const Color(0xffF7F9FC),
+//   //       isDense: true,
+//   //       border: OutlineInputBorder(
+//   //         borderRadius: BorderRadius.circular(10),
+//   //       ),
+//   //       enabledBorder: OutlineInputBorder(
+//   //         borderRadius: BorderRadius.circular(10),
+//   //         borderSide: BorderSide(
+//   //           color: Colors.grey.shade300,
+//   //         ),
+//   //       ),
+//   //     ),
+//   //     items: locators.map((locator) {
+//   //       return DropdownMenuItem<int>(
+//   //         value: locator.locatorId,
+//   //         child: Tooltip(
+//   //           message:
+//   //           "${locator.fullLocator}\n${locator.subinventoryCode}\n${locator.description}",
+//   //           child: Text(
+//   //             "${locator.subinventoryCode} | ${locator.fullLocator}  [${locator.locatorId}]",
+//   //             maxLines: 1,
+//   //             overflow: TextOverflow.ellipsis,
+//   //             style: const TextStyle(
+//   //               fontSize: 12.5,
+//   //               fontWeight: FontWeight.w600,
+//   //             ),
+//   //           ),
+//   //         ),
+//   //       );
+//   //     }).toList(),
+//   //     onChanged: (_isSubmitting || locators.isEmpty)
+//   //         ? null
+//   //         : (value) {
+//   //       setState(() {
+//   //         _selectedLocatorIdByItem[item] = value;
+//   //       });
+//   //     },
+//   //     validator: (value) {
+//   //       if (!_isItemSelected(item)) {
+//   //         return null;
+//   //       }
+//   //
+//   //       if (value == null || value <= 0) {
+//   //         return "Locator required";
+//   //       }
+//   //
+//   //       return null;
+//   //     },
+//   //   );
+//   // }
+//
+//
+//
+//
+//
 //   Widget _buildLocatorDropdown(MultipleItemGrnListItem item) {
 //     final int organizationId = item.organizationId;
-//     final bool isLoading = _loadingLocatorOrgIds.contains(organizationId);
-//     final String? loadError = _locatorLoadErrorsByOrg[organizationId];
+//
+//     final bool isLoading =
+//     _loadingLocatorOrgIds.contains(organizationId);
+//
+//     final String? loadError =
+//     _locatorLoadErrorsByOrg[organizationId];
+//
 //     final List<GrnLocatorItem> locators =
-//         _locatorItemsByOrg[organizationId] ?? const <GrnLocatorItem>[];
+//         _locatorItemsByOrg[organizationId] ??
+//             const <GrnLocatorItem>[];
 //
 //     final int? selectedLocatorId =
 //     _selectedLocatorIdByItem[item];
 //
-//     final bool selectedValueExists = selectedLocatorId != null &&
-//         locators.any((locator) => locator.locatorId == selectedLocatorId);
+//     final bool selectedValueExists =
+//         selectedLocatorId != null &&
+//             locators.any(
+//                   (locator) =>
+//               locator.locatorId == selectedLocatorId,
+//             );
 //
+//     // ------------------------------------------------------------
+//     // Loading
+//     // ------------------------------------------------------------
 //     if (isLoading) {
 //       return Container(
 //         width: double.infinity,
-//         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+//         padding: const EdgeInsets.symmetric(
+//           horizontal: 12,
+//           vertical: 14,
+//         ),
 //         decoration: BoxDecoration(
 //           color: const Color(0xffF7F9FC),
 //           borderRadius: BorderRadius.circular(10),
-//           border: Border.all(color: Colors.grey.shade300),
+//           border: Border.all(
+//             color: Colors.grey.shade300,
+//           ),
 //         ),
 //         child: const Row(
 //           children: [
 //             SizedBox(
 //               height: 18,
 //               width: 18,
-//               child: CircularProgressIndicator(strokeWidth: 2),
+//               child: CircularProgressIndicator(
+//                 strokeWidth: 2,
+//               ),
 //             ),
 //             SizedBox(width: 10),
 //             Expanded(
@@ -1580,6 +1745,9 @@
 //       );
 //     }
 //
+//     // ------------------------------------------------------------
+//     // Error
+//     // ------------------------------------------------------------
 //     if (loadError != null && locators.isEmpty) {
 //       return Container(
 //         width: double.infinity,
@@ -1587,11 +1755,16 @@
 //         decoration: BoxDecoration(
 //           color: Colors.red.shade50,
 //           borderRadius: BorderRadius.circular(10),
-//           border: Border.all(color: Colors.red.shade200),
+//           border: Border.all(
+//             color: Colors.red.shade200,
+//           ),
 //         ),
 //         child: Row(
 //           children: [
-//             const Icon(Icons.error_outline, color: Colors.red),
+//             const Icon(
+//               Icons.error_outline,
+//               color: Colors.red,
+//             ),
 //             const SizedBox(width: 8),
 //             Expanded(
 //               child: Text(
@@ -1606,7 +1779,8 @@
 //             TextButton(
 //               onPressed: _isSubmitting
 //                   ? null
-//                   : () => _retryLocatorLoad(organizationId),
+//                   : () =>
+//                   _retryLocatorLoad(organizationId),
 //               child: const Text("Retry"),
 //             ),
 //           ],
@@ -1614,55 +1788,30 @@
 //       );
 //     }
 //
-//     return DropdownButtonFormField<int>(
+//     // ------------------------------------------------------------
+//     // Find current selected locator
+//     // ------------------------------------------------------------
+//     GrnLocatorItem? selectedLocator;
+//
+//     if (selectedValueExists) {
+//       for (final locator in locators) {
+//         if (locator.locatorId ==
+//             selectedLocatorId) {
+//           selectedLocator = locator;
+//           break;
+//         }
+//       }
+//     }
+//
+//     // ------------------------------------------------------------
+//     // Searchable Locator Form Field
+//     // ------------------------------------------------------------
+//     return FormField<int>(
 //       key: ValueKey(
 //         "locator_${item.receiveTxnId}_${selectedLocatorId ?? 0}_${locators.length}",
 //       ),
-//       value: selectedValueExists ? selectedLocatorId : null,
-//       isExpanded: true,
-//       menuMaxHeight: 350,
-//       decoration: InputDecoration(
-//         labelText: "Locator",
-//         hintText: "Select Locator",
-//         prefixIcon: const Icon(Icons.location_on_outlined),
-//         filled: true,
-//         fillColor: const Color(0xffF7F9FC),
-//         isDense: true,
-//         border: OutlineInputBorder(
-//           borderRadius: BorderRadius.circular(10),
-//         ),
-//         enabledBorder: OutlineInputBorder(
-//           borderRadius: BorderRadius.circular(10),
-//           borderSide: BorderSide(
-//             color: Colors.grey.shade300,
-//           ),
-//         ),
-//       ),
-//       items: locators.map((locator) {
-//         return DropdownMenuItem<int>(
-//           value: locator.locatorId,
-//           child: Tooltip(
-//             message:
-//             "${locator.fullLocator}\n${locator.subinventoryCode}\n${locator.description}",
-//             child: Text(
-//               "${locator.subinventoryCode} | ${locator.fullLocator}  [${locator.locatorId}]",
-//               maxLines: 1,
-//               overflow: TextOverflow.ellipsis,
-//               style: const TextStyle(
-//                 fontSize: 12.5,
-//                 fontWeight: FontWeight.w600,
-//               ),
-//             ),
-//           ),
-//         );
-//       }).toList(),
-//       onChanged: (_isSubmitting || locators.isEmpty)
-//           ? null
-//           : (value) {
-//         setState(() {
-//           _selectedLocatorIdByItem[item] = value;
-//         });
-//       },
+//       initialValue:
+//       selectedValueExists ? selectedLocatorId : null,
 //       validator: (value) {
 //         if (!_isItemSelected(item)) {
 //           return null;
@@ -1674,8 +1823,422 @@
 //
 //         return null;
 //       },
+//       builder: (field) {
+//         return Column(
+//           crossAxisAlignment: CrossAxisAlignment.start,
+//           children: [
+//             InkWell(
+//               borderRadius: BorderRadius.circular(10),
+//               onTap: (_isSubmitting || locators.isEmpty)
+//                   ? null
+//                   : () async {
+//                 FocusScope.of(context).unfocus();
+//
+//                 final int? locatorId =
+//                 await _showLocatorSearchBottomSheet(
+//                   locators: locators,
+//                   selectedLocatorId:
+//                   _selectedLocatorIdByItem[item],
+//                 );
+//
+//                 if (locatorId == null) {
+//                   return;
+//                 }
+//
+//                 setState(() {
+//                   _selectedLocatorIdByItem[item] =
+//                       locatorId;
+//                 });
+//
+//                 field.didChange(locatorId);
+//               },
+//               child: InputDecorator(
+//                 isEmpty: selectedLocator == null,
+//                 decoration: InputDecoration(
+//                   // labelText: "Locator",
+//                   // hintText: "Select Locator",
+//                   prefixIcon: const Icon(
+//                     Icons.location_on_outlined,
+//                   ),
+//                   suffixIcon: const Icon(
+//                     Icons.search,
+//                     color: Color(0xff1E5AA8),
+//                   ),
+//                   filled: true,
+//                   fillColor:
+//                   const Color(0xffF7F9FC),
+//                   isDense: true,
+//                   errorText: field.errorText,
+//                   border: OutlineInputBorder(
+//                     borderRadius:
+//                     BorderRadius.circular(10),
+//                   ),
+//                   enabledBorder: OutlineInputBorder(
+//                     borderRadius:
+//                     BorderRadius.circular(10),
+//                     borderSide: BorderSide(
+//                       color: field.hasError
+//                           ? Colors.red
+//                           : Colors.grey.shade300,
+//                     ),
+//                   ),
+//                   focusedBorder: OutlineInputBorder(
+//                     borderRadius:
+//                     BorderRadius.circular(10),
+//                     borderSide: const BorderSide(
+//                       color: Color(0xff1E5AA8),
+//                       width: 1.5,
+//                     ),
+//                   ),
+//                 ),
+//                 child: selectedLocator == null
+//                     ? const Text(
+//                   "Select Locator",
+//                   style: TextStyle(
+//                     fontSize: 12.5,
+//                     color: Colors.black45,
+//                   ),
+//                 )
+//                     : Text(
+//                   "${selectedLocator.subinventoryCode} | "
+//                       "${selectedLocator.fullLocator} "
+//                       "[${selectedLocator.locatorId}]",
+//                   maxLines: 1,
+//                   overflow:
+//                   TextOverflow.ellipsis,
+//                   style: const TextStyle(
+//                     fontSize: 12.5,
+//                     fontWeight: FontWeight.w600,
+//                     color: Colors.black87,
+//                   ),
+//                 ),
+//               ),
+//             ),
+//           ],
+//         );
+//       },
 //     );
 //   }
+//
+//   Future<int?> _showLocatorSearchBottomSheet({
+//     required List<GrnLocatorItem> locators,
+//     required int? selectedLocatorId,
+//   }) async {
+//     String searchText = "";
+//     int searchFieldVersion = 0;
+//
+//     final int? result = await showModalBottomSheet<int>(
+//       context: context,
+//       isScrollControlled: true,
+//       useSafeArea: true,
+//       backgroundColor: Colors.white,
+//       shape: const RoundedRectangleBorder(
+//         borderRadius: BorderRadius.vertical(
+//           top: Radius.circular(20),
+//         ),
+//       ),
+//       builder: (bottomSheetContext) {
+//         return StatefulBuilder(
+//           builder: (context, setModalState) {
+//             final String query = searchText.trim().toLowerCase();
+//
+//             final List<GrnLocatorItem> filteredLocators =
+//             locators.where((locator) {
+//               if (query.isEmpty) return true;
+//
+//               final String searchableText = (
+//                   "${locator.fullLocator} "
+//                       "${locator.subinventoryCode} "
+//                       "${locator.description} "
+//                       "${locator.locatorId}"
+//               ).toLowerCase();
+//
+//               return searchableText.contains(query);
+//             }).toList();
+//
+//             return Padding(
+//               padding: EdgeInsets.only(
+//                 bottom: MediaQuery.of(context).viewInsets.bottom,
+//               ),
+//               child: SizedBox(
+//                 height: MediaQuery.of(context).size.height * 0.75,
+//                 child: Column(
+//                   crossAxisAlignment: CrossAxisAlignment.start,
+//                   children: [
+//                     Center(
+//                       child: Container(
+//                         width: 45,
+//                         height: 5,
+//                         margin: const EdgeInsets.only(
+//                           top: 10,
+//                           bottom: 10,
+//                         ),
+//                         decoration: BoxDecoration(
+//                           color: Colors.grey.shade300,
+//                           borderRadius: BorderRadius.circular(10),
+//                         ),
+//                       ),
+//                     ),
+//                     const Padding(
+//                       padding: EdgeInsets.symmetric(horizontal: 16),
+//                       child: Row(
+//                         children: [
+//                           Icon(
+//                             Icons.location_on_outlined,
+//                             color: Color(0xff1E5AA8),
+//                           ),
+//                           SizedBox(width: 8),
+//                           Expanded(
+//                             child: Text(
+//                               "Select Locator",
+//                               style: TextStyle(
+//                                 fontSize: 18,
+//                                 fontWeight: FontWeight.w800,
+//                                 color: Colors.black87,
+//                               ),
+//                             ),
+//                           ),
+//                         ],
+//                       ),
+//                     ),
+//                     const SizedBox(height: 14),
+//                     Padding(
+//                       padding: const EdgeInsets.symmetric(horizontal: 16),
+//                       child: TextFormField(
+//                         key: ValueKey(
+//                           "locator_search_$searchFieldVersion",
+//                         ),
+//                         initialValue: searchText,
+//                         autofocus: true,
+//                         textInputAction: TextInputAction.search,
+//                         decoration: InputDecoration(
+//                           hintText: "Search locator / subinventory / ID...",
+//                           prefixIcon: const Icon(Icons.search),
+//                           suffixIcon: searchText.isNotEmpty
+//                               ? IconButton(
+//                             tooltip: "Clear",
+//                             icon: const Icon(Icons.clear),
+//                             onPressed: () {
+//                               setModalState(() {
+//                                 searchText = "";
+//                                 searchFieldVersion++;
+//                               });
+//                             },
+//                           )
+//                               : null,
+//                           filled: true,
+//                           fillColor: const Color(0xffF7F9FC),
+//                           isDense: true,
+//                           contentPadding: const EdgeInsets.symmetric(
+//                             horizontal: 14,
+//                             vertical: 14,
+//                           ),
+//                           border: OutlineInputBorder(
+//                             borderRadius: BorderRadius.circular(12),
+//                             borderSide: BorderSide(
+//                               color: Colors.grey.shade300,
+//                             ),
+//                           ),
+//                           enabledBorder: OutlineInputBorder(
+//                             borderRadius: BorderRadius.circular(12),
+//                             borderSide: BorderSide(
+//                               color: Colors.grey.shade300,
+//                             ),
+//                           ),
+//                           focusedBorder: OutlineInputBorder(
+//                             borderRadius: BorderRadius.circular(12),
+//                             borderSide: const BorderSide(
+//                               color: Color(0xff1E5AA8),
+//                               width: 1.5,
+//                             ),
+//                           ),
+//                         ),
+//                         onChanged: (value) {
+//                           setModalState(() {
+//                             searchText = value;
+//                           });
+//                         },
+//                       ),
+//                     ),
+//                     const SizedBox(height: 10),
+//                     Padding(
+//                       padding: const EdgeInsets.symmetric(horizontal: 18),
+//                       child: Row(
+//                         children: [
+//                           const Icon(
+//                             Icons.location_on_outlined,
+//                             size: 16,
+//                             color: Colors.black54,
+//                           ),
+//                           const SizedBox(width: 5),
+//                           Text(
+//                             "${filteredLocators.length} locator found",
+//                             style: const TextStyle(
+//                               fontSize: 12,
+//                               fontWeight: FontWeight.w600,
+//                               color: Colors.black54,
+//                             ),
+//                           ),
+//                         ],
+//                       ),
+//                     ),
+//                     const SizedBox(height: 6),
+//                     const Divider(height: 1),
+//                     Expanded(
+//                       child: filteredLocators.isEmpty
+//                           ? const Center(
+//                         child: Column(
+//                           mainAxisSize: MainAxisSize.min,
+//                           children: [
+//                             Icon(
+//                               Icons.search_off,
+//                               size: 45,
+//                               color: Colors.grey,
+//                             ),
+//                             SizedBox(height: 8),
+//                             Text(
+//                               "No locator found",
+//                               style: TextStyle(
+//                                 fontSize: 14,
+//                                 fontWeight: FontWeight.w700,
+//                                 color: Colors.black54,
+//                               ),
+//                             ),
+//                           ],
+//                         ),
+//                       )
+//                           : ListView.separated(
+//                         keyboardDismissBehavior:
+//                         ScrollViewKeyboardDismissBehavior.onDrag,
+//                         itemCount: filteredLocators.length,
+//                         separatorBuilder: (_, __) =>
+//                         const Divider(height: 1),
+//                         itemBuilder: (context, index) {
+//                           final GrnLocatorItem locator =
+//                           filteredLocators[index];
+//
+//                           final bool isSelected =
+//                               locator.locatorId == selectedLocatorId;
+//
+//                           return Material(
+//                             color: isSelected
+//                                 ? const Color(0xffEAF1FF)
+//                                 : Colors.white,
+//                             child: InkWell(
+//                               onTap: () {
+//                                 FocusScope.of(bottomSheetContext)
+//                                     .unfocus();
+//
+//                                 Navigator.pop<int>(
+//                                   bottomSheetContext,
+//                                   locator.locatorId,
+//                                 );
+//                               },
+//                               child: Padding(
+//                                 padding: const EdgeInsets.symmetric(
+//                                   horizontal: 16,
+//                                   vertical: 12,
+//                                 ),
+//                                 child: Row(
+//                                   crossAxisAlignment:
+//                                   CrossAxisAlignment.start,
+//                                   children: [
+//                                     Container(
+//                                       height: 40,
+//                                       width: 40,
+//                                       alignment: Alignment.center,
+//                                       decoration: BoxDecoration(
+//                                         color: isSelected
+//                                             ? const Color(0xff1E5AA8)
+//                                             : const Color(0xffF0F3F8),
+//                                         borderRadius:
+//                                         BorderRadius.circular(10),
+//                                       ),
+//                                       child: Icon(
+//                                         Icons.location_on_outlined,
+//                                         size: 21,
+//                                         color: isSelected
+//                                             ? Colors.white
+//                                             : const Color(0xff1E5AA8),
+//                                       ),
+//                                     ),
+//                                     const SizedBox(width: 12),
+//                                     Expanded(
+//                                       child: Column(
+//                                         crossAxisAlignment:
+//                                         CrossAxisAlignment.start,
+//                                         children: [
+//                                           Text(
+//                                             locator.fullLocator,
+//                                             style: TextStyle(
+//                                               fontSize: 14,
+//                                               fontWeight: FontWeight.w800,
+//                                               color: isSelected
+//                                                   ? const Color(0xff1E5AA8)
+//                                                   : Colors.black87,
+//                                             ),
+//                                           ),
+//                                           const SizedBox(height: 4),
+//                                           Text(
+//                                             "Subinventory: ${locator.subinventoryCode}",
+//                                             style: const TextStyle(
+//                                               fontSize: 12,
+//                                               fontWeight: FontWeight.w600,
+//                                               color: Colors.black54,
+//                                             ),
+//                                           ),
+//                                           if (locator.description
+//                                               .trim()
+//                                               .isNotEmpty) ...[
+//                                             const SizedBox(height: 3),
+//                                             Text(
+//                                               locator.description,
+//                                               style: const TextStyle(
+//                                                 fontSize: 11.5,
+//                                                 color: Colors.black54,
+//                                               ),
+//                                             ),
+//                                           ],
+//                                           const SizedBox(height: 4),
+//                                           Text(
+//                                             "Locator ID: ${locator.locatorId}",
+//                                             style: const TextStyle(
+//                                               fontSize: 11,
+//                                               fontWeight: FontWeight.w600,
+//                                               color: Colors.grey,
+//                                             ),
+//                                           ),
+//                                         ],
+//                                       ),
+//                                     ),
+//                                     if (isSelected)
+//                                       const Padding(
+//                                         padding: EdgeInsets.only(top: 8),
+//                                         child: Icon(
+//                                           Icons.check_circle,
+//                                           color: Color(0xff1E5AA8),
+//                                         ),
+//                                       ),
+//                                   ],
+//                                 ),
+//                               ),
+//                             ),
+//                           );
+//                         },
+//                       ),
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             );
+//           },
+//         );
+//       },
+//     );
+//
+//     return result;
+//   }
+//
 //
 //   Widget _buildGrnItemCard({
 //     required MultipleItemGrnListItem item,
@@ -2205,9 +2768,6 @@
 
 
 
-
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -2252,6 +2812,15 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
   final GlobalKey<FormState> _listFormKey = GlobalKey<FormState>();
 
   final TextEditingController _receiptNumController = TextEditingController();
+
+  // One persistent controller for the whole page. Keeping the same controller
+  // prevents rebuilds from resetting the user's current working position.
+  final ScrollController _pageScrollController = ScrollController();
+
+  // Changes only when a new GRN dataset is loaded/cleared. It gives fields a
+  // stable key while the user edits the current list, but resets stale field
+  // state when a fresh dataset is loaded.
+  int _grnDataVersion = 0;
 
   final Map<MultipleItemGrnListItem, TextEditingController> _deliverQtyControllers = {};
 
@@ -2317,6 +2886,7 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
 
   @override
   void dispose() {
+    _pageScrollController.dispose();
     _receiptNumController.dispose();
     _clearDeliverQtyControllers();
     super.dispose();
@@ -2541,6 +3111,7 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
     _clearLocatorState();
 
     setState(() {
+      _grnDataVersion++;
       _isLoading = true;
       _errorMessage = null;
       _loadedReceiptNum = grnNo;
@@ -3406,6 +3977,7 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
                     _clearLocatorState();
 
                     setState(() {
+                      _grnDataVersion++;
                       _errorMessage = null;
                       _loadedReceiptNum = null;
                       _multipleItemGrnListResponse = null;
@@ -3892,25 +4464,14 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
   Widget _buildLocatorDropdown(MultipleItemGrnListItem item) {
     final int organizationId = item.organizationId;
 
-    final bool isLoading =
-    _loadingLocatorOrgIds.contains(organizationId);
-
-    final String? loadError =
-    _locatorLoadErrorsByOrg[organizationId];
-
+    final bool isLoading = _loadingLocatorOrgIds.contains(organizationId);
+    final String? loadError = _locatorLoadErrorsByOrg[organizationId];
     final List<GrnLocatorItem> locators =
-        _locatorItemsByOrg[organizationId] ??
-            const <GrnLocatorItem>[];
+        _locatorItemsByOrg[organizationId] ?? const <GrnLocatorItem>[];
 
-    final int? selectedLocatorId =
-    _selectedLocatorIdByItem[item];
-
-    final bool selectedValueExists =
-        selectedLocatorId != null &&
-            locators.any(
-                  (locator) =>
-              locator.locatorId == selectedLocatorId,
-            );
+    final int? savedLocatorId = _selectedLocatorIdByItem[item];
+    final bool savedLocatorExists = savedLocatorId != null &&
+        locators.any((locator) => locator.locatorId == savedLocatorId);
 
     // ------------------------------------------------------------
     // Loading
@@ -3918,25 +4479,18 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
     if (isLoading) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 14,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
         decoration: BoxDecoration(
           color: const Color(0xffF7F9FC),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: Colors.grey.shade300,
-          ),
+          border: Border.all(color: Colors.grey.shade300),
         ),
         child: const Row(
           children: [
             SizedBox(
               height: 18,
               width: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-              ),
+              child: CircularProgressIndicator(strokeWidth: 2),
             ),
             SizedBox(width: 10),
             Expanded(
@@ -3964,16 +4518,11 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
         decoration: BoxDecoration(
           color: Colors.red.shade50,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: Colors.red.shade200,
-          ),
+          border: Border.all(color: Colors.red.shade200),
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.error_outline,
-              color: Colors.red,
-            ),
+            const Icon(Icons.error_outline, color: Colors.red),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -3988,8 +4537,7 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
             TextButton(
               onPressed: _isSubmitting
                   ? null
-                  : () =>
-                  _retryLocatorLoad(organizationId),
+                  : () => _retryLocatorLoad(organizationId),
               child: const Text("Retry"),
             ),
           ],
@@ -3997,34 +4545,16 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
       );
     }
 
-    // ------------------------------------------------------------
-    // Find current selected locator
-    // ------------------------------------------------------------
-    GrnLocatorItem? selectedLocator;
-
-    if (selectedValueExists) {
-      for (final locator in locators) {
-        if (locator.locatorId ==
-            selectedLocatorId) {
-          selectedLocator = locator;
-          break;
-        }
-      }
-    }
-
-    // ------------------------------------------------------------
-    // Searchable Locator Form Field
-    // ------------------------------------------------------------
+    // IMPORTANT:
+    // The key must NOT contain selectedLocatorId. If it does, every locator
+    // selection creates a brand-new FormField and can disturb scroll/focus.
     return FormField<int>(
       key: ValueKey(
-        "locator_${item.receiveTxnId}_${selectedLocatorId ?? 0}_${locators.length}",
+        "locator_${_grnDataVersion}_${item.receiveTxnId}_${item.poLineId}",
       ),
-      initialValue:
-      selectedValueExists ? selectedLocatorId : null,
+      initialValue: savedLocatorExists ? savedLocatorId : null,
       validator: (value) {
-        if (!_isItemSelected(item)) {
-          return null;
-        }
+        if (!_isItemSelected(item)) return null;
 
         if (value == null || value <= 0) {
           return "Locator required";
@@ -4033,6 +4563,21 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
         return null;
       },
       builder: (field) {
+        // Resolve the visible locator from FormField's own current value.
+        // field.didChange() rebuilds only this FormField; the entire GRN page
+        // does not need setState() when a locator is selected.
+        GrnLocatorItem? currentLocator;
+        final int? currentLocatorId = field.value;
+
+        if (currentLocatorId != null) {
+          for (final locator in locators) {
+            if (locator.locatorId == currentLocatorId) {
+              currentLocator = locator;
+              break;
+            }
+          }
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -4046,45 +4591,35 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
                 final int? locatorId =
                 await _showLocatorSearchBottomSheet(
                   locators: locators,
-                  selectedLocatorId:
-                  _selectedLocatorIdByItem[item],
+                  selectedLocatorId: field.value ??
+                      _selectedLocatorIdByItem[item],
                 );
 
-                if (locatorId == null) {
-                  return;
-                }
+                if (locatorId == null) return;
 
-                setState(() {
-                  _selectedLocatorIdByItem[item] =
-                      locatorId;
-                });
+                // Update data map without rebuilding the whole page.
+                _selectedLocatorIdByItem[item] = locatorId;
 
+                // Rebuild only this FormField and preserve scroll offset.
                 field.didChange(locatorId);
               },
               child: InputDecorator(
-                isEmpty: selectedLocator == null,
+                isEmpty: currentLocator == null,
                 decoration: InputDecoration(
-                  // labelText: "Locator",
-                  // hintText: "Select Locator",
-                  prefixIcon: const Icon(
-                    Icons.location_on_outlined,
-                  ),
+                  prefixIcon: const Icon(Icons.location_on_outlined),
                   suffixIcon: const Icon(
                     Icons.search,
                     color: Color(0xff1E5AA8),
                   ),
                   filled: true,
-                  fillColor:
-                  const Color(0xffF7F9FC),
+                  fillColor: const Color(0xffF7F9FC),
                   isDense: true,
                   errorText: field.errorText,
                   border: OutlineInputBorder(
-                    borderRadius:
-                    BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius:
-                    BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide(
                       color: field.hasError
                           ? Colors.red
@@ -4092,15 +4627,14 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
                     ),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius:
-                    BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(10),
                     borderSide: const BorderSide(
                       color: Color(0xff1E5AA8),
                       width: 1.5,
                     ),
                   ),
                 ),
-                child: selectedLocator == null
+                child: currentLocator == null
                     ? const Text(
                   "Select Locator",
                   style: TextStyle(
@@ -4109,12 +4643,11 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
                   ),
                 )
                     : Text(
-                  "${selectedLocator.subinventoryCode} | "
-                      "${selectedLocator.fullLocator} "
-                      "[${selectedLocator.locatorId}]",
+                  "${currentLocator.subinventoryCode} | "
+                      "${currentLocator.fullLocator} "
+                      "[${currentLocator.locatorId}]",
                   maxLines: 1,
-                  overflow:
-                  TextOverflow.ellipsis,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -4218,7 +4751,7 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
                           "locator_search_$searchFieldVersion",
                         ),
                         initialValue: searchText,
-                        autofocus: true,
+                        autofocus: false,
                         textInputAction: TextInputAction.search,
                         decoration: InputDecoration(
                           hintText: "Search locator / subinventory / ID...",
@@ -4669,51 +5202,21 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
     );
   }
 
-  Widget _buildResponseView() {
-    if (_errorMessage != null) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.red.shade50,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.red.shade200),
+  Widget _buildErrorCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Text(
+        _errorMessage ?? "",
+        style: const TextStyle(
+          color: Colors.red,
+          fontWeight: FontWeight.w700,
         ),
-        child: Text(
-          _errorMessage!,
-          style: const TextStyle(
-            color: Colors.red,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
-    }
-
-    if (_grnItems.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Form(
-      key: _listFormKey,
-      child: Column(
-        children: [
-          _buildHeaderInfo(),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _grnItems.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final item = _grnItems[index];
-
-              return _buildGrnItemCard(
-                item: item,
-                index: index,
-              );
-            },
-          ),
-          _buildSelectedSummary(),
-        ],
       ),
     );
   }
@@ -4725,19 +5228,90 @@ class _POC10ScreenBodyState extends State<POC10ScreenBody> {
       backgroundColor: const Color(0xffEEF4FF),
       appBar: CommonAppBar(appBartitle: "PO10${widget.fromName}"),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              _buildLoadForm(),
-              const SizedBox(height: 16),
-              _buildResponseView(),
+        // The item form now wraps one scrollable instead of containing a
+        // shrink-wrapped nested ListView.
+        child: Form(
+          key: _listFormKey,
+          child: CustomScrollView(
+            key: const PageStorageKey<String>("po_c10_grn_scroll"),
+            controller: _pageScrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            cacheExtent: 900,
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                sliver: SliverToBoxAdapter(
+                  child: _buildLoadForm(),
+                ),
+              ),
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 16),
+              ),
+
+              if (_errorMessage != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverToBoxAdapter(
+                    child: _buildErrorCard(),
+                  ),
+                ),
+
+              if (_errorMessage == null && _grnItems.isNotEmpty) ...[
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverToBoxAdapter(
+                    child: _buildHeaderInfo(),
+                  ),
+                ),
+
+                // Lazy item rendering. Only visible/nearby GRN cards are built,
+                // which keeps the page smooth even with many PO lines.
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                        final item = _grnItems[index];
+
+                        return KeyedSubtree(
+                          key: ValueKey(
+                            "grn_item_${_grnDataVersion}_${item.receiveTxnId}_${item.poLineId}",
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _buildGrnItemCard(
+                              item: item,
+                              index: index,
+                            ),
+                          ),
+                        );
+                      },
+                      childCount: _grnItems.length,
+                      addAutomaticKeepAlives: true,
+                      addRepaintBoundaries: true,
+                    ),
+                  ),
+                ),
+
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  sliver: SliverToBoxAdapter(
+                    child: _buildSelectedSummary(),
+                  ),
+                ),
+              ],
+
+              if (_errorMessage == null && _grnItems.isEmpty)
+                const SliverToBoxAdapter(
+                  child: SizedBox(height: 16),
+                ),
             ],
           ),
         ),
       ),
     );
   }
+
 }
 
 class MultipleItemGrnListResponse {
@@ -4971,3 +5545,4 @@ class MultipleItemGrnPutResult {
     required this.requestStatus,
   });
 }
+
