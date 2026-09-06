@@ -2804,15 +2804,15 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
                           color: Color(0xff1E5AA8),
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        "Transaction ID: ${item.transactionId}",
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black45,
-                        ),
-                      ),
+                      // const SizedBox(height: 3),
+                      // Text(
+                      //   "Transaction ID: ${item.transactionId}",
+                      //   style: const TextStyle(
+                      //     fontSize: 11.5,
+                      //     fontWeight: FontWeight.w600,
+                      //     color: Colors.black45,
+                      //   ),
+                      // ),
                     ],
                   ),
                 ),
@@ -2846,9 +2846,9 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
             ],
           ),
           const SizedBox(height: 12),
-          _buildInfoRow("Line Location", item.poLineLocationId.toString()),
-          _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
-          _buildInfoRow("Vendor ID", item.vendorId.toString()),
+          // _buildInfoRow("Line Location", item.poLineLocationId.toString()),
+          // _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
+          // _buildInfoRow("Vendor ID", item.vendorId.toString()),
           _buildInfoRow("Operating Unit", item.operatingUnitId.toString()),
           _buildInfoRow(
             "Organization",
