@@ -14,7 +14,7 @@ dependencies:
     sdk: flutter
 
 
-  
+
   # cupertino_icons: ^1.0.8
   go_router: ^16.2.0
   flutter_bloc: ^9.1.1
@@ -30,7 +30,7 @@ dependencies:
   syncfusion_flutter_core: ^27.1.53
   sqflite: ^2.4.0
   path: ^1.9.0
-  pdfrx: ^1.2.8
+  pdfrx: 2.4.8
   permission_handler: ^11.3.0
   printing: ^5.13.4
   # connectivity_plus: ^6.1.0
@@ -54,16 +54,16 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
-  
+
   flutter_lints: ^4.0.0
 
 
 flutter:
 
-  
+
   uses-material-design: true
 
-  
+
   assets:
     - assets/images/
 
