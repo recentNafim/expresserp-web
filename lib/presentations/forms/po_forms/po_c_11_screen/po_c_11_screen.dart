@@ -1493,7 +1493,7 @@ class _POC11ScreenBodyState extends State<POC11ScreenBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            "Organization: ${firstItem.organizationCode} (${firstItem.organizationId})",
+            "Organization: ${firstItem.organizationCode}",
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
