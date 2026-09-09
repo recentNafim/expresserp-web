@@ -49,6 +49,9 @@ dependencies:
   firebase_messaging: ^16.4.1
   flutter_local_notifications: ^20.1.0
   firebase_notification_helper: ^0.0.3
+  llama_flutter_android: ^0.2.6
+  mobile_rag_engine: ^0.20.0
+  flutter_rust_bridge: 2.11.1
 
 dev_dependencies:
   flutter_test:

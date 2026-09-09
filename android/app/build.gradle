@@ -99,7 +99,7 @@ android {
 
     defaultConfig {
         applicationId = "com.pranrfl.express_erp"
-        minSdkVersion = flutter.minSdkVersion
+        minSdkVersion = 26//flutter.minSdkVersion
         targetSdk = 36//flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
