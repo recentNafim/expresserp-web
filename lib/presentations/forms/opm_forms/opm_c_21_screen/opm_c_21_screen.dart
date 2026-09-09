@@ -1,583 +1,20 @@
-//
-// import 'dart:developer';
-//
-// import 'package:file_picker/file_picker.dart';
-// import 'package:flutter/material.dart';
-// import 'package:flutter/services.dart';
-// import 'package:flutter_bloc/flutter_bloc.dart';
-// import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
-// import 'package:permission_handler/permission_handler.dart';
-// import 'package:pran_rfl_erp/app_data/models/chat_list_response.dart';
-// import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
-// import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
-// import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
-// import 'package:pran_rfl_erp/core/theme/app_theme.dart';
-// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_21_screen/bloc/chat_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_21_screen/bloc/chat_list_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_22_screen/bloc/typing_bloc.dart';
-// import 'package:speech_to_text/speech_recognition_result.dart';
-// import 'package:speech_to_text/speech_to_text.dart';
-//
-// class OpmC21Screen extends StatelessWidget {
-//   const OpmC21Screen({super.key, required this.fromName});
-//   static const String routeName = "OPM-C-21-SCREEN";
-//   static const String routePath = "/OPM-C-21-SCREEN";
-//   final String fromName;
-//   @override
-//   Widget build(BuildContext context) {
-//     return MultiBlocProvider(
-//       providers: [
-//         BlocProvider(create: (context) => ChatBloc(getService())),
-//         BlocProvider(create: (context) => ChatListBloc(getService())),
-//       ],
-//       child: OpmC21ScreenBody(fromName: fromName),
-//     );
-//   }
-// }
-//
-// class OpmC21ScreenBody extends StatefulWidget {
-//   const OpmC21ScreenBody({super.key, required this.fromName});
-//   final String fromName;
-//   @override
-//   State<OpmC21ScreenBody> createState() => _OpmC21ScreenBodyState();
-// }
-//
-// class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
-//   late UserInfoModel loggedUser;
-//   late TextEditingController askTextController;
-//   late FocusNode askFocusNode;
-//   late ScrollController chatScroll;
-//   Map<int, TypingBloc> typeBlocMap = {};
-//   final SpeechToText _speechToText = SpeechToText();
-//   bool _speechEnabled = false;
-//   bool _isButtonHeld = false;
-//   String _lastWords = "";
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//     chatScroll = ScrollController();
-//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-//     askTextController = TextEditingController();
-//     askFocusNode = FocusNode();
-//     context.read<ChatListBloc>().add(
-//       GetConversation(userId: loggedUser.userId),
-//     );
-//     listenForPermissions();
-//     if (!_speechEnabled) {
-//       _initSpeech();
-//     }
-//   }
-//
-//   @override
-//   void dispose() {
-//     askTextController.dispose();
-//     askFocusNode.dispose();
-//     chatScroll.dispose();
-//
-//     super.dispose();
-//   }
-//
-//   void listenForPermissions() async {
-//     final status = await Permission.microphone.status;
-//     switch (status) {
-//       case PermissionStatus.denied:
-//         _requestForPermission();
-//         break;
-//       case PermissionStatus.granted:
-//         break;
-//       case PermissionStatus.limited:
-//         break;
-//       case PermissionStatus.permanentlyDenied:
-//         break;
-//       case PermissionStatus.restricted:
-//         break;
-//       case PermissionStatus.provisional:
-//         break;
-//     }
-//   }
-//
-//   Future<void> _requestForPermission() async {
-//     await Permission.microphone.request();
-//   }
-//
-//   Future<void> _initSpeech() async {
-//     _speechEnabled = await _speechToText.initialize(
-//       onStatus: _statusListener, //  listen to status
-//       onError: (error) {
-//         debugPrint("Speech error: $error");
-//       },
-//     );
-//     setState(() {});
-//   }
-//
-//   void _statusListener(String status) {
-//     if (_isButtonHeld) {
-//       _startListening(); // restart if still holding
-//     }
-//   }
-//
-//   void _startListening() async {
-//     await _speechToText.listen(
-//       onResult: _onSpeechResult,
-//       listenFor: const Duration(seconds: 60), // max per session
-//       pauseFor: const Duration(seconds: 1),
-//       localeId: "en_US",
-//     );
-//     setState(() {});
-//   }
-//
-//   void _stopListening() async {
-//     await _speechToText.stop();
-//     setState(() {});
-//   }
-//
-//   /// This is the callback that the SpeechToText plugin calls when
-//   /// the platform returns recognized words.
-//   void _onSpeechResult(SpeechRecognitionResult result) {
-//     setState(() {
-//       _lastWords = "$_lastWords${result.recognizedWords} ";
-//       askTextController.text = _lastWords;
-//     });
-//   }
-//
-//   List<GptInfo> conversation = [];
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       appBar: CommonAppBar(appBartitle: 'opm21'+widget.fromName), //Qr Reprint
-//       body: MultiBlocListener(
-//         listeners: [
-//           BlocListener<ChatBloc, ChatState>(
-//             listener: (context, state) {
-//               if (state is ChatSuccess) {
-//                 // context.read<ChatListBloc>().add(
-//                 //   GetConversation(userId: loggedUser.userId),
-//                 // );
-//               }
-//             },
-//           ),
-//           BlocListener<ChatBloc, ChatState>(
-//             listener: (context, state) {
-//               if (state is ChatSuccess) {
-//                 WidgetsBinding.instance.addPostFrameCallback((_) {
-//                   chatScroll.animateTo(
-//                     chatScroll.position.maxScrollExtent,
-//                     duration: const Duration(milliseconds: 300),
-//                     curve: Curves.easeInOut,
-//                   );
-//                 });
-//               }
-//             },
-//           ),
-//         ],
-//         child: Container(
-//           child: Column(
-//             children: [
-//               Expanded(
-//                 flex: 5,
-//                 child: Container(
-//                   padding: const EdgeInsets.symmetric(horizontal: 5),
-//                   decoration: const BoxDecoration(
-//                     color: Color.fromRGBO(179, 214, 246, 0.16),
-//                   ),
-//                   child: BlocBuilder<ChatBloc, ChatState>(
-//                     builder: (context, state) {
-//                       if (state is ChatSuccess) {
-//                         conversation = state.conversation;
-//                       }
-//                       return ListView.separated(
-//                         controller: chatScroll,
-//                         itemCount: conversation.length,
-//                         separatorBuilder: (context, index) =>
-//                         const SizedBox(height: 10),
-//                         itemBuilder: (context, index) {
-//                           var data = conversation[index];
-//                           if (data.chatOwner == "SYSTEM") {
-//                             return ReceivedMessage(
-//                               message: data.askText ?? "",
-//                               typIngBloc: typeBlocMap.putIfAbsent(
-//                                 index,
-//                                     () => TypingBloc(getService())
-//                                   ..add(
-//                                     StartTyping(
-//                                       message: data.askText ?? "",
-//                                       typeAble:
-//                                       index == conversation.length - 1,
-//                                     ),
-//                                   ),
-//                               ),
-//                             );
-//                           } else {
-//                             return SentMessage(message: data.askText ?? "");
-//                           }
-//                         },
-//                       );
-//                     },
-//                   ),
-//                 ),
-//               ),
-//               Container(
-//                 width: double.infinity,
-//                 padding: const EdgeInsets.only(
-//                   left: 10,
-//                   right: 10,
-//                   top: 15,
-//                   bottom: 15,
-//                 ),
-//                 color: const Color.fromRGBO(179, 214, 246, 0.16),
-//                 child: Row(
-//                   children: [
-//                     Expanded(
-//                       child: CommonTextFieldWidget(
-//                         controller: askTextController,
-//                         focusNode: askFocusNode,
-//                         textAlign: TextAlign.left,
-//                         hintText: "Type Here",
-//                         maxLines: 2,
-//
-//                         suffixIcon: Row(
-//                           mainAxisSize: MainAxisSize.min,
-//                           mainAxisAlignment: MainAxisAlignment.end,
-//                           children: [
-//                             GestureDetector(
-//                               onTap: () async {
-//                                 List<PlatformFile>? pickedFiles;
-//
-//                                 try {
-//                                   pickedFiles =
-//                                       (await FilePicker.platform.pickFiles(
-//                                         type: FileType.custom,
-//                                         allowMultiple: false,
-//                                         allowedExtensions: [
-//                                           'jpg',
-//                                           'pdf',
-//                                           'doc',
-//                                           'png',
-//                                           'xlsx',
-//                                         ],
-//                                       ))?.files;
-//                                 } on PlatformException catch (e) {
-//                                   log('Unsupported operation: $e');
-//                                 } catch (e) {
-//                                   log(e.toString());
-//                                 }
-//
-//                                 if (pickedFiles != null) {
-//                                   PlatformFile file = pickedFiles.first;
-//
-//                                   print(file.name);
-//                                   print(file.bytes);
-//                                   print(file.size);
-//                                   print(file.extension);
-//                                   print(file.path);
-//                                 } else {
-//                                   // User canceled the picker
-//                                 }
-//                               },
-//                               child: Container(
-//                                 height: 40,
-//                                 width: 40,
-//                                 decoration: BoxDecoration(
-//                                   borderRadius: BorderRadius.circular(8),
-//                                   color: appTheme.white,
-//                                   border: Border.all(
-//                                     color: appTheme.primary,
-//                                     width: 1.5,
-//                                   ),
-//                                 ),
-//                                 child: Icon(
-//                                   Icons.attach_file_rounded,
-//                                   color: appTheme.primary,
-//                                   size: 24,
-//                                 ),
-//                               ),
-//                             ),
-//                             Flexible(
-//                               child: GestureDetector(
-//                                 onTap: () {
-//                                   if (askTextController.text.isEmpty) {
-//                                     return;
-//                                   }
-//                                   var bloc;
-//                                   if (typeBlocMap.isNotEmpty) {
-//                                     bloc = typeBlocMap.values.last;
-//                                   }
-//
-//                                   if (bloc != null && bloc.state.completed) {
-//                                     context.read<ChatBloc>().add(
-//                                       SendMessage(
-//                                         userId: loggedUser.userId,
-//                                         askText: askTextController.text,
-//                                       ),
-//                                     );
-//                                     askTextController.clear();
-//                                   } else if (typeBlocMap.isEmpty) {
-//                                     context.read<ChatBloc>().add(
-//                                       SendMessage(
-//                                         userId: loggedUser.userId,
-//                                         askText: askTextController.text,
-//                                       ),
-//                                     );
-//                                     askTextController.clear();
-//                                   } else {
-//                                     ScaffoldMessenger.of(context).showSnackBar(
-//                                       const SnackBar(
-//                                         duration: Duration(seconds: 2),
-//                                         backgroundColor: Colors.red,
-//                                         content: Text(
-//                                           "Please wait for the previous message to complete.",
-//                                         ),
-//                                       ),
-//                                     );
-//                                   }
-//                                 },
-//                                 child: Container(
-//                                   margin: const EdgeInsets.only(
-//                                     right: 5,
-//                                     left: 5,
-//                                   ),
-//                                   height: 40,
-//                                   width: 40,
-//                                   decoration: BoxDecoration(
-//                                     borderRadius: BorderRadius.circular(8),
-//                                     color: appTheme.primary,
-//                                   ),
-//                                   child: Center(
-//                                     child: Icon(
-//                                       Icons.send,
-//                                       color: appTheme.white,
-//                                       size: 24,
-//                                     ),
-//                                   ),
-//                                 ),
-//                               ),
-//                             ),
-//                           ],
-//                         ),
-//                         fillColor: appTheme.white,
-//                         filled: true,
-//                       ),
-//                     ),
-//                     _buildMicButton(),
-//                   ],
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-//
-//   Widget _buildMicButton() {
-//     return GestureDetector(
-//       onLongPressStart: (details) {
-//         if (_speechEnabled && !_speechToText.isListening) {
-//           _isButtonHeld = true; //  start holding
-//           _startListening();
-//         }
-//       },
-//       onLongPressEnd: (details) {
-//         _isButtonHeld = false; //  stop holding
-//         _lastWords = "";
-//         _stopListening();
-//       },
-//       child: Container(
-//         margin: const EdgeInsets.only(left: 5),
-//         decoration: BoxDecoration(
-//           borderRadius: BorderRadius.circular(8),
-//           color: _speechToText.isNotListening
-//               ? appTheme.white
-//               : appTheme.primary,
-//           border: Border.all(color: appTheme.primary, width: 1.5),
-//         ),
-//         child: Icon(
-//           size: 30,
-//           _speechToText.isNotListening ? Icons.mic_off : Icons.mic,
-//         ),
-//       ),
-//     );
-//   }
-// }
-//
-// class SentMessage extends StatelessWidget {
-//   const SentMessage({super.key, required this.message});
-//   final String message;
-//   @override
-//   Widget build(BuildContext context) {
-//     return Align(
-//       alignment: Alignment.centerRight,
-//       child: Column(
-//         crossAxisAlignment: CrossAxisAlignment.end,
-//         children: [
-//           Container(
-//             constraints: const BoxConstraints(maxWidth: 247),
-//             padding: const EdgeInsets.all(10),
-//             decoration: BoxDecoration(
-//               borderRadius: const BorderRadius.only(
-//                 topLeft: Radius.circular(15),
-//                 topRight: Radius.circular(15),
-//                 bottomLeft: Radius.circular(15),
-//               ),
-//               border: Border.all(
-//                 color: Colors.grey.withOpacity(0.4),
-//                 width: 0.5,
-//               ),
-//               color: appTheme.primary,
-//             ),
-//             child: Text(
-//               message,
-//               textAlign: TextAlign.left,
-//               style: textTheme.bodyMedium!.copyWith(
-//                 fontSize: 18,
-//                 color: appTheme.white,
-//                 fontWeight: FontWeight.w600,
-//               ),
-//             ),
-//           ),
-//           const SizedBox(height: 5),
-//           Row(
-//             mainAxisAlignment: MainAxisAlignment.end,
-//             children: [
-//               Text(
-//                 "sent",
-//                 textAlign: TextAlign.left,
-//                 style: textTheme.bodySmall!.copyWith(
-//                   color: appTheme.primary,
-//                   fontSize: 10,
-//                   fontWeight: FontWeight.w500,
-//                 ),
-//               ),
-//               const SizedBox(width: 10),
-//               Text(
-//                 "1:39 PM",
-//                 textAlign: TextAlign.left,
-//                 style: textTheme.bodySmall!.copyWith(
-//                   color: Colors.grey,
-//                   fontSize: 10,
-//                   fontWeight: FontWeight.w500,
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-// }
-//
-// class ReceivedMessage extends StatelessWidget {
-//   final String message;
-//   final TypingBloc typIngBloc;
-//   final bool isTyping;
-//   const ReceivedMessage({
-//     super.key,
-//     required this.message,
-//     required this.typIngBloc,
-//     this.isTyping = false,
-//   });
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return BlocProvider.value(
-//       value: typIngBloc,
-//       child: ReceivedMessageContent(message: message),
-//     );
-//   }
-// }
-//
-// class ReceivedMessageContent extends StatefulWidget {
-//   const ReceivedMessageContent({super.key, required this.message});
-//   final String message;
-//
-//   @override
-//   State<ReceivedMessageContent> createState() => _ReceivedMessageContentState();
-// }
-//
-// class _ReceivedMessageContentState extends State<ReceivedMessageContent> {
-//   @override
-//   Widget build(BuildContext context) {
-//     return Row(
-//       crossAxisAlignment: CrossAxisAlignment.end,
-//       children: [
-//         Flexible(
-//           child: Column(
-//             crossAxisAlignment: CrossAxisAlignment.start,
-//             children: [
-//               Container(
-//                 margin: const EdgeInsets.only(right: 10, left: 10),
-//                 padding: const EdgeInsets.all(10),
-//                 decoration: BoxDecoration(
-//                   borderRadius: const BorderRadius.only(
-//                     topLeft: Radius.circular(15),
-//                     topRight: Radius.circular(15),
-//                     bottomRight: Radius.circular(15),
-//                   ),
-//                   border: Border.all(
-//                     color: Colors.grey.withOpacity(0.4),
-//                     width: 0.5,
-//                   ),
-//                   color: appTheme.white,
-//                 ),
-//                 child: BlocBuilder<TypingBloc, TypingState>(
-//                   builder: (context, state) {
-//                     return HtmlWidget(
-//                       state.typedText,
-//                       textStyle: textTheme.bodyMedium!.copyWith(
-//                         fontSize: 18,
-//                         fontWeight: FontWeight.w600,
-//                       ),
-//                     );
-//
-//
-//
-//
-//
-//
-//                   },
-//                 ),
-//               ),
-//               const SizedBox(height: 5),
-//               Text(
-//                 "1:39 PM",
-//                 textAlign: TextAlign.left,
-//                 style: textTheme.bodySmall!.copyWith(
-//                   color: Colors.grey,
-//                   fontSize: 10,
-//                   fontWeight: FontWeight.w500,
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//       ],
-//     );
-//   }
-// }
-//
-//
-//
-//
-//
-//
-
-
-
-
-
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:llama_flutter_android/llama_flutter_android.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -616,6 +53,21 @@ class _LocalAiMessage {
   final DateTime time;
 }
 
+
+class _ErpMenuRoute {
+  const _ErpMenuRoute({
+    required this.moduleName,
+    required this.parentMenuName,
+    required this.menuName,
+    required this.route,
+  });
+
+  final String moduleName;
+  final String parentMenuName;
+  final String menuName;
+  final String route;
+}
+
 class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
   LlamaController _llama = LlamaController();
   StreamSubscription<String>? _generationSubscription;
@@ -641,6 +93,13 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
   // We validate the exact size + GGUF magic before trying to load it.
   static const int _expectedModelBytes = 491400032;
 
+  late final AppConfig _config;
+  late final String _baseUrl;
+
+  final List<_ErpMenuRoute> _userMenuRoutes = [];
+  bool _userMenuLoading = false;
+  bool _userMenuLoaded = false;
+  String _userMenuError = '';
 
   late final TextEditingController askTextController;
   late final FocusNode askFocusNode;
@@ -653,14 +112,22 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
   String _lastWords = '';
 
   static const String _normalSystemPrompt =
-      'You are Express ERP AI Assistant for PRAN-RFL ERP. '
+      'You are Express ERP Offline AI Assistant for PRAN-RFL ERP. '
       'You run entirely on the user\'s phone. '
       'Answer ordinary harmless questions directly from your pretrained knowledge. '
-      'You do not have internet access, live browsing, or automatic access to live ERP/Oracle data. '
-      'Never claim that you searched the internet or queried live ERP data unless such data is explicitly supplied in the prompt. '
-      'If the user asks for current ERP transaction data that is not supplied, say that live ERP data is not available in this offline mode. '
+      'You do not have internet access, live browsing, or automatic access to live ERP/Oracle transaction data. '
+      'Never claim that you searched the internet or queried live ERP transaction data unless such data is explicitly supplied in the prompt. '
       'Reply in the same language as the user when practical. '
-      'Keep answers clear and useful.';
+      'Keep answers clear and useful. '
+      '\n\nERP NAVIGATION RULES:\n'
+      'The app may supply a USER MENU CATALOG fetched from the ERP usermenu API. '
+      'That catalog contains only pages available to the logged-in user. '
+      'If the user clearly asks to open/go/navigate/take them to a page, choose only a page from that supplied catalog. '
+      'When one page clearly matches the request, end your answer with exactly one marker like [[OPEN_PAGE:PO-C-4-SCREEN]]. '
+      'The marker must be the final thing in the answer. '
+      'Never invent a route. '
+      'If the request is ambiguous between multiple pages, ask the user which one they want and do not output an OPEN_PAGE marker. '
+      'If the user is only asking what a page does, explain it and do not navigate.';
 
 
   @override
@@ -670,7 +137,19 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
     askFocusNode = FocusNode();
     chatScroll = ScrollController();
 
+    // Use the currently selected PRAN/RFL/environment base URL.
+    try {
+      _config = getService<AppConfig>();
+    } catch (_) {
+      _config = AppConfigImplRfl.instance;
+    }
+
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+
+    debugPrint('AI BASE URL => $_baseUrl');
+
     _initializeSpeech();
+    _loadUserMenu();
 
     // First page open:
     // 1) check app-private storage
@@ -679,6 +158,45 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _prepareAndLoadDefaultModel();
     });
+  }
+
+  Uri _u(
+      String path, {
+        Map<String, dynamic>? query,
+      }) {
+    final safePath = path.startsWith('/') ? path : '/$path';
+    var uri = Uri.parse('$_baseUrl$safePath');
+
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(
+        queryParameters: query.map(
+              (key, value) => MapEntry(
+            key,
+            value?.toString() ?? '',
+          ),
+        ),
+      );
+    }
+
+    return uri;
+  }
+
+  /// AppConfig.baseUrl can be either:
+  ///   https://host:port
+  /// or
+  ///   https://host:port/ords/rpro
+  ///
+  /// This prevents accidental URLs like:
+  ///   .../ords/rpro/ords/rpro/batch/usermenu
+  Uri _getUserMenuUri() {
+    final base = _baseUrl.replaceAll(RegExp(r'/+$'), '');
+    final lower = base.toLowerCase();
+
+    final fullUrl = lower.endsWith('/ords/rpro')
+        ? '$base/batch/usermenu'
+        : '$base/ords/rpro/batch/usermenu';
+
+    return Uri.parse(fullUrl);
   }
 
   Future<Directory> _getModelDirectory() async {
@@ -1019,6 +537,545 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
     await _prepareAndLoadDefaultModel();
   }
 
+
+  // ===========================================================================
+  // Dynamic AI -> ERP page navigation
+  // ===========================================================================
+
+  static final RegExp _aiNavigationMarker = RegExp(
+    r'\[\[OPEN_PAGE:([A-Z0-9-]+)\]\]',
+    caseSensitive: false,
+  );
+
+  Future<void> _loadUserMenu() async {
+    if (_userMenuLoading) return;
+
+    if (mounted) {
+      setState(() {
+        _userMenuLoading = true;
+        _userMenuError = '';
+      });
+    }
+
+    try {
+      final loggedUser =
+          context.read<LoggedUserInfoCubit>().state.userInfoModel;
+
+      if (loggedUser == null) {
+        throw Exception('Logged user information is not available.');
+      }
+
+      final userId = loggedUser.userId.toString();
+
+      final userMenuUri = _getUserMenuUri();
+
+      debugPrint('AI BASE URL => $_baseUrl');
+      debugPrint('AI USER MENU URI => $userMenuUri');
+
+      final response = await http
+          .post(
+        userMenuUri,
+        headers: const {
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'userid': userId,
+        }),
+      )
+          .timeout(const Duration(seconds: 25));
+
+      debugPrint('AI USER MENU STATUS => ${response.statusCode}');
+
+      if (response.statusCode != 200) {
+        debugPrint(
+          'AI USER MENU ERROR BODY => '
+              '${response.body.length > 500 ? response.body.substring(0, 500) : response.body}',
+        );
+
+        throw HttpException(
+          'User menu API returned HTTP ${response.statusCode}.',
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Invalid user menu response.');
+      }
+
+      final statusCode =
+      int.tryParse(decoded['status_code']?.toString() ?? '');
+
+      if (statusCode != null && statusCode != 200) {
+        throw Exception(
+          decoded['message']?.toString() ?? 'User menu request failed.',
+        );
+      }
+
+      final parsedMenus = <_ErpMenuRoute>[];
+      final modules = decoded['user_menu_items'];
+
+      if (modules is List) {
+        for (final moduleValue in modules) {
+          if (moduleValue is! Map) continue;
+
+          final module = Map<String, dynamic>.from(moduleValue);
+          final moduleName =
+              module['module_name']?.toString().trim() ?? '';
+
+          final parentMenus = module['user_pmenu_items'];
+
+          if (parentMenus is! List) continue;
+
+          for (final parentValue in parentMenus) {
+            if (parentValue is! Map) continue;
+
+            final parent = Map<String, dynamic>.from(parentValue);
+            final parentName =
+                parent['MENU_NAME']?.toString().trim() ?? '';
+
+            final childMenus = parent['user_cmenu_items'];
+
+            if (childMenus is! List) continue;
+
+            for (final childValue in childMenus) {
+              if (childValue is! Map) continue;
+
+              final child = Map<String, dynamic>.from(childValue);
+              final menuName =
+                  child['MENU_NAME']?.toString().trim() ?? '';
+              final route =
+                  child['LINK_ADDRS']?.toString().trim() ?? '';
+
+              if (menuName.isEmpty || route.isEmpty) continue;
+
+              parsedMenus.add(
+                _ErpMenuRoute(
+                  moduleName: moduleName,
+                  parentMenuName: parentName,
+                  menuName: menuName,
+                  route: route.toUpperCase(),
+                ),
+              );
+            }
+          }
+        }
+      }
+
+      final uniqueByRoute = <String, _ErpMenuRoute>{};
+
+      for (final menu in parsedMenus) {
+        uniqueByRoute.putIfAbsent(menu.route, () => menu);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _userMenuRoutes
+          ..clear()
+          ..addAll(uniqueByRoute.values);
+
+        _userMenuLoading = false;
+        _userMenuLoaded = true;
+        _userMenuError = '';
+      });
+
+      debugPrint(
+        'Express ERP AI: ${_userMenuRoutes.length} permitted pages loaded.',
+      );
+    } catch (e, stackTrace) {
+      debugPrint('Express ERP user menu error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      setState(() {
+        _userMenuLoading = false;
+        _userMenuLoaded = false;
+        _userMenuError = e.toString();
+      });
+    }
+  }
+
+  bool _looksLikeNavigationRequest(String value) {
+    final text = value.toLowerCase();
+
+    const navigationWords = <String>[
+      'open ',
+      'open koro',
+      'open kor',
+      'go to',
+      'goto',
+      'navigate',
+      'take me',
+      'take me to',
+      'take to',
+      'bring me',
+      'bring me to',
+      'bring to',
+      'bring me into',
+      'bring me on',
+      'page e jao',
+      'page a jao',
+      'page e nao',
+      'page a nao',
+      'page e nia jao',
+      'page a nia jao',
+      'page e niye jao',
+      'page a niye jao',
+      'screen e jao',
+      'screen a jao',
+      'form e jao',
+      'form a jao',
+      'dhuko',
+      'khulo',
+      'খুলো',
+      'ওপেন',
+      'নিয়ে যাও',
+      'নিয়া যাও',
+      'যাও',
+    ];
+
+    return navigationWords.any(text.contains);
+  }
+
+  String _normalizeMenuText(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll('&', ' and ')
+        .replaceAll('_', ' ')
+        .replaceAll('-', ' ')
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  Set<String> _menuTokens(String value) {
+    const ignored = <String>{
+      'open',
+      'koro',
+      'kor',
+      'page',
+      'screen',
+      'form',
+      'go',
+      'to',
+      'take',
+      'bring',
+      'me',
+      'into',
+      'on',
+      'navigate',
+      'jao',
+      'nao',
+      'nia',
+      'niye',
+      'the',
+      'please',
+      'amar',
+      'amake',
+      'e',
+      'a',
+      'c',
+    };
+
+    return _normalizeMenuText(value)
+        .split(' ')
+        .where(
+          (token) =>
+      token.isNotEmpty &&
+          token.length > 1 &&
+          !ignored.contains(token),
+    )
+        .toSet();
+  }
+
+  double _menuMatchScore(
+      String userText,
+      _ErpMenuRoute menu,
+      ) {
+    final query = _normalizeMenuText(userText);
+    final menuName = _normalizeMenuText(menu.menuName);
+    final route = _normalizeMenuText(menu.route);
+    final module = _normalizeMenuText(menu.moduleName);
+    final parent = _normalizeMenuText(menu.parentMenuName);
+
+    var score = 0.0;
+
+    if (route.isNotEmpty && query.contains(route)) {
+      score += 1000;
+    }
+
+    if (menuName.isNotEmpty && query.contains(menuName)) {
+      score += 700 + menuName.length;
+    }
+
+    if (query == menuName) {
+      score += 1000;
+    }
+
+    final queryTokens = _menuTokens(userText);
+    final menuTokens = _menuTokens(
+      '${menu.menuName} ${menu.moduleName} ${menu.parentMenuName}',
+    );
+
+    if (queryTokens.isNotEmpty && menuTokens.isNotEmpty) {
+      final overlap =
+          queryTokens.intersection(menuTokens).length;
+
+      score += overlap * 80;
+      score += (overlap / menuTokens.length) * 120;
+      score += (overlap / queryTokens.length) * 180;
+    }
+
+    if (module.isNotEmpty && query.contains(module)) {
+      score += 40;
+    }
+
+    if (parent.isNotEmpty && query.contains(parent)) {
+      score += 30;
+    }
+
+    return score;
+  }
+
+  List<_ErpMenuRoute> _rankMenuCandidates(
+      String userText, {
+        int limit = 8,
+      }) {
+    final scored = _userMenuRoutes
+        .map(
+          (menu) => MapEntry(
+        menu,
+        _menuMatchScore(userText, menu),
+      ),
+    )
+        .where((entry) => entry.value > 0)
+        .toList()
+      ..sort(
+            (a, b) => b.value.compareTo(a.value),
+      );
+
+    return scored
+        .take(limit)
+        .map((entry) => entry.key)
+        .toList();
+  }
+
+  _ErpMenuRoute? _findConfidentDirectMenu(
+      String userText,
+      ) {
+    if (!_looksLikeNavigationRequest(userText) ||
+        _userMenuRoutes.isEmpty) {
+      return null;
+    }
+
+    final query = _normalizeMenuText(userText);
+
+    for (final menu in _userMenuRoutes) {
+      final route = _normalizeMenuText(menu.route);
+
+      if (route.isNotEmpty && query.contains(route)) {
+        return menu;
+      }
+    }
+
+    final exactNameMatches = _userMenuRoutes
+        .where(
+          (menu) {
+        final name = _normalizeMenuText(menu.menuName);
+        return name.isNotEmpty && query.contains(name);
+      },
+    )
+        .toList()
+      ..sort(
+            (a, b) => _normalizeMenuText(b.menuName)
+            .length
+            .compareTo(
+          _normalizeMenuText(a.menuName).length,
+        ),
+      );
+
+    if (exactNameMatches.isNotEmpty) {
+      return exactNameMatches.first;
+    }
+
+    final scored = _userMenuRoutes
+        .map(
+          (menu) => MapEntry(
+        menu,
+        _menuMatchScore(userText, menu),
+      ),
+    )
+        .toList()
+      ..sort(
+            (a, b) => b.value.compareTo(a.value),
+      );
+
+    if (scored.isEmpty || scored.first.value < 180) {
+      return null;
+    }
+
+    if (scored.length == 1) {
+      return scored.first.key;
+    }
+
+    final difference =
+        scored.first.value - scored[1].value;
+
+    if (difference >= 90) {
+      return scored.first.key;
+    }
+
+    return null;
+  }
+
+  String _buildUserMenuPrompt(String userText) {
+    if (!_looksLikeNavigationRequest(userText)) {
+      return '';
+    }
+
+    if (!_userMenuLoaded || _userMenuRoutes.isEmpty) {
+      return '''
+USER MENU CATALOG:
+The ERP user menu could not be loaded.
+Do not output any OPEN_PAGE marker.
+Tell the user that page navigation is temporarily unavailable.
+''';
+    }
+
+    final candidates =
+    _rankMenuCandidates(userText, limit: 10);
+
+    if (candidates.isEmpty) {
+      return '''
+USER MENU CATALOG:
+No permitted ERP page closely matched the user's navigation request.
+Do not invent a route and do not output an OPEN_PAGE marker.
+Ask the user to provide the page/menu name more specifically.
+''';
+    }
+
+    final buffer = StringBuffer()
+      ..writeln()
+      ..writeln(
+        'USER MENU CATALOG '
+            '(pages permitted for this logged-in user):',
+      );
+
+    for (final menu in candidates) {
+      buffer.writeln(
+        '- Menu: ${menu.menuName} | '
+            'Module: ${menu.moduleName} | '
+            'Parent: ${menu.parentMenuName} | '
+            'Route: ${menu.route}',
+      );
+    }
+
+    buffer
+      ..writeln('Choose ONLY from the routes above.')
+      ..writeln(
+        'If exactly one page clearly satisfies the request, '
+            'end the response with [[OPEN_PAGE:ROUTE]].',
+      )
+      ..writeln(
+        'If two or more pages are plausible, ask which page '
+            'the user wants and do not output an OPEN_PAGE marker.',
+      );
+
+    return buffer.toString();
+  }
+
+  _ErpMenuRoute? _menuByRoute(String route) {
+    final normalized = route.toUpperCase();
+
+    for (final menu in _userMenuRoutes) {
+      if (menu.route.toUpperCase() == normalized) {
+        return menu;
+      }
+    }
+
+    return null;
+  }
+
+  Future<void> _navigateToAiMenu(
+      _ErpMenuRoute menu,
+      ) async {
+    if (!mounted) return;
+
+    final routePath = menu.route.startsWith('/')
+        ? menu.route
+        : '/${menu.route}';
+
+    try {
+      await context.push(
+        routePath,
+        extra: menu.menuName,
+      );
+    } catch (pathError) {
+      debugPrint(
+        'AI path navigation failed '
+            '(${menu.menuName} -> $routePath): $pathError',
+      );
+
+      try {
+        await context.pushNamed(
+          menu.route,
+          extra: menu.menuName,
+        );
+      } catch (namedError) {
+        debugPrint(
+          'AI named navigation failed '
+              '(${menu.menuName} -> ${menu.route}): $namedError',
+        );
+
+        if (mounted) {
+          _showSnackBar(
+            'Menu "${menu.menuName}" is available for the user, '
+                'but its route (${menu.route}) is not registered in this app build.',
+          );
+        }
+      }
+    }
+  }
+
+  _ErpMenuRoute? _extractAndRemoveNavigationMarker() {
+    if (_messages.isEmpty ||
+        _messages.last.role != 'assistant') {
+      return null;
+    }
+
+    final raw = _messages.last.text;
+    final match = _aiNavigationMarker.firstMatch(raw);
+
+    if (match == null) return null;
+
+    final requestedRoute =
+    match.group(1)?.toUpperCase();
+
+    final cleaned = raw
+        .replaceAll(_aiNavigationMarker, '')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+
+    final menu = requestedRoute == null
+        ? null
+        : _menuByRoute(requestedRoute);
+
+    if (menu == null) {
+      _messages.last.text = cleaned.isEmpty
+          ? 'I could not find that page in your permitted ERP menu.'
+          : cleaned;
+      return null;
+    }
+
+    _messages.last.text = cleaned.isEmpty
+        ? 'Opening ${menu.menuName}...'
+        : cleaned;
+
+    return menu;
+  }
+
   bool _isBadAssistantReply(String text) {
     final value = text.toLowerCase();
     return value.contains("i'm sorry") ||
@@ -1056,10 +1113,77 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
     final text = askTextController.text.trim();
 
     if (text.isEmpty) return;
-    if (!_modelLoaded) {
-      _showSnackBar('Load a GGUF model first.');
+
+    final isNavigationRequest =
+    _looksLikeNavigationRequest(text);
+
+    if (isNavigationRequest && _userMenuLoading) {
+      _showSnackBar(
+        'Your ERP menu is still loading. Please try again in a moment.',
+      );
       return;
     }
+
+    if (isNavigationRequest &&
+        !_userMenuLoaded &&
+        _userMenuError.isNotEmpty) {
+      _showSnackBar(
+        'Could not load your ERP menu. Page navigation is unavailable.',
+      );
+      return;
+    }
+
+    final directMenu =
+    _findConfidentDirectMenu(text);
+
+    if (directMenu != null) {
+      FocusScope.of(context).unfocus();
+      askTextController.clear();
+      _lastWords = '';
+
+      setState(() {
+        _messages.add(
+          _LocalAiMessage(
+            role: 'user',
+            text: text,
+          ),
+        );
+        _messages.add(
+          _LocalAiMessage(
+            role: 'assistant',
+            text: 'Opening ${directMenu.menuName}...',
+          ),
+        );
+      });
+
+      _scrollToBottom();
+
+      await Future<void>.delayed(
+        const Duration(milliseconds: 250),
+      );
+
+      if (mounted) {
+        await _navigateToAiMenu(directMenu);
+      }
+      return;
+    }
+
+    if (isNavigationRequest &&
+        _userMenuLoaded &&
+        _userMenuRoutes.isNotEmpty) {
+      final candidates = _rankMenuCandidates(text, limit: 5);
+
+      debugPrint(
+        'AI NAV CANDIDATES => '
+            '${candidates.map((e) => '${e.menuName} -> ${e.route}').join(' | ')}',
+      );
+    }
+
+    if (!_modelLoaded) {
+      _showSnackBar('AI model is still preparing. Please wait a moment.');
+      return;
+    }
+
     if (_generating) {
       _showSnackBar('Please wait for the current response or stop it first.');
       return;
@@ -1086,7 +1210,8 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
       final chatMessages = <ChatMessage>[
         ChatMessage(
           role: 'system',
-          content: _normalSystemPrompt,
+          content:
+          '$_normalSystemPrompt${_buildUserMenuPrompt(text)}',
         ),
         ...recentHistory.map(
               (message) => ChatMessage(
@@ -1141,12 +1266,34 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
         },
         onDone: () {
           if (!mounted) return;
+
+          _ErpMenuRoute? navigationMenu;
+
           setState(() {
             _generating = false;
             _modelStatus = 'Ready';
+
+            // Remove [[OPEN_PAGE:...]] from the visible answer and keep only
+            // a validated route for actual navigation.
+            navigationMenu = _extractAndRemoveNavigationMarker();
           });
+
           _generationSubscription = null;
           _scrollToBottom();
+
+          if (navigationMenu != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) async {
+              if (!mounted) return;
+
+              await Future<void>.delayed(
+                const Duration(milliseconds: 250),
+              );
+
+              if (mounted) {
+                await _navigateToAiMenu(navigationMenu!);
+              }
+            });
+          }
         },
         cancelOnError: true,
       );
@@ -1303,8 +1450,8 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
               Expanded(
                 child: Text(
                   _modelName == null
-                      ? 'Express ERP AI'
-                      : 'Express ERP AI • $_modelName',
+                      ? 'Express ERP Offline AI'
+                      : 'Express ERP Offline AI • $_modelName',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodyMedium?.copyWith(
@@ -1383,7 +1530,7 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Express ERP AI',
+              'Express ERP Offline AI',
               textAlign: TextAlign.center,
               style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
