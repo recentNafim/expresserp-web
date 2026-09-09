@@ -3766,11 +3766,11 @@ Ask the user to provide the page/menu name more specifically.
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Text(
-              '${menu.moduleName} • ${menu.route}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            // subtitle: Text(
+            //   '${menu.moduleName} • ${menu.route}',
+            //   maxLines: 1,
+            //   overflow: TextOverflow.ellipsis,
+            // ),
             onTap: () => _selectOpenSuggestion(menu),
           );
         },
