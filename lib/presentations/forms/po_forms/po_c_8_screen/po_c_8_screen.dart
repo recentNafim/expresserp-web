@@ -1101,7 +1101,7 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            "Organization: ${firstItem.organizationCode} (${firstItem.organizationId})",
+            "Organization: ${firstItem.organizationCode}",
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
