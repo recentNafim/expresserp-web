@@ -2425,6 +2425,10 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
   late final ScrollController chatScroll;
   final List<_LocalAiMessage> _messages = [];
 
+  // Raw model output is kept separately so <think>/<analysis> reasoning
+  // never appears in the chat UI. Only the final answer is shown.
+  String _rawAssistantBuffer = '';
+
   final SpeechToText _speechToText = SpeechToText();
   bool _speechEnabled = false;
   bool _isButtonHeld = false;
@@ -2465,6 +2469,8 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
       'Never claim that you searched the internet or queried live ERP transaction '
       'data unless such data is explicitly supplied in the prompt. '
       'Keep answers clear and useful. '
+      'Do not reveal chain-of-thought, hidden reasoning, scratch work, or thinking. '
+      'Return only the final answer intended for the user. '
       'Page navigation is controlled by the app, not by you. '
       'Never output OPEN_PAGE markers and never claim that you opened or navigated to a page.';
 
@@ -3969,6 +3975,71 @@ Ask the user to provide the page/menu name more specifically.
     return matches.take(limit).toList();
   }
 
+  /// Removes model reasoning blocks from what is rendered to the user.
+  ///
+  /// Qwen-family models can emit:
+  ///   <think>private reasoning...</think>Final answer
+  ///
+  /// Some models can also use <analysis>...</analysis>. While a hidden block
+  /// is still streaming (opening tag received but closing tag not received),
+  /// everything from that opening tag onward is hidden. This prevents the
+  /// reasoning text from flashing in the UI before generation finishes.
+  String _finalAnswerOnly(String raw) {
+    if (raw.isEmpty) return '';
+
+    var text = raw;
+
+    // Remove complete hidden-reasoning blocks first.
+    text = text.replaceAll(
+      RegExp(
+        r'<think\b[^>]*>.*?</think\s*>',
+        caseSensitive: false,
+        dotAll: true,
+      ),
+      '',
+    );
+
+    text = text.replaceAll(
+      RegExp(
+        r'<analysis\b[^>]*>.*?</analysis\s*>',
+        caseSensitive: false,
+        dotAll: true,
+      ),
+      '',
+    );
+
+    // If a hidden block is currently incomplete, suppress it and everything
+    // after it until its closing tag arrives in a later token.
+    final lower = text.toLowerCase();
+    final thinkOpen = lower.lastIndexOf('<think');
+    final thinkClose = lower.lastIndexOf('</think');
+    final analysisOpen = lower.lastIndexOf('<analysis');
+    final analysisClose = lower.lastIndexOf('</analysis');
+
+    int? cutAt;
+
+    if (thinkOpen >= 0 && thinkOpen > thinkClose) {
+      cutAt = thinkOpen;
+    }
+
+    if (analysisOpen >= 0 && analysisOpen > analysisClose) {
+      if (cutAt == null || analysisOpen < cutAt) {
+        cutAt = analysisOpen;
+      }
+    }
+
+    if (cutAt != null) {
+      text = text.substring(0, cutAt);
+    }
+
+    // Clean up any orphan tags without exposing their markers.
+    text = text
+        .replaceAll(RegExp(r'</?think\b[^>]*>', caseSensitive: false), '')
+        .replaceAll(RegExp(r'</?analysis\b[^>]*>', caseSensitive: false), '');
+
+    return text.trim();
+  }
+
   Future<void> _sendMessage() async {
     final text = askTextController.text.trim();
 
@@ -4088,6 +4159,9 @@ Ask the user to provide the page/menu name more specifically.
 
     final previousMessages = List<_LocalAiMessage>.from(_messages);
 
+    // Start a fresh raw-output buffer for this assistant response.
+    _rawAssistantBuffer = '';
+
     setState(() {
       _messages.add(_LocalAiMessage(role: 'user', text: text));
       _messages.add(_LocalAiMessage(role: 'assistant', text: ''));
@@ -4160,10 +4234,15 @@ Ask the user to provide the page/menu name more specifically.
 
           debugPrint('AI TOKEN => ${token.replaceAll('\n', '\\n')}');
 
+          // Keep every token internally, but render only the final-answer
+          // portion. <think>/<analysis> content never reaches the chat bubble.
+          _rawAssistantBuffer += token;
+          final visibleAnswer = _finalAnswerOnly(_rawAssistantBuffer);
+
           setState(() {
             if (_messages.isNotEmpty &&
                 _messages.last.role == 'assistant') {
-              _messages.last.text += token;
+              _messages.last.text = visibleAnswer;
             }
           });
           _scrollToBottom();
@@ -4187,6 +4266,13 @@ Ask the user to provide the page/menu name more specifically.
         },
         onDone: () {
           if (!mounted) return;
+
+          // One final cleanup pass after the stream completes.
+          final finalAnswer = _finalAnswerOnly(_rawAssistantBuffer);
+          if (_messages.isNotEmpty &&
+              _messages.last.role == 'assistant') {
+            _messages.last.text = finalAnswer;
+          }
 
           final emptyReply = _messages.isNotEmpty &&
               _messages.last.role == 'assistant' &&
@@ -4216,6 +4302,7 @@ Ask the user to provide the page/menu name more specifically.
           );
 
           _generationSubscription = null;
+          _rawAssistantBuffer = '';
           _scrollToBottom();
         },
         cancelOnError: true,
@@ -4234,6 +4321,7 @@ Ask the user to provide the page/menu name more specifically.
           _messages.last.text = 'Error: $e';
         }
       });
+      _rawAssistantBuffer = '';
       _showSnackBar('AI error: $e');
     }
   }
