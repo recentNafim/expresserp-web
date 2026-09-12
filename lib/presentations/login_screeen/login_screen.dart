@@ -126,10 +126,10 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
                               controller: passwordTextController,
                               keyboardType: TextInputType.text,
                               obscureText: true,
-                              labelText: "Password",
+                              labelText: "HRIS Password",
                               validator: (value) {
                                 if (value == null || value.isEmpty) {
-                                  return "Please Enter Your Password";
+                                  return "Please Enter Your HRIS Password";
                                 }
                                 return null;
                               },

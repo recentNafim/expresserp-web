@@ -1105,7 +1105,7 @@ class _CompanySelectLoginBodyState
                                           obscureText:
                                           true,
                                           labelText:
-                                          "Password",
+                                          "HRIS Password",
                                           validator:
                                               (value) {
                                             if (value ==
@@ -1113,7 +1113,7 @@ class _CompanySelectLoginBodyState
                                                 value
                                                     .isEmpty) {
                                               return "Please Enter "
-                                                  "Your Password";
+                                                  "Your HRIS Password";
                                             }
 
                                             return null;

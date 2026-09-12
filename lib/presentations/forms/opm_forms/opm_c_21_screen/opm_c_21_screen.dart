@@ -2322,9 +2322,23 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
   String? _modelPath;
   String _modelStatus = 'Checking local AI model...';
 
+  // Fresh install / first-ever model setup always starts with this model.
+  // Keeping an explicit ID means changing the menu order later will not change
+  // the app's first-time default model.
+  static const String _defaultModelId = 'qwen2.5-0.5b';
+
   static const List<_LocalModelOption> _availableModels = [
-    // Qwen3 0.6B is the safest default here: small, Bengali-capable and its
-    // ChatML format is directly supported by llama_flutter_android.
+    _LocalModelOption(
+      id: 'qwen2.5-0.5b',
+      displayName: 'Qwen 2.5 0.5B • Default',
+      fileName: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+      downloadUrl:
+      'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/'
+          'qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true',
+      sizeLabel: '~491 MB',
+      description: 'First-time default • multilingual • lightweight',
+      chatTemplate: 'chatml',
+    ),
     _LocalModelOption(
       id: 'qwen3-0.6b-bn',
       displayName: 'Qwen3 0.6B • Bangla',
@@ -2361,17 +2375,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
       supportsSystemRole: false,
     ),
     _LocalModelOption(
-      id: 'qwen2.5-0.5b',
-      displayName: 'Qwen 2.5 0.5B',
-      fileName: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
-      downloadUrl:
-      'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/'
-          'qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true',
-      sizeLabel: '~491 MB',
-      description: 'Multilingual • lightweight fallback',
-      chatTemplate: 'chatml',
-    ),
-    _LocalModelOption(
       id: 'qwen3-1.7b-bn',
       displayName: 'Qwen3 1.7B • Bangla',
       fileName: 'Qwen_Qwen3-1.7B-Q4_K_M.gguf',
@@ -2397,6 +2400,12 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
 
   late _LocalModelOption _selectedModel;
   final Set<String> _downloadedModelIds = <String>{};
+
+  _LocalModelOption get _defaultModel {
+    return _availableModels.firstWhere(
+          (model) => model.id == _defaultModelId,
+    );
+  }
 
   late final AppConfig _config;
   late final String _baseUrl;
@@ -2462,7 +2471,7 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
   @override
   void initState() {
     super.initState();
-    _selectedModel = _availableModels.first;
+    _selectedModel = _defaultModel;
     WidgetsBinding.instance.addObserver(this);
 
     askTextController = TextEditingController();
@@ -2487,12 +2496,12 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
     _initializeSpeech();
     _loadUserMenu();
 
-    // First page open:
+    // Model startup flow:
     // 1) scan app-private storage for already-downloaded GGUF models
-    // 2) restore the user's last selected model; otherwise use the first
-    //    Bangla-friendly lightweight model
-    // 3) download only when that selected model is missing
-    // 4) load the selected model automatically
+    // 2) if the user has selected a model before, restore that model
+    // 3) on the first-ever run (no selected_model.txt), force Qwen 2.5 0.5B
+    // 4) if the chosen model is missing, download it; otherwise reuse it
+    // 5) load/connect the chosen model automatically
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _refreshDownloadedModels();
 
@@ -2576,18 +2585,26 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
   Future<_LocalModelOption> _readLastSelectedModel() async {
     try {
       final marker = await _selectedModelMarkerFile();
-      if (!await marker.exists()) return _availableModels.first;
+
+      // First-ever AI setup: no previous user choice exists yet.
+      // Force Qwen 2.5 0.5B as the initial model.
+      if (!await marker.exists()) {
+        return _defaultModel;
+      }
 
       final savedId = (await marker.readAsString()).trim();
 
       for (final model in _availableModels) {
-        if (model.id == savedId) return model;
+        if (model.id == savedId) {
+          return model;
+        }
       }
     } catch (e) {
       debugPrint('Could not restore selected model: $e');
     }
 
-    return _availableModels.first;
+    // Invalid/unknown saved ID also falls back safely to Qwen 2.5 0.5B.
+    return _defaultModel;
   }
 
   Future<void> _saveLastSelectedModel(_LocalModelOption model) async {
@@ -4798,4 +4815,3 @@ class ReceivedMessage extends StatelessWidget {
     );
   }
 }
-
