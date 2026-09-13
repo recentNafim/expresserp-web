@@ -1,6 +1,4 @@
 
-
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:llama_flutter_android/llama_flutter_android.dart';
+import 'package:flutter_gpt_engine/flutter_gpt_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
@@ -64,8 +62,6 @@ class _LocalModelOption {
     required this.downloadUrl,
     required this.sizeLabel,
     required this.description,
-    required this.chatTemplate,
-    this.supportsSystemRole = true,
   });
 
   final String id;
@@ -74,14 +70,6 @@ class _LocalModelOption {
   final String downloadUrl;
   final String sizeLabel;
   final String description;
-
-  // Never rely on filename auto-detection for chat formatting. A wrong
-  // template can make llama.cpp stop immediately with zero visible tokens.
-  final String chatTemplate;
-
-  // Gemma chat formatting is more reliable when the system instruction is
-  // merged into the first user turn instead of being sent as a separate role.
-  final bool supportsSystemRole;
 }
 
 
@@ -149,8 +137,22 @@ class _ErpTaskInfo {
 
 class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
     with WidgetsBindingObserver {
-  LlamaController _llama = LlamaController();
-  StreamSubscription<String>? _generationSubscription;
+  late final LocalLlmClient _gpt = LocalLlmClient(
+    config: const LocalLlmConfig(
+      // The real ERP/system instruction is supplied per request so it can
+      // include the logged-in user's name and live task context.
+      systemPrompt: 'You are a helpful Express ERP offline AI assistant.',
+      threads: 4,
+      contextSize: 4096,
+      gpuLayers: null, // auto-detect GPU, package falls back to CPU
+      temperature: 0.60,
+      topP: 0.90,
+      topK: 40,
+      repeatPenalty: 1.15,
+      maxTokens: 384,
+      maxHistoryMessages: 8,
+    ),
+  );
 
   bool _loadingModel = false;
   bool _downloadingModel = false;
@@ -177,7 +179,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
           'qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true',
       sizeLabel: '~491 MB',
       description: 'First-time default • multilingual • lightweight',
-      chatTemplate: 'chatml',
     ),
     _LocalModelOption(
       id: 'qwen3-0.6b-bn',
@@ -188,7 +189,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
           'Qwen_Qwen3-0.6B-Q4_K_M.gguf?download=true',
       sizeLabel: '~484 MB',
       description: 'Bengali + multilingual • recommended',
-      chatTemplate: 'chatml',
     ),
     _LocalModelOption(
       id: 'gemma3-270m-bn',
@@ -199,8 +199,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
           'gemma-3-270m-it-q4_k_m.gguf?download=true',
       sizeLabel: '~253 MB',
       description: 'Bangla + multilingual • fastest',
-      chatTemplate: 'gemma',
-      supportsSystemRole: false,
     ),
     _LocalModelOption(
       id: 'gemma3-1b-bn',
@@ -211,8 +209,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
           'gemma-3-1b-it-Q4_K_M.gguf?download=true',
       sizeLabel: '~806 MB',
       description: 'Bangla + multilingual • balanced',
-      chatTemplate: 'gemma',
-      supportsSystemRole: false,
     ),
     _LocalModelOption(
       id: 'qwen3-1.7b-bn',
@@ -223,7 +219,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
           'Qwen_Qwen3-1.7B-Q4_K_M.gguf?download=true',
       sizeLabel: '~1.28 GB',
       description: 'Bengali + multilingual • best quality here',
-      chatTemplate: 'chatml',
     ),
     _LocalModelOption(
       id: 'qwen2.5-1.5b',
@@ -234,7 +229,6 @@ class _OpmC21ScreenBodyState extends State<OpmC21ScreenBody>
           'qwen2.5-1.5b-instruct-q4_k_m.gguf?download=true',
       sizeLabel: '~1.12 GB',
       description: 'Multilingual • stronger fallback',
-      chatTemplate: 'chatml',
     ),
   ];
 
@@ -1318,73 +1312,29 @@ ${userAskedAboutTasks ? 'The user asked about tasks. Clearly say that no pending
         });
       }
 
-      await _generationSubscription?.cancel();
-      _generationSubscription = null;
-
-      // Model switching must always start from a fresh native controller.
-      try {
-        await _llama.stop();
-      } catch (_) {}
-
-      try {
-        await _llama.dispose();
-      } catch (_) {}
-
-      _llama = LlamaController();
-
-      final gpu = await _llama.detectGpu();
-      final recommendedLayers = gpu.recommendedGpuLayers;
-
-      if (!mounted) return;
-
-      setState(() {
-        _modelStatus = recommendedLayers > 0
-            ? 'Loading ${model.displayName} with GPU acceleration...'
-            : 'Loading ${model.displayName} on CPU...';
-      });
-
-      try {
-        await _llama.loadModel(
-          modelPath: path,
-          threads: 4,
-          contextSize: 4096,
-          gpuLayers: recommendedLayers,
-        );
-      } catch (gpuError, gpuStack) {
-        if (recommendedLayers <= 0) rethrow;
-
-        debugPrint('GPU model load failed: $gpuError');
-        debugPrintStack(stackTrace: gpuStack);
-
-        if (mounted) {
-          setState(() {
-            _modelStatus = 'GPU load failed • retrying on CPU...';
-          });
-        }
-
-        try {
-          await _llama.dispose();
-        } catch (_) {}
-
-        _llama = LlamaController();
-
-        await _llama.loadModel(
-          modelPath: path,
-          threads: 4,
-          contextSize: 4096,
-          gpuLayers: 0,
-        );
-      }
+      // flutter_gpt_engine handles:
+      // - GGUF validation
+      // - stopping the previous generation
+      // - old native controller disposal
+      // - GPU detection
+      // - GPU -> CPU fallback
+      // - native model lifecycle
+      await _gpt.loadModel(
+        path,
+        displayName: model.displayName,
+      );
 
       if (!mounted) return;
 
       setState(() {
         _loadingModel = false;
         _downloadingModel = false;
-        _modelLoaded = true;
+        _modelLoaded = _gpt.isLoaded;
         _downloadProgress = 0;
         _downloadedModelIds.add(model.id);
-        _modelStatus = 'Ready • ${model.displayName} connected';
+        _modelStatus = _gpt.isLoaded
+            ? 'Ready • ${model.displayName} connected'
+            : _gpt.status;
       });
 
       await _saveLastSelectedModel(model);
@@ -1393,12 +1343,6 @@ ${userAskedAboutTasks ? 'The user asked about tasks. Clearly say that no pending
     } catch (e, stackTrace) {
       debugPrint('Express ERP model load error: $e');
       debugPrintStack(stackTrace: stackTrace);
-
-      try {
-        await _llama.dispose();
-      } catch (_) {}
-
-      _llama = LlamaController();
 
       if (!mounted) return;
 
@@ -2607,8 +2551,6 @@ Ask the user to provide the page/menu name more specifically.
     askTextController.clear();
     _lastWords = '';
 
-    final previousMessages = List<_LocalAiMessage>.from(_messages);
-
     // Start a fresh raw-output buffer for this assistant response.
     _rawAssistantBuffer = '';
 
@@ -2622,8 +2564,6 @@ Ask the user to provide the page/menu name more specifically.
     _scrollToBottom();
 
     try {
-      final recentHistory = _cleanRecentHistory(previousMessages);
-
       List<_ErpTaskInfo> loadedTasks = const <_ErpTaskInfo>[];
       String taskContext = '';
 
@@ -2667,49 +2607,11 @@ $text
 $mandatoryTaskTurnInstruction
 ''';
 
-      final chatMessages = <ChatMessage>[];
-
-      if (_selectedModel.supportsSystemRole) {
-        chatMessages.add(
-          ChatMessage(
-            role: 'system',
-            content: runtimeSystemPrompt,
-          ),
-        );
-
-        chatMessages.addAll(
-          recentHistory.map(
-                (message) => ChatMessage(
-              role: message.role,
-              content: message.text,
-            ),
-          ),
-        );
-
-        chatMessages.add(ChatMessage(role: 'user', content: currentUserContent));
-      } else {
-        // Gemma-family templates are safer without a separate system turn.
-        // Put the instruction inside the first/current user content instead.
-        for (final message in recentHistory) {
-          chatMessages.add(
-            ChatMessage(role: message.role, content: message.text),
-          );
-        }
-
-        chatMessages.add(
-          ChatMessage(
-            role: 'user',
-            content: 'INSTRUCTIONS:\n$runtimeSystemPrompt\n\n$currentUserContent',
-          ),
-        );
-      }
-
-      await _llama.clearContext();
-
       final resolvedUserName = _getLoggedUserName();
       debugPrint(
         'AI USER => ${resolvedUserName.isEmpty ? 'Unknown' : resolvedUserName}',
       );
+
       if (shouldLoadTaskData) {
         debugPrint(
           'AI TASK CONTEXT => ${_pendingTasks.length} pending task(s), error=$_taskError',
@@ -2718,121 +2620,94 @@ $mandatoryTaskTurnInstruction
 
       debugPrint(
         'AI GENERATE => model=${_selectedModel.displayName}, '
-            'template=${_selectedModel.chatTemplate}, messages=${chatMessages.length}',
+            'engine=flutter_gpt_engine',
       );
 
-      _generationSubscription = _llama
-          .generateChat(
-        messages: chatMessages,
-        template: _selectedModel.chatTemplate,
-        temperature: 0.60,
-        topP: 0.90,
-        topK: 40,
-        repeatPenalty: 1.15,
-        maxTokens: 384,
-      )
-          .listen(
-            (token) {
-          if (!mounted) return;
+      // flutter_gpt_engine keeps the conversation history internally and
+      // rebuilds the underlying llama.cpp chat context for each generation.
+      // A per-turn systemPrompt is used because ERP task context is dynamic.
+      await for (final token in _gpt.generate(
+        currentUserContent,
+        systemPrompt: runtimeSystemPrompt,
+      )) {
+        if (!mounted) return;
 
-          debugPrint('AI TOKEN => ${token.replaceAll('\n', '\\n')}');
+        debugPrint('AI TOKEN => ${token.replaceAll('\n', '\\n')}');
 
-          // Keep every token internally, but render only the final-answer
-          // portion. <think>/<analysis> content never reaches the chat bubble.
-          _rawAssistantBuffer += token;
-          final visibleAnswer = _finalAnswerOnly(_rawAssistantBuffer);
+        // Keep every token internally, but render only the final-answer
+        // portion. <think>/<analysis> content never reaches the chat bubble.
+        _rawAssistantBuffer += token;
+        final visibleAnswer = _finalAnswerOnly(_rawAssistantBuffer);
 
-          setState(() {
-            if (_messages.isNotEmpty &&
-                _messages.last.role == 'assistant') {
-              _messages.last.text = visibleAnswer;
-            }
-          });
-          _scrollToBottom();
-        },
-        onError: (Object error, StackTrace stackTrace) {
-          debugPrint('Local LLM error: $error');
-          debugPrintStack(stackTrace: stackTrace);
-
-          if (!mounted) return;
-          setState(() {
-            _generating = false;
-            _modelStatus = 'Generation error';
-            if (_messages.isNotEmpty &&
-                _messages.last.role == 'assistant' &&
-                _messages.last.text.trim().isEmpty) {
-              _messages.last.text = 'Error: $error';
-            }
-          });
-          _generationSubscription = null;
-          _showSnackBar('Generation error: $error');
-        },
-        onDone: () {
-          if (!mounted) return;
-
-          // One final cleanup pass after the stream completes.
-          var finalAnswer = _finalAnswerOnly(_rawAssistantBuffer);
-
-          // Small 0.5B / 0.6B models can occasionally ignore a long system
-          // instruction. If this turn was supposed to surface ERP tasks and the
-          // generated answer did not mention them, append a short deterministic
-          // task summary from the real API data. This guarantees the user sees
-          // the pending work instead of another generic greeting.
-          if (shouldLoadTaskData &&
-              _taskError == null &&
-              !_assistantReplyMentionsTaskData(finalAnswer, loadedTasks)) {
-            final fallback =
-            _buildTaskFallbackMessage(text, loadedTasks).trim();
-
-            if (fallback.isNotEmpty) {
-              finalAnswer = finalAnswer.trim().isEmpty
-                  ? fallback
-                  : '${finalAnswer.trim()}\n\n$fallback';
-
-              debugPrint(
-                'AI TASK FALLBACK => appended deterministic task summary',
-              );
-            }
-          }
-
+        setState(() {
           if (_messages.isNotEmpty &&
               _messages.last.role == 'assistant') {
-            _messages.last.text = finalAnswer;
+            _messages.last.text = visibleAnswer;
           }
+        });
 
-          final emptyReply = _messages.isNotEmpty &&
-              _messages.last.role == 'assistant' &&
-              _messages.last.text.trim().isEmpty;
+        _scrollToBottom();
+      }
 
-          setState(() {
-            _generating = false;
-            _modelStatus = emptyReply
-                ? 'Model returned no text'
-                : 'Ready • ${_selectedModel.displayName} connected';
+      if (!mounted) return;
 
-            // Never leave a mysterious empty white bubble in the UI.
-            if (emptyReply) {
-              _messages.last.text =
-              'This model returned an empty response. '
-                  'Please switch to Qwen3 0.6B • Bangla from the 3-dot menu '
-                  'and try again.';
-            }
-          });
+      // One final cleanup pass after the stream completes.
+      var finalAnswer = _finalAnswerOnly(_rawAssistantBuffer);
+
+      // Small 0.5B / 0.6B models can occasionally ignore a long system
+      // instruction. If this turn was supposed to surface ERP tasks and the
+      // generated answer did not mention them, append a short deterministic
+      // task summary from the real API data.
+      if (shouldLoadTaskData &&
+          _taskError == null &&
+          !_assistantReplyMentionsTaskData(finalAnswer, loadedTasks)) {
+        final fallback =
+        _buildTaskFallbackMessage(text, loadedTasks).trim();
+
+        if (fallback.isNotEmpty) {
+          finalAnswer = finalAnswer.trim().isEmpty
+              ? fallback
+              : '${finalAnswer.trim()}\n\n$fallback';
 
           debugPrint(
-            emptyReply
-                ? 'AI DONE => zero visible tokens '
-                '(model=${_selectedModel.displayName}, '
-                'template=${_selectedModel.chatTemplate})'
-                : 'AI DONE => response completed',
+            'AI TASK FALLBACK => appended deterministic task summary',
           );
+        }
+      }
 
-          _generationSubscription = null;
-          _rawAssistantBuffer = '';
-          _scrollToBottom();
-        },
-        cancelOnError: true,
+      if (_messages.isNotEmpty &&
+          _messages.last.role == 'assistant') {
+        _messages.last.text = finalAnswer;
+      }
+
+      final emptyReply = _messages.isNotEmpty &&
+          _messages.last.role == 'assistant' &&
+          _messages.last.text.trim().isEmpty;
+
+      setState(() {
+        _generating = false;
+        _modelStatus = emptyReply
+            ? 'Model returned no text'
+            : 'Ready • ${_selectedModel.displayName} connected';
+
+        // Never leave a mysterious empty white bubble in the UI.
+        if (emptyReply) {
+          _messages.last.text =
+          'This model returned an empty response. '
+              'Please switch to Qwen3 0.6B • Bangla from the 3-dot menu '
+              'and try again.';
+        }
+      });
+
+      debugPrint(
+        emptyReply
+            ? 'AI DONE => zero visible tokens '
+            '(model=${_selectedModel.displayName})'
+            : 'AI DONE => response completed',
       );
+
+      _rawAssistantBuffer = '';
+      _scrollToBottom();
     } catch (e, stackTrace) {
       debugPrint('Express ERP AI error: $e');
       debugPrintStack(stackTrace: stackTrace);
@@ -2854,28 +2729,37 @@ $mandatoryTaskTurnInstruction
 
   Future<void> _stopGeneration() async {
     if (!_generating) return;
-    await _llama.stop();
-    await _generationSubscription?.cancel();
-    _generationSubscription = null;
+
+    await _gpt.stop();
 
     if (!mounted) return;
+
     setState(() {
       _generating = false;
-      _modelStatus = 'Stopped';
+      _modelStatus = _modelLoaded
+          ? 'Ready • ${_selectedModel.displayName} connected'
+          : 'Stopped';
     });
   }
 
   Future<void> _clearChat() async {
-    if (_generating) await _stopGeneration();
+    if (_generating) {
+      await _stopGeneration();
+    }
 
     try {
-      if (_modelLoaded) await _llama.clearContext();
-    } catch (_) {}
+      await _gpt.clearChat();
+    } catch (e) {
+      debugPrint('AI clear chat error: $e');
+    }
 
     if (!mounted) return;
+
     setState(() {
       _messages.clear();
+      _rawAssistantBuffer = '';
       _waitingForWellbeingReply = false;
+      _wellbeingReplyTurnsRemaining = 0;
       _modelStatus = _modelLoaded
           ? 'Ready • ${_selectedModel.displayName} connected'
           : 'Choose a model from the 3-dot menu';
@@ -2925,6 +2809,8 @@ $mandatoryTaskTurnInstruction
   }
 
   void _onSpeechResult(SpeechRecognitionResult result) {
+    if (!mounted) return;
+
     setState(() {
       _lastWords = '$_lastWords${result.recognizedWords} ';
       askTextController.text = _lastWords;
@@ -3241,7 +3127,6 @@ $mandatoryTaskTurnInstruction
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
 
-    _generationSubscription?.cancel();
     _speechToText.stop();
 
     askTextController.removeListener(_onAskTextChanged);
@@ -3251,7 +3136,10 @@ $mandatoryTaskTurnInstruction
     askFocusNode.dispose();
 
     chatScroll.dispose();
-    _llama.dispose();
+
+    // LocalLlmClient.dispose() releases the native engine resources.
+    _gpt.dispose();
+
     super.dispose();
   }
 
