@@ -438,14 +438,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.1"
-  flutter_onnxruntime:
-    dependency: transitive
-    description:
-      name: flutter_onnxruntime
-      sha256: "14cb7872d164d8d2fd52e8137775916ea9d46f67a4100ff11cdc62d41752fe5e"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.8.5"
   flutter_plugin_android_lifecycle:
     dependency: transitive
     description:
@@ -496,14 +488,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.17.3"
-  freezed_annotation:
-    dependency: transitive
-    description:
-      name: freezed_annotation
-      sha256: "7294967ff0a6d98638e7acb774aac3af2550777accd8149c90af5b014e6d44d8"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.0"
   fwfh_cached_network_image:
     dependency: transitive
     description:
@@ -833,7 +817,7 @@ packages:
     source: hosted
     version: "4.0.0"
   llama_flutter_android:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: llama_flutter_android
       sha256: "7f31b242a8a19ad2ee3a7cbf1ed4ac3bb17c19d4e360d19ae1ea24bdd86f5b05"
@@ -904,14 +888,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
-  mobile_rag_engine:
-    dependency: "direct main"
-    description:
-      name: mobile_rag_engine
-      sha256: b7ee7690deb33ddf4c27b5cff7627655eded219029ea0280768ad8e3b7bbbeef
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.20.0"
   mobile_scanner:
     dependency: "direct main"
     description:
@@ -1192,14 +1168,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.2"
-  rag_engine_flutter:
-    dependency: transitive
-    description:
-      name: rag_engine_flutter
-      sha256: f4f3622f68fc741278365b1fd48eaa017362292d4abb23f05de17a2c40365d77
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.19.2"
   record_use:
     dependency: transitive
     description:
