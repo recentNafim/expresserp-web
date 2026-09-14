@@ -52,7 +52,7 @@ dependencies:
 #  llama_flutter_android: ^0.2.6
 #  mobile_rag_engine: ^0.20.0
   flutter_rust_bridge: 2.11.1
-  flutter_gpt_engine: ^0.0.3
+  flutter_gpt_engine: ^0.0.4
 
 dev_dependencies:
   flutter_test:

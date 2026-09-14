@@ -737,7 +737,7 @@ class _SysAdminC9ScreenBodyState
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: CommonAppBar(
-        appBartitle: widget.fromName,
+        appBartitle: "admn9"+widget.fromName,
       ),
       body: SafeArea(
         child: Padding(

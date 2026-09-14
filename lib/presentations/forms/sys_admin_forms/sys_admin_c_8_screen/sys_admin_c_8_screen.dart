@@ -838,7 +838,7 @@ class _SysAdminC8ScreenBodyState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: CommonAppBar(
-        appBartitle: widget.fromName,
+        appBartitle: "admn8"+widget.fromName,
       ),
       body: BlocListener<
           LocatorBloc,

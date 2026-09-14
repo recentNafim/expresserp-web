@@ -394,10 +394,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_gpt_engine
-      sha256: "817a6ff215196ed98c45a0928aed36ee75c322bb91cd4cb48c33865f4b52430f"
+      sha256: c71015edc27aac890389cfbf46a88b7656fa104345a8c966b69fba2d7829122c
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.3"
+    version: "0.0.4"
   flutter_lints:
     dependency: "direct dev"
     description:
