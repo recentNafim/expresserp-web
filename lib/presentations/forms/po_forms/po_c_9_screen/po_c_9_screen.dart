@@ -2487,13 +2487,25 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            "Organization: ${firstItem.organizationCode} (${firstItem.organizationId})",
+            "Organization: ${firstItem.organizationCode}",
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: Colors.black87,
             ),
           ),
+
+
+          // const SizedBox(height: 6),
+          //
+          // Text(
+          //   "vendor: ${firstItem.vendorId}",
+          //   style: const TextStyle(
+          //     fontSize: 13,
+          //     fontWeight: FontWeight.w600,
+          //     color: Colors.black87,
+          //   ),
+          // ),
           const SizedBox(height: 6),
           Text(
             "Return Status: ${_multipleItemGrnListResponse?.returnStatus ?? "-"}",
