@@ -117,18 +117,26 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     _loadDashboard();
   }
 
-  Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
-    final RenderBox button = buttonContext.findRenderObject() as RenderBox;
+
+  Future<void> _showAccountOptionMenu(
+      BuildContext buttonContext,
+      ) async {
+    final RenderBox button =
+    buttonContext.findRenderObject() as RenderBox;
 
     final RenderBox overlay =
-    Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+    Overlay.of(buttonContext)
+        .context
+        .findRenderObject() as RenderBox;
 
-    final Offset buttonPosition = button.localToGlobal(
+    final Offset buttonPosition =
+    button.localToGlobal(
       Offset.zero,
       ancestor: overlay,
     );
 
-    final String? selected = await showMenu<String>(
+    final String? selected =
+    await showMenu<String>(
       context: buttonContext,
       color: appTheme.white,
       shape: RoundedRectangleBorder(
@@ -163,18 +171,19 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             ],
           ),
         ),
+
         PopupMenuItem<String>(
-          value: "switch",
+          value: "notification",
           child: Row(
             children: [
               const Icon(
-                Icons.swap_horiz,
+                Icons.notifications,
                 color: _dashPrimary,
                 size: 22,
               ),
               const SizedBox(width: 10),
               Text(
-                "Switch",
+                "Notifications",
                 style: textTheme.bodyMedium!.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -185,18 +194,110 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       ],
     );
 
-    if (!mounted || selected == null) return;
+    if (!mounted || selected == null) {
+      return;
+    }
 
-    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await Future<void>.delayed(
+      const Duration(milliseconds: 80),
+    );
 
     if (!mounted) return;
 
     if (selected == "logout") {
-      await _logout(switchCompany: false);
-    } else if (selected == "switch") {
-      await _logout(switchCompany: true);
+      await _logout(
+        switchCompany: false,
+      );
+    } else if (selected == "notification") {
+      context.pushNamed(
+        CompanySelectLoginScreen.routeName,
+      );
     }
   }
+
+  // Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
+  //   final RenderBox button = buttonContext.findRenderObject() as RenderBox;
+  //
+  //   final RenderBox overlay =
+  //   Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+  //
+  //   final Offset buttonPosition = button.localToGlobal(
+  //     Offset.zero,
+  //     ancestor: overlay,
+  //   );
+  //
+  //   final String? selected = await showMenu<String>(
+  //     context: buttonContext,
+  //     color: appTheme.white,
+  //     shape: RoundedRectangleBorder(
+  //       borderRadius: BorderRadius.circular(12),
+  //     ),
+  //     position: RelativeRect.fromRect(
+  //       Rect.fromLTWH(
+  //         buttonPosition.dx,
+  //         buttonPosition.dy + button.size.height,
+  //         button.size.width,
+  //         button.size.height,
+  //       ),
+  //       Offset.zero & overlay.size,
+  //     ),
+  //     items: [
+  //       PopupMenuItem<String>(
+  //         value: "logout",
+  //         child: Row(
+  //           children: [
+  //             const Icon(
+  //               Icons.logout,
+  //               color: _dashPrimary,
+  //               size: 20,
+  //             ),
+  //             const SizedBox(width: 10),
+  //             Text(
+  //               "Logout",
+  //               style: textTheme.bodyMedium!.copyWith(
+  //                 fontWeight: FontWeight.bold,
+  //               ),
+  //             ),
+  //           ],
+  //         ),
+  //       ),
+  //       PopupMenuItem<String>(
+  //         value: "Switch",
+  //         child: Row(
+  //           children: [
+  //             const Icon(
+  //               Icons.notifications,
+  //               color: _dashPrimary,
+  //               size: 22,
+  //             ),
+  //             const SizedBox(width: 10),
+  //             Text(
+  //               "Notifications",
+  //               style: textTheme.bodyMedium!.copyWith(
+  //                 fontWeight: FontWeight.bold,
+  //               ),
+  //             ),
+  //           ],
+  //         ),
+  //       ),
+  //     ],
+  //   );
+  //
+  //   if (!mounted || selected == null) return;
+  //
+  //   await Future<void>.delayed(const Duration(milliseconds: 80));
+  //
+  //   if (!mounted) return;
+  //
+  //   if (selected == "logout") {
+  //     await _logout(switchCompany: false);
+  //   } else if (selected == "switch") {
+  //     // await _logout(switchCompany: true);
+  //     context.pushNamed(
+  //        CompanySelectLoginScreen.routeName
+  //     );
+  //   }
+  // }
 
   Future<void> _logout({required bool switchCompany}) async {
     _goCompanySelectAfterLogout = switchCompany;
