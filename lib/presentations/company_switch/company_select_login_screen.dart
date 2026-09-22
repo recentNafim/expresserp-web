@@ -1052,7 +1052,8 @@ import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_39_screen/inv_c_39_screen.dart';
+
+import '../forms/po_forms/po_c_9_screen/po_c_9_screen.dart';
 
 class CompanySelectLoginScreen extends StatelessWidget {
   const CompanySelectLoginScreen({super.key});
@@ -1932,7 +1933,7 @@ class _NotificationBodyState extends State<_NotificationBody> {
 
         onTap: () {
           context.pushNamed(
-            InvC39Screen.routeName,
+            PoC9Screen.routeName,
 
             // InvC39Screen-এর fromName required
             extra: "Notification",
