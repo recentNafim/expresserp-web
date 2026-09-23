@@ -80,6 +80,7 @@ import '../../presentations/forms/inv_forms/inv_c_16_screen/inv_c_16_screen.dart
 import '../../presentations/forms/inv_forms/inv_c_19_screen/inv_c_19_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_20_screen/inv_c_20_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_21_screen/inv_c_21_screen.dart';
+import '../../presentations/forms/inv_forms/inv_c_22_screen/inv_c_22_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_39_screen/inv_c_39_screen.dart';
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
 import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
@@ -906,6 +907,15 @@ class AppNavigation {
         },
       ),
 
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: InvC22Screen.routePath,
+        name: InvC22Screen.routeName,
+        builder: (context, state) {
+          return InvC22Screen(fromName: state.extra as String);
+        },
+      ),
 
 
 
