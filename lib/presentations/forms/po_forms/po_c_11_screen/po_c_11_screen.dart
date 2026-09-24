@@ -1,5 +1,4 @@
 
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -101,9 +100,7 @@ class _POC11ScreenBodyState extends State<POC11ScreenBody> {
       return '$baseUrl/rpro';
     }
 
-// Example:
-// https://e502.sihirbox.com:8072
-// -> https://e502.sihirbox.com:8072/ords/rpro
+// Host-only base URL hole /ords/rpro automatically append hobe.
     return '$baseUrl/ords/rpro';
   }
 
@@ -638,7 +635,7 @@ class _POC11ScreenBodyState extends State<POC11ScreenBody> {
     // THIS IS THE NEW POST API
     // ============================================================
     final Uri uri = Uri.parse(
-      "https://e501.sihirbox.com:8071/ords/rpro/po/Multipule_no_lot_item_grn",
+      "$_baseUrl/po/Multipule_no_lot_item_grn",
     );
 
     final String jsonBody = jsonEncode(requestBody);
@@ -1496,7 +1493,7 @@ class _POC11ScreenBodyState extends State<POC11ScreenBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            "Organization: ${firstItem.organizationCode} (${firstItem.organizationId})",
+            "Organization: ${firstItem.organizationCode}",
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
@@ -2392,4 +2389,3 @@ class MultipleItemGrnPutResult {
     required this.requestStatus,
   });
 }
-

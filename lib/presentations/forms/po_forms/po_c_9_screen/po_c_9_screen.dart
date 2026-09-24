@@ -1,4 +1,5 @@
 //
+//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -64,14 +65,39 @@
 //     super.initState();
 //
 //     _config = getService<AppConfig>();
-//     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+//     _baseUrl = _normalizeRproBaseUrl(_config.baseUrl);
 //
 //     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 //
-//     debugPrint("✅ PO-C-9 DYNAMIC BASE URL => $_baseUrl");
+//     debugPrint("========================================");
+//     debugPrint("✅ PO-C-9 RAW BASE URL   => ${_config.baseUrl}");
+//     debugPrint("✅ PO-C-9 FINAL BASE URL => $_baseUrl");
+//     debugPrint("========================================");
 //
 //     /// Test value chaile uncomment kore test korte paro
-//     /// _receiptNumController.text = "527100030113";
+//     /// _receiptNumController.text = "70516490000002";
+//   }
+//
+//   String _normalizeRproBaseUrl(String rawBaseUrl) {
+//     String baseUrl = rawBaseUrl.trim();
+//
+//     // Remove trailing slash/slashes.
+//     baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), '');
+//
+//     // Already complete ORDS base URL.
+//     if (baseUrl.toLowerCase().endsWith('/ords/rpro')) {
+//       return baseUrl;
+//     }
+//
+//     // If base URL already ends with /ords, only append /rpro.
+//     if (baseUrl.toLowerCase().endsWith('/ords')) {
+//       return '$baseUrl/rpro';
+//     }
+//
+//     // Example:
+//     // https://e502.sihirbox.com:8072
+//     // -> https://e502.sihirbox.com:8072/ords/rpro
+//     return '$baseUrl/ords/rpro';
 //   }
 //
 //   @override
@@ -170,64 +196,101 @@
 //         },
 //       );
 //
-//       debugPrint("Multiple Item GRN List GET API URL: $uri");
+//       debugPrint("==========================================");
+//       debugPrint("✅ Multiple Item GRN List GET API");
+//       debugPrint("✅ URL     => $uri");
+//       debugPrint("✅ Receipt => $receiptNum");
+//       debugPrint("==========================================");
 //
 //       final response = await http.get(
 //         uri,
 //         headers: const {
 //           "Accept": "application/json",
-//           "Content-Type": "application/json",
 //         },
 //       ).timeout(
 //         const Duration(seconds: 30),
 //       );
 //
-//       debugPrint("GET Status Code: ${response.statusCode}");
-//       debugPrint("GET Response Body: ${response.body}");
+//       debugPrint("==========================================");
+//       debugPrint("GET Status Code   => ${response.statusCode}");
+//       debugPrint("GET Response Body => ${response.body}");
+//       debugPrint("==========================================");
 //
 //       if (!mounted) return;
 //
-//       if (response.statusCode == 200) {
-//         final Map<String, dynamic> decodedBody =
-//         jsonDecode(response.body) as Map<String, dynamic>;
-//
-//         final result = MultipleItemGrnListResponse.fromJson(decodedBody);
-//
-//         if (result.statusCode == 200 &&
-//             result.returnStatus.toUpperCase() == "S") {
-//           if (result.items.isEmpty) {
-//             setState(() {
-//               _multipleItemGrnListResponse = result;
-//               _grnItems = [];
-//               _selectedTransactionIds.clear();
-//               _errorMessage = "No item found.";
-//             });
-//           } else {
-//             _createReceivedQtyControllers(result.items);
-//
-//             setState(() {
-//               _multipleItemGrnListResponse = result;
-//               _grnItems = result.items;
-//               _selectedTransactionIds.clear();
-//               _errorMessage = null;
-//             });
-//           }
-//         } else {
-//           setState(() {
-//             _errorMessage = "No data found or invalid response.";
-//           });
-//         }
-//       } else {
+//       if (response.statusCode < 200 || response.statusCode >= 300) {
 //         setState(() {
 //           _errorMessage =
-//           "API Error: ${response.statusCode}\n${response.body}";
+//           "API Error: ${response.statusCode}\n\n"
+//               "URL:\n$uri\n\n"
+//               "Response:\n${response.body}";
 //         });
+//         return;
 //       }
-//     } catch (e) {
+//
+//       dynamic decodedResponse;
+//       try {
+//         decodedResponse = jsonDecode(response.body);
+//       } catch (e) {
+//         setState(() {
+//           _errorMessage =
+//           "Invalid JSON response.\n\n"
+//               "URL:\n$uri\n\n"
+//               "Response:\n${response.body}";
+//         });
+//         return;
+//       }
+//
+//       if (decodedResponse is! Map<String, dynamic>) {
+//         setState(() {
+//           _errorMessage =
+//           "Invalid API response format. Expected JSON object.\n\n"
+//               "URL:\n$uri";
+//         });
+//         return;
+//       }
+//
+//       final result = MultipleItemGrnListResponse.fromJson(decodedResponse);
+//
+//       if (result.statusCode != 200 ||
+//           result.returnStatus.toUpperCase() != "S") {
+//         setState(() {
+//           _multipleItemGrnListResponse = result;
+//           _errorMessage =
+//           "No data found or invalid response.\n\n"
+//               "Body Status Code: ${result.statusCode}\n"
+//               "Return Status: ${result.returnStatus}\n\n"
+//               "Response:\n${response.body}";
+//         });
+//         return;
+//       }
+//
+//       if (result.items.isEmpty) {
+//         setState(() {
+//           _multipleItemGrnListResponse = result;
+//           _grnItems = [];
+//           _selectedTransactionIds.clear();
+//           _errorMessage = "No item found.";
+//         });
+//         return;
+//       }
+//
+//       _createReceivedQtyControllers(result.items);
+//
+//       setState(() {
+//         _multipleItemGrnListResponse = result;
+//         _grnItems = result.items;
+//         _selectedTransactionIds.clear();
+//         _errorMessage = null;
+//       });
+//     } catch (e, stackTrace) {
+//       debugPrint("❌ Multiple Item GRN List GET Error => $e");
+//       debugPrint("$stackTrace");
+//
 //       if (!mounted) return;
 //
 //       setState(() {
-//         _errorMessage = "Something went wrong: $e";
+//         _errorMessage = "Something went wrong:\n$e";
 //       });
 //     } finally {
 //       if (!mounted) return;
@@ -292,7 +355,10 @@
 //           },
 //         );
 //
-//         debugPrint("Multiple Item GRN PUT API URL: $uri");
+//         debugPrint("==========================================");
+//         debugPrint("✅ Multiple Item GRN PUT API");
+//         debugPrint("✅ URL => $uri");
+//         debugPrint("==========================================");
 //
 //         try {
 //           /// Important:
@@ -866,13 +932,25 @@
 //           ),
 //           const SizedBox(height: 6),
 //           Text(
-//             "Organization: ${firstItem.organizationCode} (${firstItem.organizationId})",
+//             "Organization: ${firstItem.organizationCode}",
 //             style: const TextStyle(
 //               fontSize: 13,
 //               fontWeight: FontWeight.w600,
 //               color: Colors.black87,
 //             ),
 //           ),
+//
+//
+//           // const SizedBox(height: 6),
+//           //
+//           // Text(
+//           //   "vendor: ${firstItem.vendorId}",
+//           //   style: const TextStyle(
+//           //     fontSize: 13,
+//           //     fontWeight: FontWeight.w600,
+//           //     color: Colors.black87,
+//           //   ),
+//           // ),
 //           const SizedBox(height: 6),
 //           Text(
 //             "Return Status: ${_multipleItemGrnListResponse?.returnStatus ?? "-"}",
@@ -1154,22 +1232,44 @@
 //                     crossAxisAlignment: CrossAxisAlignment.start,
 //                     children: [
 //                       Text(
-//                         "Transaction ID: ${item.transactionId}",
+//                         item.itemName.trim().isEmpty
+//                             ? "Unknown Item"
+//                             : item.itemName,
+//                         maxLines: 2,
+//                         overflow: TextOverflow.ellipsis,
 //                         style: const TextStyle(
 //                           fontSize: 15,
 //                           fontWeight: FontWeight.w800,
 //                           color: Colors.black87,
 //                         ),
 //                       ),
-//                       const SizedBox(height: 4),
+//                       const SizedBox(height: 5),
 //                       Text(
-//                         "PO Line ID: ${item.poLineId}",
+//                         "Item Code: ${item.itemCode.trim().isEmpty ? "-" : item.itemCode}",
 //                         style: const TextStyle(
 //                           fontSize: 12.5,
 //                           fontWeight: FontWeight.w600,
 //                           color: Colors.black54,
 //                         ),
 //                       ),
+//                       const SizedBox(height: 3),
+//                       Text(
+//                         "PO Number: ${item.poNumber.trim().isEmpty ? "-" : item.poNumber}",
+//                         style: const TextStyle(
+//                           fontSize: 12.5,
+//                           fontWeight: FontWeight.w700,
+//                           color: Color(0xff1E5AA8),
+//                         ),
+//                       ),
+//                       // const SizedBox(height: 3),
+//                       // Text(
+//                       //   "Transaction ID: ${item.transactionId}",
+//                       //   style: const TextStyle(
+//                       //     fontSize: 11.5,
+//                       //     fontWeight: FontWeight.w600,
+//                       //     color: Colors.black45,
+//                       //   ),
+//                       // ),
 //                     ],
 //                   ),
 //                 ),
@@ -1203,16 +1303,14 @@
 //             ],
 //           ),
 //           const SizedBox(height: 12),
-//           _buildInfoRow("PO Header ID", item.poHeaderId.toString()),
-//           _buildInfoRow("Line Location", item.poLineLocationId.toString()),
-//           _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
-//           _buildInfoRow("Vendor ID", item.vendorId.toString()),
+//           // _buildInfoRow("Line Location", item.poLineLocationId.toString()),
+//           // _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
+//           // _buildInfoRow("Vendor ID", item.vendorId.toString()),
 //           _buildInfoRow("Operating Unit", item.operatingUnitId.toString()),
 //           _buildInfoRow(
 //             "Organization",
 //             "${item.organizationCode} (${item.organizationId})",
 //           ),
-//           _buildInfoRow("Inspection", item.inspectionRequiredFlag),
 //           _buildInfoRow("Transaction Type", item.transactionType),
 //         ],
 //       ),
@@ -1405,6 +1503,9 @@
 //   final int transactionId;
 //   final int poHeaderId;
 //   final int poLineId;
+//   final String itemName;
+//   final String itemCode;
+//   final String poNumber;
 //   final num quantity;
 //   final String unitOfMeasure;
 //   final int poLineLocationId;
@@ -1420,6 +1521,9 @@
 //     required this.transactionId,
 //     required this.poHeaderId,
 //     required this.poLineId,
+//     required this.itemName,
+//     required this.itemCode,
+//     required this.poNumber,
 //     required this.quantity,
 //     required this.unitOfMeasure,
 //     required this.poLineLocationId,
@@ -1434,21 +1538,107 @@
 //
 //   factory MultipleItemGrnListItem.fromJson(Map<String, dynamic> json) {
 //     return MultipleItemGrnListItem(
-//       transactionId: _asInt(json["transaction_id"]),
-//       poHeaderId: _asInt(json["po_header_id"]),
-//       poLineId: _asInt(json["po_line_id"]),
-//       quantity: _asNum(json["quantity"]),
-//       unitOfMeasure: json["unit_of_measure"]?.toString() ?? "",
-//       poLineLocationId: _asInt(json["po_line_location_id"]),
-//       poDistributionId: _asInt(json["po_distribution_id"]),
-//       vendorId: _asInt(json["vendor_id"]),
-//       operatingUnitId: _asInt(json["operating_unit_id"]),
-//       organizationId: _asInt(json["organization_id"]),
-//       organizationCode: json["organization_code"]?.toString() ?? "",
-//       inspectionRequiredFlag:
-//       json["inspection_required_flag"]?.toString() ?? "",
-//       transactionType: json["transaction_type"]?.toString() ?? "",
+//       transactionId: _asInt(_valueByKeys(json, [
+//         "transaction_id",
+//         "transactionId",
+//       ])),
+//       poHeaderId: _asInt(_valueByKeys(json, [
+//         "po_header_id",
+//         "poHeaderId",
+//       ])),
+//       poLineId: _asInt(_valueByKeys(json, [
+//         "po_line_id",
+//         "poLineId",
+//       ])),
+//       itemName: _asString(_valueByKeys(json, [
+//         "item_name",
+//         "itemName",
+//         "item_description",
+//       ])),
+//       itemCode: _asString(_valueByKeys(json, [
+//         "item_code",
+//         "itemCode",
+//         "item_number",
+//       ])),
+//       poNumber: _asString(_valueByKeys(json, [
+//         "po_number",
+//         "po_num",
+//         "po_no",
+//         "poNumber",
+//       ])),
+//       quantity: _asNum(_valueByKeys(json, [
+//         "quantity",
+//         "qty",
+//       ])),
+//       unitOfMeasure: _asString(_valueByKeys(json, [
+//         "unit_of_measure",
+//         "uom",
+//         "unitOfMeasure",
+//       ])),
+//       poLineLocationId: _asInt(_valueByKeys(json, [
+//         "po_line_location_id",
+//         "poLineLocationId",
+//       ])),
+//       poDistributionId: _asInt(_valueByKeys(json, [
+//         "po_distribution_id",
+//         "poDistributionId",
+//       ])),
+//       vendorId: _asInt(_valueByKeys(json, [
+//         "vendor_id",
+//         "vendorId",
+//       ])),
+//       operatingUnitId: _asInt(_valueByKeys(json, [
+//         "operating_unit_id",
+//         "operatingUnitId",
+//       ])),
+//       organizationId: _asInt(_valueByKeys(json, [
+//         "organization_id",
+//         "organizationId",
+//       ])),
+//       organizationCode: _asString(_valueByKeys(json, [
+//         "organization_code",
+//         "organizationCode",
+//       ])),
+//       inspectionRequiredFlag: _asString(_valueByKeys(json, [
+//         "inspection_required_flag",
+//         "inspectionRequiredFlag",
+//       ])),
+//       transactionType: _asString(_valueByKeys(json, [
+//         "transaction_type",
+//         "transactionType",
+//       ])),
 //     );
+//   }
+//
+//   /// API response-er key uppercase/lowercase/mixed-case holeo value ber kore.
+//   /// Example: item_name / ITEM_NAME / Item_Name sob support korbe.
+//   static dynamic _valueByKeys(
+//       Map<String, dynamic> json,
+//       List<String> possibleKeys,
+//       ) {
+//     for (final key in possibleKeys) {
+//       if (json.containsKey(key) && json[key] != null) {
+//         return json[key];
+//       }
+//     }
+//
+//     final Map<String, dynamic> lowerCaseMap = {
+//       for (final entry in json.entries) entry.key.toLowerCase(): entry.value,
+//     };
+//
+//     for (final key in possibleKeys) {
+//       final value = lowerCaseMap[key.toLowerCase()];
+//       if (value != null) {
+//         return value;
+//       }
+//     }
+//
+//     return null;
+//   }
+//
+//   static String _asString(dynamic value) {
+//     if (value == null) return "";
+//     return value.toString().trim();
 //   }
 //
 //   static int _asInt(dynamic value) {
@@ -1492,9 +1682,6 @@
 
 
 
-
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1503,9 +1690,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_data/models/depot_model.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
 class PoC9Screen extends StatelessWidget {
@@ -1544,6 +1733,18 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
 
   late UserInfoModel loggedUser;
 
+  // Logged-in user organization list
+  List<DepotModel> _organizationList = [];
+  DepotModel? _selectedOrganization;
+  bool _isLoadingOrganization = false;
+  String? _organizationError;
+
+  // Receipt numbers loaded organization-wise from Multiple_Item_GRN_List2
+  List<String> _receiptNumberList = [];
+  String? _selectedReceiptNumber;
+  bool _isLoadingReceiptNumbers = false;
+  String? _receiptNumberError;
+
   bool _isLoading = false;
   bool _isSubmitting = false;
 
@@ -1563,6 +1764,8 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
     _baseUrl = _normalizeRproBaseUrl(_config.baseUrl);
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+
+    _fetchUserOrgList();
 
     debugPrint("========================================");
     debugPrint("✅ PO-C-9 RAW BASE URL   => ${_config.baseUrl}");
@@ -1593,6 +1796,318 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
     // https://e502.sihirbox.com:8072
     // -> https://e502.sihirbox.com:8072/ords/rpro
     return '$baseUrl/ords/rpro';
+  }
+
+  Future<void> _fetchUserOrgList() async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingOrganization = true;
+      _organizationError = null;
+      _organizationList = [];
+      _selectedOrganization = null;
+
+      _receiptNumberList = [];
+      _selectedReceiptNumber = null;
+      _receiptNumberError = null;
+      _receiptNumController.clear();
+    });
+
+    try {
+      final uri = Uri.parse("$_baseUrl/batch/userorgs");
+
+      debugPrint("==========================================");
+      debugPrint("✅ USER ORGANIZATION POST API");
+      debugPrint("✅ URL     => $uri");
+      debugPrint("✅ USER ID => ${loggedUser.userId}");
+      debugPrint("==========================================");
+
+      final response = await http.post(
+        uri,
+        headers: const {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: jsonEncode({
+          "userid": loggedUser.userId,
+        }),
+      ).timeout(
+        const Duration(seconds: 30),
+      );
+
+      final body = utf8.decode(response.bodyBytes).trim();
+
+      debugPrint("ORG Status Code   => ${response.statusCode}");
+      debugPrint("ORG Response Body => $body");
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          "Organization API failed: HTTP ${response.statusCode}",
+        );
+      }
+
+      final dynamic decodedResponse;
+      try {
+        decodedResponse = jsonDecode(body);
+      } catch (_) {
+        throw Exception("Invalid Organization API JSON response");
+      }
+
+      if (decodedResponse is! Map) {
+        throw Exception("Invalid Organization API response format");
+      }
+
+      final map = Map<String, dynamic>.from(decodedResponse);
+      final rawList = map["user_orgs"];
+
+      if (rawList is! List) {
+        throw Exception("user_orgs not found in response");
+      }
+
+      final organizations = rawList
+          .whereType<Map>()
+          .map(
+            (e) => DepotModel.fromJson(
+          Map<String, dynamic>.from(e),
+        ),
+      )
+          .toList()
+        ..sort(
+              (a, b) => a.organizationName.compareTo(b.organizationName),
+        );
+
+      if (!mounted) return;
+
+      DepotModel? autoSelectedOrganization;
+
+      setState(() {
+        _organizationList = organizations;
+
+        // User-er only one organization thakle auto select korbe.
+        if (_organizationList.length == 1) {
+          autoSelectedOrganization = _organizationList.first;
+          _selectedOrganization = autoSelectedOrganization;
+        }
+      });
+
+      // Single organization hole receipt list-o automatically load hobe.
+      if (autoSelectedOrganization != null) {
+        await _fetchReceiptNumberList(autoSelectedOrganization!);
+      }
+    } catch (e, stackTrace) {
+      debugPrint("❌ Organization List Error => $e");
+      debugPrint("$stackTrace");
+
+      if (!mounted) return;
+
+      setState(() {
+        _organizationList = [];
+        _selectedOrganization = null;
+        _organizationError = e.toString().replaceFirst("Exception: ", "");
+
+        _receiptNumberList = [];
+        _selectedReceiptNumber = null;
+        _receiptNumberError = null;
+        _receiptNumController.clear();
+      });
+    } finally {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingOrganization = false;
+      });
+    }
+  }
+
+  String _normalizeJsonKey(String key) {
+    return key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  }
+
+  bool _isReceiptNumberKey(String key) {
+    final normalized = _normalizeJsonKey(key);
+    return normalized == 'receiptnum' ||
+        normalized == 'receiptnumber' ||
+        normalized == 'receiptno' ||
+        normalized == 'receipt';
+  }
+
+  /// Multiple_Item_GRN_List2 response-er wrapper/key change holeo
+  /// common receipt-number key gulo theke value ber korbe.
+  List<String> _extractReceiptNumbers(dynamic decoded) {
+    final result = <String>[];
+    final seen = <String>{};
+
+    void addValue(dynamic value) {
+      if (value == null || value is Map || value is List) return;
+
+      final receipt = value.toString().trim();
+      if (receipt.isEmpty || receipt.toLowerCase() == 'null') return;
+
+      if (seen.add(receipt)) {
+        result.add(receipt);
+      }
+    }
+
+    void scan(dynamic value, {bool scalarListIsReceiptList = false}) {
+      if (value is Map) {
+        for (final entry in value.entries) {
+          final key = entry.key.toString();
+          final normalizedKey = _normalizeJsonKey(key);
+          final entryValue = entry.value;
+
+          if (_isReceiptNumberKey(key)) {
+            if (entryValue is List) {
+              for (final v in entryValue) {
+                addValue(v);
+              }
+            } else {
+              addValue(entryValue);
+            }
+          }
+
+          final bool receiptWrapper =
+              normalizedKey.contains('receipt') && entryValue is List;
+
+          scan(
+            entryValue,
+            scalarListIsReceiptList: receiptWrapper,
+          );
+        }
+        return;
+      }
+
+      if (value is List) {
+        final bool allScalar = value.every(
+              (e) => e == null || (e is! Map && e is! List),
+        );
+
+        if (scalarListIsReceiptList && allScalar) {
+          for (final item in value) {
+            addValue(item);
+          }
+          return;
+        }
+
+        for (final item in value) {
+          scan(item);
+        }
+      }
+    }
+
+    // Root direct scalar-list response-o support korbe.
+    if (decoded is List &&
+        decoded.every((e) => e == null || (e is! Map && e is! List))) {
+      for (final item in decoded) {
+        addValue(item);
+      }
+    } else {
+      scan(decoded);
+    }
+
+    return result;
+  }
+
+  Future<void> _fetchReceiptNumberList(DepotModel organization) async {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoadingReceiptNumbers = true;
+      _receiptNumberError = null;
+      _receiptNumberList = [];
+      _selectedReceiptNumber = null;
+      _receiptNumController.clear();
+      _clearLoadedGrnData();
+    });
+
+    try {
+      // Receipt dropdown API now uses the page's dynamic ORDS base URL.
+      final uri = Uri.parse(
+        "$_baseUrl/po/Multiple_Item_GRN_List2",
+      ).replace(
+        queryParameters: {
+          "p_organization_id": organization.organizationId.toString(),
+        },
+      );
+
+      debugPrint("==========================================");
+      debugPrint("✅ RECEIPT NUMBER LIST GET API");
+      debugPrint("✅ URL      => $uri");
+      debugPrint("✅ ORG ID   => ${organization.organizationId}");
+      debugPrint("✅ ORG CODE => ${organization.organizationCode}");
+      debugPrint("==========================================");
+
+      final response = await http.get(
+        uri,
+        headers: const {
+          "Accept": "application/json",
+        },
+      ).timeout(
+        const Duration(seconds: 30),
+      );
+
+      final body = utf8.decode(response.bodyBytes).trim();
+
+      debugPrint("RECEIPT LIST Status Code   => ${response.statusCode}");
+      debugPrint("RECEIPT LIST Response Body => $body");
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          "Receipt Number API failed: HTTP ${response.statusCode}",
+        );
+      }
+
+      dynamic decodedResponse;
+      try {
+        decodedResponse = jsonDecode(body);
+      } catch (_) {
+        throw Exception("Invalid Receipt Number API JSON response");
+      }
+
+      final receiptNumbers = _extractReceiptNumbers(decodedResponse);
+
+      if (!mounted) return;
+
+      setState(() {
+        _receiptNumberList = receiptNumbers;
+
+        if (_receiptNumberList.length == 1) {
+          _selectedReceiptNumber = _receiptNumberList.first;
+          _receiptNumController.text = _selectedReceiptNumber!;
+        }
+
+        if (_receiptNumberList.isEmpty) {
+          _receiptNumberError =
+          "No Receipt Number found for ${organization.organizationCode}";
+        }
+      });
+    } catch (e, stackTrace) {
+      debugPrint("❌ Receipt Number List Error => $e");
+      debugPrint("$stackTrace");
+
+      if (!mounted) return;
+
+      setState(() {
+        _receiptNumberList = [];
+        _selectedReceiptNumber = null;
+        _receiptNumController.clear();
+        _receiptNumberError = e.toString().replaceFirst("Exception: ", "");
+      });
+    } finally {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoadingReceiptNumbers = false;
+      });
+    }
+  }
+
+  void _clearLoadedGrnData() {
+    _clearReceivedQtyControllers();
+    _errorMessage = null;
+    _loadedReceiptNum = null;
+    _multipleItemGrnListResponse = null;
+    _grnItems = [];
+    _selectedTransactionIds.clear();
   }
 
   @override
@@ -1665,11 +2180,37 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
   }
 
   Future<void> _getMultipleItemGrnList() async {
+    if (_isLoadingOrganization) {
+      _showSnackBar("Organization list is still loading");
+      return;
+    }
+
     if (!_loadFormKey.currentState!.validate()) return;
+
+    if (_selectedOrganization == null) {
+      _showSnackBar("Please Select Organization");
+      return;
+    }
 
     FocusScope.of(context).unfocus();
 
-    final String receiptNum = _receiptNumController.text.trim();
+    final String receiptNum =
+    (_selectedReceiptNumber ?? _receiptNumController.text).trim();
+
+    if (receiptNum.isEmpty) {
+      _showSnackBar("Please Select Receipt Number");
+      return;
+    }
+
+    final selectedOrganization = _selectedOrganization!;
+
+    debugPrint("==========================================");
+    debugPrint("✅ LOAD GRN WITH SELECTED ORGANIZATION");
+    debugPrint("ORG ID   => ${selectedOrganization.organizationId}");
+    debugPrint("ORG CODE => ${selectedOrganization.organizationCode}");
+    debugPrint("ORG NAME => ${selectedOrganization.organizationName}");
+    debugPrint("RECEIPT  => $receiptNum");
+    debugPrint("==========================================");
 
     _clearReceivedQtyControllers();
 
@@ -2274,6 +2815,243 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
     }).toList();
   }
 
+  Widget _buildOrganizationDropdown() {
+    if (_isLoadingOrganization) {
+      return Container(
+        width: double.infinity,
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xffF7F9FC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                "Loading Organization...",
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CustomDropdownSearch<DepotModel>(
+          hintText: "Select Organization",
+          value: _selectedOrganization,
+          enabled: !_isSubmitting &&
+              !_isLoading &&
+              _organizationList.isNotEmpty,
+          items: _organizationList,
+          onChanged: (value) async {
+            if (value == null) return;
+
+            setState(() {
+              _selectedOrganization = value;
+
+              _receiptNumberList = [];
+              _selectedReceiptNumber = null;
+              _receiptNumberError = null;
+              _receiptNumController.clear();
+
+              _clearLoadedGrnData();
+            });
+
+            debugPrint("==========================================");
+            debugPrint("✅ SELECTED ORGANIZATION");
+            debugPrint("ORG ID   => ${value.organizationId}");
+            debugPrint("ORG CODE => ${value.organizationCode}");
+            debugPrint("ORG NAME => ${value.organizationName}");
+            debugPrint("==========================================");
+
+            await _fetchReceiptNumberList(value);
+          },
+          validator: (value) {
+            if (value == null) {
+              return "Please Select Organization";
+            }
+            return null;
+          },
+        ),
+        if (_organizationError != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.error_outline,
+                color: Colors.red,
+                size: 17,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _organizationError!,
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: _fetchUserOrgList,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    "Retry",
+                    style: TextStyle(
+                      color: Color(0xff1E5AA8),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildReceiptNumberDropdown() {
+    if (_selectedOrganization == null) {
+      return CustomDropdownSearch<String>(
+        hintText: "Select Organization First",
+        value: null,
+        enabled: false,
+        items: const <String>[],
+        onChanged: (_) {},
+        validator: (_) {
+          if (_selectedOrganization != null) {
+            return "Please Select Receipt Number";
+          }
+          return null;
+        },
+      );
+    }
+
+    if (_isLoadingReceiptNumbers) {
+      return Container(
+        width: double.infinity,
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xffF7F9FC),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                "Loading Receipt Numbers...",
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CustomDropdownSearch<String>(
+          hintText: "Select Receipt Number",
+          value: _selectedReceiptNumber,
+          enabled: !_isSubmitting &&
+              !_isLoading &&
+              !_isLoadingOrganization &&
+              _receiptNumberList.isNotEmpty,
+          items: _receiptNumberList,
+          onChanged: (value) {
+            if (value == null) return;
+
+            setState(() {
+              _selectedReceiptNumber = value;
+              _receiptNumController.text = value;
+              _clearLoadedGrnData();
+            });
+
+            debugPrint("==========================================");
+            debugPrint("✅ SELECTED RECEIPT NUMBER => $value");
+            debugPrint("==========================================");
+          },
+          validator: (value) {
+            if (_selectedOrganization != null && value == null) {
+              return "Please Select Receipt Number";
+            }
+            return null;
+          },
+        ),
+        if (_receiptNumberError != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(
+                Icons.error_outline,
+                color: Colors.red,
+                size: 17,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _receiptNumberError!,
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (_selectedOrganization != null) ...[
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () {
+                    _fetchReceiptNumberList(_selectedOrganization!);
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      "Retry",
+                      style: TextStyle(
+                        color: Color(0xff1E5AA8),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildLoadForm() {
     return Form(
       key: _loadFormKey,
@@ -2303,71 +3081,20 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
               ),
             ),
             const SizedBox(height: 16),
-            TextFormField(
-              controller: _receiptNumController,
-              enabled: !_isSubmitting,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-              ],
-              decoration: InputDecoration(
-                labelText: "Receipt Number",
-                hintText: "Example: 527100030113",
-                filled: true,
-                fillColor: const Color(0xffF7F9FC),
-                prefixIcon: const Icon(Icons.receipt_long),
-                suffixIcon: _receiptNumController.text.trim().isNotEmpty
-                    ? IconButton(
-                  onPressed: _isSubmitting
-                      ? null
-                      : () {
-                    _receiptNumController.clear();
-                    _clearReceivedQtyControllers();
-
-                    setState(() {
-                      _errorMessage = null;
-                      _loadedReceiptNum = null;
-                      _multipleItemGrnListResponse = null;
-                      _grnItems = [];
-                      _selectedTransactionIds.clear();
-                    });
-                  },
-                  icon: const Icon(Icons.clear),
-                )
-                    : null,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: Colors.grey.shade300,
-                  ),
-                ),
-              ),
-              onChanged: (_) {
-                setState(() {});
-              },
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return "Receipt Number required";
-                }
-                return null;
-              },
-              onFieldSubmitted: (_) {
-                if (!_isLoading && !_isSubmitting) {
-                  _getMultipleItemGrnList();
-                }
-              },
-            ),
+            _buildOrganizationDropdown(),
+            const SizedBox(height: 16),
+            _buildReceiptNumberDropdown(),
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: ElevatedButton.icon(
-                onPressed:
-                (_isLoading || _isSubmitting) ? null : _getMultipleItemGrnList,
+                onPressed: (_isLoading ||
+                    _isSubmitting ||
+                    _isLoadingOrganization ||
+                    _isLoadingReceiptNumbers)
+                    ? null
+                    : _getMultipleItemGrnList,
                 icon: _isLoading
                     ? const SizedBox(
                   height: 20,
@@ -2427,13 +3154,25 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
           ),
           const SizedBox(height: 6),
           Text(
-            "Organization: ${firstItem.organizationCode} (${firstItem.organizationId})",
+            "Organization: ${firstItem.organizationCode}",
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: Colors.black87,
             ),
           ),
+
+
+          // const SizedBox(height: 6),
+          //
+          // Text(
+          //   "vendor: ${firstItem.vendorId}",
+          //   style: const TextStyle(
+          //     fontSize: 13,
+          //     fontWeight: FontWeight.w600,
+          //     color: Colors.black87,
+          //   ),
+          // ),
           const SizedBox(height: 6),
           Text(
             "Return Status: ${_multipleItemGrnListResponse?.returnStatus ?? "-"}",
@@ -2715,22 +3454,44 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        "Transaction ID: ${item.transactionId}",
+                        item.itemName.trim().isEmpty
+                            ? "Unknown Item"
+                            : item.itemName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                           color: Colors.black87,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       Text(
-                        "PO Line ID: ${item.poLineId}",
+                        "Item Code: ${item.itemCode.trim().isEmpty ? "-" : item.itemCode}",
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: Colors.black54,
                         ),
                       ),
+                      const SizedBox(height: 3),
+                      Text(
+                        "PO Number: ${item.poNumber.trim().isEmpty ? "-" : item.poNumber}",
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xff1E5AA8),
+                        ),
+                      ),
+                      // const SizedBox(height: 3),
+                      // Text(
+                      //   "Transaction ID: ${item.transactionId}",
+                      //   style: const TextStyle(
+                      //     fontSize: 11.5,
+                      //     fontWeight: FontWeight.w600,
+                      //     color: Colors.black45,
+                      //   ),
+                      // ),
                     ],
                   ),
                 ),
@@ -2764,16 +3525,14 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
             ],
           ),
           const SizedBox(height: 12),
-          _buildInfoRow("PO Header ID", item.poHeaderId.toString()),
-          _buildInfoRow("Line Location", item.poLineLocationId.toString()),
-          _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
-          _buildInfoRow("Vendor ID", item.vendorId.toString()),
+          // _buildInfoRow("Line Location", item.poLineLocationId.toString()),
+          // _buildInfoRow("Distribution ID", item.poDistributionId.toString()),
+          // _buildInfoRow("Vendor ID", item.vendorId.toString()),
           _buildInfoRow("Operating Unit", item.operatingUnitId.toString()),
           _buildInfoRow(
             "Organization",
             "${item.organizationCode} (${item.organizationId})",
           ),
-          _buildInfoRow("Inspection", item.inspectionRequiredFlag),
           _buildInfoRow("Transaction Type", item.transactionType),
         ],
       ),
@@ -2966,6 +3725,9 @@ class MultipleItemGrnListItem {
   final int transactionId;
   final int poHeaderId;
   final int poLineId;
+  final String itemName;
+  final String itemCode;
+  final String poNumber;
   final num quantity;
   final String unitOfMeasure;
   final int poLineLocationId;
@@ -2981,6 +3743,9 @@ class MultipleItemGrnListItem {
     required this.transactionId,
     required this.poHeaderId,
     required this.poLineId,
+    required this.itemName,
+    required this.itemCode,
+    required this.poNumber,
     required this.quantity,
     required this.unitOfMeasure,
     required this.poLineLocationId,
@@ -2995,21 +3760,107 @@ class MultipleItemGrnListItem {
 
   factory MultipleItemGrnListItem.fromJson(Map<String, dynamic> json) {
     return MultipleItemGrnListItem(
-      transactionId: _asInt(json["transaction_id"]),
-      poHeaderId: _asInt(json["po_header_id"]),
-      poLineId: _asInt(json["po_line_id"]),
-      quantity: _asNum(json["quantity"]),
-      unitOfMeasure: json["unit_of_measure"]?.toString() ?? "",
-      poLineLocationId: _asInt(json["po_line_location_id"]),
-      poDistributionId: _asInt(json["po_distribution_id"]),
-      vendorId: _asInt(json["vendor_id"]),
-      operatingUnitId: _asInt(json["operating_unit_id"]),
-      organizationId: _asInt(json["organization_id"]),
-      organizationCode: json["organization_code"]?.toString() ?? "",
-      inspectionRequiredFlag:
-      json["inspection_required_flag"]?.toString() ?? "",
-      transactionType: json["transaction_type"]?.toString() ?? "",
+      transactionId: _asInt(_valueByKeys(json, [
+        "transaction_id",
+        "transactionId",
+      ])),
+      poHeaderId: _asInt(_valueByKeys(json, [
+        "po_header_id",
+        "poHeaderId",
+      ])),
+      poLineId: _asInt(_valueByKeys(json, [
+        "po_line_id",
+        "poLineId",
+      ])),
+      itemName: _asString(_valueByKeys(json, [
+        "item_name",
+        "itemName",
+        "item_description",
+      ])),
+      itemCode: _asString(_valueByKeys(json, [
+        "item_code",
+        "itemCode",
+        "item_number",
+      ])),
+      poNumber: _asString(_valueByKeys(json, [
+        "po_number",
+        "po_num",
+        "po_no",
+        "poNumber",
+      ])),
+      quantity: _asNum(_valueByKeys(json, [
+        "quantity",
+        "qty",
+      ])),
+      unitOfMeasure: _asString(_valueByKeys(json, [
+        "unit_of_measure",
+        "uom",
+        "unitOfMeasure",
+      ])),
+      poLineLocationId: _asInt(_valueByKeys(json, [
+        "po_line_location_id",
+        "poLineLocationId",
+      ])),
+      poDistributionId: _asInt(_valueByKeys(json, [
+        "po_distribution_id",
+        "poDistributionId",
+      ])),
+      vendorId: _asInt(_valueByKeys(json, [
+        "vendor_id",
+        "vendorId",
+      ])),
+      operatingUnitId: _asInt(_valueByKeys(json, [
+        "operating_unit_id",
+        "operatingUnitId",
+      ])),
+      organizationId: _asInt(_valueByKeys(json, [
+        "organization_id",
+        "organizationId",
+      ])),
+      organizationCode: _asString(_valueByKeys(json, [
+        "organization_code",
+        "organizationCode",
+      ])),
+      inspectionRequiredFlag: _asString(_valueByKeys(json, [
+        "inspection_required_flag",
+        "inspectionRequiredFlag",
+      ])),
+      transactionType: _asString(_valueByKeys(json, [
+        "transaction_type",
+        "transactionType",
+      ])),
     );
+  }
+
+  /// API response-er key uppercase/lowercase/mixed-case holeo value ber kore.
+  /// Example: item_name / ITEM_NAME / Item_Name sob support korbe.
+  static dynamic _valueByKeys(
+      Map<String, dynamic> json,
+      List<String> possibleKeys,
+      ) {
+    for (final key in possibleKeys) {
+      if (json.containsKey(key) && json[key] != null) {
+        return json[key];
+      }
+    }
+
+    final Map<String, dynamic> lowerCaseMap = {
+      for (final entry in json.entries) entry.key.toLowerCase(): entry.value,
+    };
+
+    for (final key in possibleKeys) {
+      final value = lowerCaseMap[key.toLowerCase()];
+      if (value != null) {
+        return value;
+      }
+    }
+
+    return null;
+  }
+
+  static String _asString(dynamic value) {
+    if (value == null) return "";
+    return value.toString().trim();
   }
 
   static int _asInt(dynamic value) {
@@ -3045,5 +3896,4 @@ class MultipleItemGrnPutResult {
     required this.requestStatus,
   });
 }
-
 

@@ -85,7 +85,7 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.pranrfl.express_erp"
     compileSdk = 36
-    ndkVersion = "26.3.11579264"
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         coreLibraryDesugaringEnabled true
@@ -99,7 +99,7 @@ android {
 
     defaultConfig {
         applicationId = "com.pranrfl.express_erp"
-        minSdk = 23
+        minSdkVersion = 26//flutter.minSdkVersion
         targetSdk = 36//flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

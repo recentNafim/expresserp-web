@@ -80,6 +80,7 @@ import '../../presentations/forms/inv_forms/inv_c_16_screen/inv_c_16_screen.dart
 import '../../presentations/forms/inv_forms/inv_c_19_screen/inv_c_19_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_20_screen/inv_c_20_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_21_screen/inv_c_21_screen.dart';
+import '../../presentations/forms/inv_forms/inv_c_22_screen/inv_c_22_screen.dart';
 import '../../presentations/forms/inv_forms/inv_c_39_screen/inv_c_39_screen.dart';
 import '../../presentations/forms/om_forms/om_c_10_screen/om_c_10_screen.dart';
 import '../../presentations/forms/om_forms/om_c_11_screen/om_c_11_screen.dart';
@@ -97,8 +98,10 @@ import '../../presentations/forms/opm_forms/opm_c_44_screen/opm_c_44_screen.dart
 import '../../presentations/forms/opm_forms/opm_c_45_screen/opm_c_45_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_46_screen/opm_c_46_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_47_screen/opm_c_47_screen.dart';
+import '../../presentations/forms/opm_forms/opm_c_48_screen/opm_c_48_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_49_screen/opm_c_49_screen.dart';
 import '../../presentations/forms/opm_forms/opm_c_50_screen/opm_c_50_screen.dart';
+import '../../presentations/forms/opm_forms/opm_c_51_screen/opm_c_51_screen.dart';
 import '../../presentations/forms/po_forms/po_c_10_screen/po_c_10_screen.dart';
 import '../../presentations/forms/po_forms/po_c_11_screen/po_c_11_screen.dart';
 import '../../presentations/forms/po_forms/po_c_5_screen/po_c_5_screen.dart';
@@ -106,6 +109,8 @@ import '../../presentations/forms/po_forms/po_c_6_screen/po_c_6_screen.dart';
 import '../../presentations/forms/po_forms/po_c_7_screen/po_c_7_screen.dart';
 import '../../presentations/forms/po_forms/po_c_8_screen/po_c_8_screen.dart';
 import '../../presentations/forms/po_forms/po_c_9_screen/po_c_9_screen.dart';
+import '../../presentations/forms/sys_admin_forms/sys_admin_c_8_screen/sys_admin_c_8_screen.dart';
+import '../../presentations/forms/sys_admin_forms/sys_admin_c_9_screen/sys_admin_c_9_screen.dart';
 
 class AppNavigation {
   AppNavigation._();
@@ -557,6 +562,16 @@ class AppNavigation {
 
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
+        path: OpmC48Screen.routePath,
+        name: OpmC48Screen.routeName,
+        builder: (context, state) {
+          return OpmC48Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
         path: OpmC49Screen.routePath,
         name: OpmC49Screen.routeName,
         builder: (context, state) {
@@ -571,6 +586,15 @@ class AppNavigation {
         name: OpmC50Screen.routeName,
         builder: (context, state) {
           return OpmC50Screen(fromName: state.extra as String);
+        },
+      ),
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: OpmC51Screen.routePath,
+        name: OpmC51Screen.routeName,
+        builder: (context, state) {
+          return OpmC51Screen(fromName: state.extra as String);
         },
       ),
 
@@ -884,6 +908,15 @@ class AppNavigation {
       ),
 
 
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: InvC22Screen.routePath,
+        name: InvC22Screen.routeName,
+        builder: (context, state) {
+          return InvC22Screen(fromName: state.extra as String);
+        },
+      ),
+
 
 
       GoRoute(
@@ -934,6 +967,29 @@ class AppNavigation {
           return SysAdminC7Screen(fromName: state.extra as String);
         },
       ),
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: SysAdminC8Screen.routePath,
+        name: SysAdminC8Screen.routeName,
+        builder: (context, state) {
+          return SysAdminC8Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+      GoRoute(
+        parentNavigatorKey: _rootNavigatorKey,
+        path: SysAdminC9Screen.routePath,
+        name: SysAdminC9Screen.routeName,
+        builder: (context, state) {
+          return SysAdminC9Screen(fromName: state.extra as String);
+        },
+      ),
+
+
+
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: PoC2Screen.routePath,
