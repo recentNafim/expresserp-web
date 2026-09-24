@@ -1,1315 +1,3 @@
-//
-// import 'dart:convert';
-// import 'dart:math' as math;
-//
-// import 'package:carousel_slider/carousel_slider.dart';
-// import 'package:flutter/material.dart';
-// import 'package:flutter_bloc/flutter_bloc.dart';
-// import 'package:go_router/go_router.dart';
-// import 'package:http/http.dart' as http;
-// import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-// import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
-// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
-// import 'package:pran_rfl_erp/core/theme/app_theme.dart';
-// import 'package:pran_rfl_erp/core/utils/image_constant.dart';
-// import 'package:pran_rfl_erp/global_blocs/bloc/user_menu_bloc.dart';
-// import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
-// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-// import 'package:pran_rfl_erp/presentations/login_screeen/bloc/login_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/login_screeen/login_screen.dart';
-// import 'package:pran_rfl_erp/presentations/module_screen/module_screen.dart';
-// import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/cubit/app_info_cubit_cubit.dart';
-// import 'package:pran_rfl_erp/presentations/user_profile/user_profile_screen/user_profile_screen.dart';
-//
-// import '../company_switch/company_select_login_screen.dart';
-// import '../opm_dash_details_screen.dart/opm_dash_details_screen.dart';
-//
-// const Color _dashPrimary = Color(0xFF1D4ED8);
-// const Color _dashSecondary = Color(0xFF0EA5E9);
-// const Color _dashPrimaryDark = Color(0xFF0F2F6B);
-// const Color _dashBg = Color(0xFFF6F8FC);
-// const Color _dashCardBg = Color(0xFFFFFFFF);
-// const Color _dashModuleBg = Color(0xFFF1F7FF);
-// const Color _dashBorder = Color(0xFFD6E6F8);
-// const Color _dashTextDark = Color(0xFF0F172A);
-//
-// const LinearGradient _dashMainGradient = LinearGradient(
-//   begin: Alignment.topLeft,
-//   end: Alignment.bottomRight,
-//   colors: [
-//     _dashPrimary,
-//     _dashSecondary,
-//   ],
-// );
-//
-// const LinearGradient _dashHeaderGradient = LinearGradient(
-//   begin: Alignment.centerLeft,
-//   end: Alignment.centerRight,
-//   colors: [
-//     _dashPrimary,
-//     _dashSecondary,
-//   ],
-// );
-//
-// class ModulesDashboardScreen extends StatelessWidget {
-//   const ModulesDashboardScreen({super.key});
-//
-//   static const String routePath = "/dashboard-screen";
-//   static const String routeName = "dashboard-screen";
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return MultiBlocProvider(
-//       providers: [
-//         BlocProvider(
-//           create: (context) => LoginBloc(getService()),
-//         ),
-//         BlocProvider(
-//           create: (context) => AppInfoCubitCubit()..getInfo(),
-//         ),
-//       ],
-//       child: const DashboardScreenBody(),
-//     );
-//   }
-// }
-//
-// class DashboardScreenBody extends StatefulWidget {
-//   const DashboardScreenBody({super.key});
-//
-//   @override
-//   State<DashboardScreenBody> createState() => _DashboardScreenBodyState();
-// }
-//
-// class _DashboardScreenBodyState extends State<DashboardScreenBody> {
-//   late UserInfoModel loggedUser;
-//   bool _goCompanySelectAfterLogout = false;
-//
-//   bool _isDashboardLoading = true;
-//   String? _dashboardError;
-//   List<_DashboardCardItem> _cards = const [];
-//
-//   int _currentCarouselIndex = 0;
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//
-//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-//
-//     context.read<UserMenuBloc>().add(
-//       UserMenuGet(userId: loggedUser.userId),
-//     );
-//
-//     context.read<UserOrgBloc>().add(
-//       UserOrgGet(
-//         userId: loggedUser.userId,
-//         orgType: "prod",
-//       ),
-//     );
-//
-//     _loadDashboard();
-//   }
-//
-//   Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
-//     final RenderBox button = buttonContext.findRenderObject() as RenderBox;
-//
-//     final RenderBox overlay =
-//     Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
-//
-//     final Offset buttonPosition = button.localToGlobal(
-//       Offset.zero,
-//       ancestor: overlay,
-//     );
-//
-//     final String? selected = await showMenu<String>(
-//       context: buttonContext,
-//       color: appTheme.white,
-//       shape: RoundedRectangleBorder(
-//         borderRadius: BorderRadius.circular(12),
-//       ),
-//       position: RelativeRect.fromRect(
-//         Rect.fromLTWH(
-//           buttonPosition.dx,
-//           buttonPosition.dy + button.size.height,
-//           button.size.width,
-//           button.size.height,
-//         ),
-//         Offset.zero & overlay.size,
-//       ),
-//       items: [
-//         PopupMenuItem<String>(
-//           value: "logout",
-//           child: Row(
-//             children: [
-//               const Icon(
-//                 Icons.logout,
-//                 color: _dashPrimary,
-//                 size: 20,
-//               ),
-//               const SizedBox(width: 10),
-//               Text(
-//                 "Logout",
-//                 style: textTheme.bodyMedium!.copyWith(
-//                   fontWeight: FontWeight.bold,
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//         PopupMenuItem<String>(
-//           value: "switch",
-//           child: Row(
-//             children: [
-//               const Icon(
-//                 Icons.swap_horiz,
-//                 color: _dashPrimary,
-//                 size: 22,
-//               ),
-//               const SizedBox(width: 10),
-//               Text(
-//                 "Switch",
-//                 style: textTheme.bodyMedium!.copyWith(
-//                   fontWeight: FontWeight.bold,
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//       ],
-//     );
-//
-//     if (!mounted || selected == null) return;
-//
-//     await Future<void>.delayed(const Duration(milliseconds: 80));
-//
-//     if (!mounted) return;
-//
-//     if (selected == "logout") {
-//       await _logout(switchCompany: false);
-//     } else if (selected == "switch") {
-//       await _logout(switchCompany: true);
-//     }
-//   }
-//
-//   Future<void> _logout({required bool switchCompany}) async {
-//     _goCompanySelectAfterLogout = switchCompany;
-//
-//     if (switchCompany) {
-//       try {
-//         await getIt<LocalDataRepository>().clearCompanyFrmLocal();
-//       } catch (e) {
-//         if (!mounted) return;
-//
-//         ScaffoldMessenger.of(context).showSnackBar(
-//           SnackBar(content: Text("Failed to clear company: $e")),
-//         );
-//       }
-//     }
-//
-//     if (!mounted) return;
-//     context.read<LoginBloc>().add(Logout());
-//   }
-//
-//   Future<void> _loadDashboard() async {
-//     if (mounted) {
-//       setState(() {
-//         _isDashboardLoading = true;
-//         _dashboardError = null;
-//       });
-//     }
-//
-//     try {
-//       final uri = Uri.parse(
-//         'https://ego.rflgroupbd.com:8077/ords/rpro/batch/opmDashboardSM?userid=${loggedUser.userId}',
-//       );
-//
-//       final response = await http.post(
-//         uri,
-//         headers: const {
-//           'Accept': 'application/json',
-//         },
-//       );
-//
-//       if (response.statusCode != 200) {
-//         throw Exception('Failed to load dashboard data');
-//       }
-//
-//       final Map<String, dynamic> jsonMap =
-//       jsonDecode(response.body) as Map<String, dynamic>;
-//
-//       final parsed = _DashboardApiResponse.fromJson(jsonMap);
-//
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _cards = parsed.toCards();
-//         _isDashboardLoading = false;
-//         _currentCarouselIndex = 0;
-//       });
-//     } catch (e) {
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _dashboardError = e.toString();
-//         _isDashboardLoading = false;
-//         _cards = const [];
-//         _currentCarouselIndex = 0;
-//       });
-//     }
-//   }
-//
-//   Widget _buildDashboardSection() {
-//     if (_isDashboardLoading) {
-//       return const SizedBox(
-//         height: 185,
-//         child: Center(child: CircularProgressIndicator()),
-//       );
-//     }
-//
-//     if (_dashboardError != null) {
-//       return SizedBox(
-//         height: 185,
-//         child: Padding(
-//           padding: const EdgeInsets.all(16),
-//           child: Center(
-//             child: Text(
-//               _dashboardError!,
-//               textAlign: TextAlign.center,
-//             ),
-//           ),
-//         ),
-//       );
-//     }
-//
-//     if (_cards.isEmpty) {
-//       return const SizedBox.shrink();
-//     }
-//
-//     final screenHeight = MediaQuery.of(context).size.height;
-//     final double carouselHeight =
-//     (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
-//
-//     return Column(
-//       mainAxisSize: MainAxisSize.min,
-//       children: [
-//         CarouselSlider.builder(
-//           itemCount: _cards.length,
-//           itemBuilder: (context, index, realIndex) {
-//             final item = _cards[index];
-//
-//             return _DashboardStatCard(
-//               data: item.data,
-//               lable: item.label,
-//               height: carouselHeight,
-//               onTap: () {
-//                 if (item.label == "Task Status") {
-//                   context.pushNamed(OpmDashDetailsScreen.routeName);
-//                 }
-//               },
-//             );
-//           },
-//           options: CarouselOptions(
-//             height: carouselHeight,
-//             viewportFraction: 1.0,
-//             padEnds: false,
-//             enlargeCenterPage: false,
-//             autoPlay: _cards.length > 1,
-//             autoPlayInterval: const Duration(seconds: 4),
-//             autoPlayAnimationDuration: const Duration(milliseconds: 700),
-//             enableInfiniteScroll: _cards.length > 1,
-//             scrollDirection: Axis.horizontal,
-//             onPageChanged: (index, reason) {
-//               setState(() {
-//                 _currentCarouselIndex = index;
-//               });
-//             },
-//           ),
-//         ),
-//         const SizedBox(height: 8),
-//         if (_cards.length > 1)
-//           Row(
-//             mainAxisAlignment: MainAxisAlignment.center,
-//             children: List.generate(
-//               _cards.length,
-//                   (index) {
-//                 final isActive = index == _currentCarouselIndex;
-//
-//                 return AnimatedContainer(
-//                   duration: const Duration(milliseconds: 250),
-//                   margin: const EdgeInsets.symmetric(horizontal: 4),
-//                   height: 7,
-//                   width: isActive ? 20 : 7,
-//                   decoration: BoxDecoration(
-//                     color: isActive
-//                         ? _dashPrimary
-//                         : _dashPrimary.withOpacity(0.25),
-//                     borderRadius: BorderRadius.circular(20),
-//                   ),
-//                 );
-//               },
-//             ),
-//           ),
-//       ],
-//     );
-//   }
-//
-//   Widget _buildModuleGrid(List<dynamic> menuItems) {
-//     if (menuItems.isEmpty) {
-//       return ListView(
-//         physics: const AlwaysScrollableScrollPhysics(),
-//         padding: const EdgeInsets.symmetric(horizontal: 12),
-//         children: [
-//           Container(
-//             padding: const EdgeInsets.all(16),
-//             decoration: BoxDecoration(
-//               color: _dashModuleBg,
-//               borderRadius: BorderRadius.circular(14),
-//               border: Border.all(
-//                 color: _dashBorder,
-//               ),
-//             ),
-//             child: Center(
-//               child: Text(
-//                 "No module found",
-//                 style: textTheme.bodyMedium,
-//               ),
-//             ),
-//           ),
-//         ],
-//       );
-//     }
-//
-//     return GridView.builder(
-//       padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
-//       physics: const AlwaysScrollableScrollPhysics(),
-//       itemCount: menuItems.length,
-//       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-//         crossAxisCount: 3,
-//         crossAxisSpacing: 10,
-//         mainAxisSpacing: 10,
-//         childAspectRatio: 0.82,
-//       ),
-//       itemBuilder: (context, index) {
-//         final item = menuItems[index];
-//         final moduleName = (item.moduleName ?? "").toString();
-//
-//         return _ModuleGridCard(
-//           title: moduleName,
-//           onTap: () {
-//             context.pushNamed(
-//               ModuleScreen.routeName,
-//               extra: moduleName,
-//             );
-//           },
-//         );
-//       },
-//     );
-//   }
-//
-//   Widget _buildMainBody(List<dynamic> menuItems) {
-//     final bool showDashboardArea =
-//         _isDashboardLoading || _dashboardError != null || _cards.isNotEmpty;
-//
-//     return Column(
-//       children: [
-//         if (showDashboardArea) ...[
-//           const SizedBox(height: 8),
-//           _buildDashboardSection(),
-//           const SizedBox(height: 10),
-//         ],
-//         Expanded(
-//           child: RefreshIndicator(
-//             onRefresh: _loadDashboard,
-//             child: _buildModuleGrid(menuItems),
-//           ),
-//         ),
-//       ],
-//     );
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       backgroundColor: _dashBg,
-//       body: Column(
-//         children: [
-//           Container(
-//             decoration: const BoxDecoration(
-//               gradient: _dashMainGradient,
-//               borderRadius: BorderRadius.only(
-//                 bottomLeft: Radius.circular(20),
-//                 bottomRight: Radius.circular(20),
-//               ),
-//             ),
-//             padding: const EdgeInsets.all(8),
-//             child: Column(
-//               children: [
-//                 SizedBox(height: MediaQuery.of(context).viewPadding.top),
-//                 Row(
-//                   crossAxisAlignment: CrossAxisAlignment.start,
-//                   children: [
-//                     GestureDetector(
-//                       onTap: () {
-//                         context.pushNamed(UserProfileScreen.routeName);
-//                       },
-//                       child: Container(
-//                         height: 80,
-//                         width: 80,
-//                         padding: const EdgeInsets.all(5),
-//                         decoration: BoxDecoration(
-//                           border: Border.all(
-//                             color: appTheme.white,
-//                             width: 2,
-//                           ),
-//                           image: DecorationImage(
-//                             fit: BoxFit.fill,
-//                             image: AssetImage(ImageConstant.malePlaceholder),
-//                           ),
-//                           shape: BoxShape.circle,
-//                         ),
-//                       ),
-//                     ),
-//                     const SizedBox(width: 10),
-//                     Expanded(
-//                       child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
-//                         builder: (context, state) {
-//                           return Row(
-//                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-//                             children: [
-//                               Flexible(
-//                                 child: Column(
-//                                   crossAxisAlignment: CrossAxisAlignment.start,
-//                                   children: [
-//                                     Text(
-//                                       state.userInfoModel?.userName ?? "",
-//                                       style: textTheme.bodyMedium!.copyWith(
-//                                         color: appTheme.white,
-//                                       ),
-//                                     ),
-//                                     Text(
-//                                       "ID: ${state.userInfoModel?.userId ?? ""}",
-//                                       style: textTheme.bodyMedium!.copyWith(
-//                                         color: appTheme.white,
-//                                       ),
-//                                     ),
-//                                     Text(
-//                                       "Company: ${state.companyModel?.comName ?? ""}",
-//                                       style: textTheme.bodyMedium!.copyWith(
-//                                         color: appTheme.white,
-//                                       ),
-//                                     ),
-//                                   ],
-//                                 ),
-//                               ),
-//                               BlocConsumer<LoginBloc, LoginState>(
-//                                 listener: (context, state) {
-//                                   if (state is LoginInitial) {
-//                                     if (!mounted) return;
-//
-//                                     final goCompany =
-//                                         _goCompanySelectAfterLogout;
-//                                     _goCompanySelectAfterLogout = false;
-//
-//                                     context.pushReplacementNamed(
-//                                       goCompany
-//                                           ? CompanySelectLoginScreen.routeName
-//                                           : LoginScreen.routeName,
-//                                     );
-//                                   }
-//                                 },
-//                                 builder: (context, state) {
-//                                   if (state is LoginLoading) {
-//                                     return const SizedBox(
-//                                       height: 36,
-//                                       width: 36,
-//                                       child: Padding(
-//                                         padding: EdgeInsets.all(7),
-//                                         child: CircularProgressIndicator(
-//                                           strokeWidth: 2,
-//                                           color: Colors.white,
-//                                         ),
-//                                       ),
-//                                     );
-//                                   }
-//
-//                                   return Builder(
-//                                     builder: (buttonContext) {
-//                                       return IconButton(
-//                                         tooltip: "Options",
-//                                         onPressed: () async {
-//                                           await _showAccountOptionMenu(
-//                                             buttonContext,
-//                                           );
-//                                         },
-//                                         icon: Icon(
-//                                           Icons.more_vert,
-//                                           color: appTheme.white,
-//                                           size: 32,
-//                                         ),
-//                                       );
-//                                     },
-//                                   );
-//                                 },
-//                               ),
-//                             ],
-//                           );
-//                         },
-//                       ),
-//                     ),
-//                   ],
-//                 ),
-//               ],
-//             ),
-//           ),
-//           Expanded(
-//             child: BlocBuilder<UserMenuBloc, UserMenuState>(
-//               builder: (context, state) {
-//                 final menuItems = state is UserMenuSuccess
-//                     ? state.menuItems
-//                     .where((e) => (e.moduleName ?? "").trim().isNotEmpty)
-//                     .toList()
-//                     : [];
-//
-//                 return _buildMainBody(menuItems);
-//               },
-//             ),
-//           ),
-//         ],
-//       ),
-//       bottomNavigationBar: Container(
-//         height: 30,
-//         decoration: const BoxDecoration(
-//           gradient: LinearGradient(
-//             begin: Alignment.centerLeft,
-//             end: Alignment.centerRight,
-//             colors: [
-//               _dashPrimaryDark,
-//               _dashPrimary,
-//             ],
-//           ),
-//           borderRadius: BorderRadius.only(
-//             topLeft: Radius.circular(8),
-//             topRight: Radius.circular(8),
-//           ),
-//         ),
-//         child: Row(
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           children: [
-//             Text(
-//               "Version:",
-//               style: textTheme.bodyMedium!.copyWith(
-//                 color: appTheme.white,
-//               ),
-//             ),
-//             const SizedBox(width: 10),
-//             BlocBuilder<AppInfoCubitCubit, String?>(
-//               builder: (context, state) {
-//                 if (state != null) {
-//                   return Text(
-//                     state,
-//                     style: textTheme.bodyMedium!.copyWith(
-//                       color: appTheme.white,
-//                     ),
-//                   );
-//                 }
-//
-//                 return const SizedBox.shrink();
-//               },
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
-//
-// class _ModuleGridCard extends StatelessWidget {
-//   const _ModuleGridCard({
-//     required this.title,
-//     required this.onTap,
-//   });
-//
-//   final String title;
-//   final VoidCallback onTap;
-//
-//   IconData _iconForTitle(String value) {
-//     final text = value.toLowerCase().trim();
-//
-//     if (text == "opm" || text.contains("production")) {
-//       return Icons.factory_outlined;
-//     }
-//
-//     if (text.contains("task")) {
-//       return Icons.task_alt_outlined;
-//     }
-//
-//     if (text == "po" || text.contains("purchase")) {
-//       return Icons.receipt_long_outlined;
-//     }
-//
-//     if (text == "om" || text.contains("order")) {
-//       return Icons.shopping_cart_checkout_outlined;
-//     }
-//
-//     if (text.contains("system") || text.contains("admin")) {
-//       return Icons.admin_panel_settings_outlined;
-//     }
-//
-//     if (text.contains("project")) {
-//       return Icons.account_tree_outlined;
-//     }
-//
-//     if (text == "inv" || text.contains("inventory")) {
-//       return Icons.inventory_2_outlined;
-//     }
-//
-//     if (text.contains("energy")) {
-//       return Icons.bolt_outlined;
-//     }
-//
-//     return Icons.apps_outlined;
-//   }
-//
-//   Color _iconBgColor(String value) {
-//     final text = value.toLowerCase().trim();
-//
-//     if (text == "opm" || text.contains("production")) {
-//       return const Color(0xFF2563EB);
-//     }
-//
-//     if (text.contains("task")) {
-//       return const Color(0xFF16A34A);
-//     }
-//
-//     if (text == "po" || text.contains("purchase")) {
-//       return const Color(0xFF7C3AED);
-//     }
-//
-//     if (text == "om" || text.contains("order")) {
-//       return const Color(0xFF0891B2);
-//     }
-//
-//     if (text.contains("system") || text.contains("admin")) {
-//       return const Color(0xFFDC2626);
-//     }
-//
-//     if (text.contains("project")) {
-//       return const Color(0xFFF97316);
-//     }
-//
-//     if (text == "inv" || text.contains("inventory")) {
-//       return const Color(0xFF0284C7);
-//     }
-//
-//     if (text.contains("energy")) {
-//       return const Color(0xFFF59E0B);
-//     }
-//
-//     return _dashPrimary;
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final iconData = _iconForTitle(title);
-//     final iconColor = _iconBgColor(title);
-//
-//     return Material(
-//       color: Colors.transparent,
-//       borderRadius: BorderRadius.circular(16),
-//       child: InkWell(
-//         borderRadius: BorderRadius.circular(16),
-//         onTap: onTap,
-//         child: Container(
-//           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-//           decoration: BoxDecoration(
-//             color: _dashModuleBg,
-//             borderRadius: BorderRadius.circular(16),
-//             border: Border.all(
-//               color: _dashBorder,
-//               width: 1.2,
-//             ),
-//             boxShadow: [
-//               BoxShadow(
-//                 color: _dashPrimary.withOpacity(0.08),
-//                 blurRadius: 12,
-//                 offset: const Offset(0, 4),
-//               ),
-//             ],
-//           ),
-//           child: Column(
-//             mainAxisAlignment: MainAxisAlignment.center,
-//             children: [
-//               Container(
-//                 height: 46,
-//                 width: 46,
-//                 decoration: BoxDecoration(
-//                   color: iconColor,
-//                   shape: BoxShape.circle,
-//                   boxShadow: [
-//                     BoxShadow(
-//                       color: iconColor.withOpacity(0.22),
-//                       blurRadius: 7,
-//                       offset: const Offset(0, 3),
-//                     ),
-//                   ],
-//                 ),
-//                 child: Icon(
-//                   iconData,
-//                   color: Colors.white,
-//                   size: 24,
-//                 ),
-//               ),
-//               const SizedBox(height: 7),
-//               Flexible(
-//                 child: Text(
-//                   title,
-//                   maxLines: 2,
-//                   textAlign: TextAlign.center,
-//                   overflow: TextOverflow.ellipsis,
-//                   style: textTheme.bodySmall!.copyWith(
-//                     fontSize: 12,
-//                     fontWeight: FontWeight.w800,
-//                     color: _dashTextDark,
-//                     height: 1.15,
-//                   ),
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-// }
-//
-// class _DashboardApiResponse {
-//   final _TaskStatus? taskStatus;
-//   final List<_DcStatus> dc1;
-//   final List<_DcStatus> dc2;
-//   final List<_DcStatus> dc3;
-//   final List<_DcStatus> dc4;
-//
-//   const _DashboardApiResponse({
-//     required this.taskStatus,
-//     required this.dc1,
-//     required this.dc2,
-//     required this.dc3,
-//     required this.dc4,
-//   });
-//
-//   factory _DashboardApiResponse.fromJson(Map<String, dynamic> json) {
-//     final jobList = (json['job_details_status'] as List? ?? [])
-//         .map((e) => Map<String, dynamic>.from(e as Map))
-//         .toList();
-//
-//     return _DashboardApiResponse(
-//       taskStatus:
-//       jobList.isNotEmpty ? _TaskStatus.fromJson(jobList.first) : null,
-//       dc1: (json['DC1'] as List? ?? [])
-//           .map((e) => _DcStatus.fromJson(Map<String, dynamic>.from(e as Map)))
-//           .toList(),
-//       dc2: (json['DC2'] as List? ?? [])
-//           .map((e) => _DcStatus.fromJson(Map<String, dynamic>.from(e as Map)))
-//           .toList(),
-//       dc3: (json['DC3'] as List? ?? [])
-//           .map((e) => _DcStatus.fromJson(Map<String, dynamic>.from(e as Map)))
-//           .toList(),
-//       dc4: (json['DC4'] as List? ?? [])
-//           .map((e) => _DcStatus.fromJson(Map<String, dynamic>.from(e as Map)))
-//           .toList(),
-//     );
-//   }
-//
-//   List<_DashboardCardItem> toCards() {
-//     final list = <_DashboardCardItem>[];
-//
-//     if (taskStatus != null) {
-//       list.add(
-//         _DashboardCardItem(
-//           label: "Task Status",
-//           data: taskStatus!.toTabMap(),
-//         ),
-//       );
-//     }
-//
-//     void addDc(List<_DcStatus> source, String fallback) {
-//       if (source.isEmpty) return;
-//
-//       final first = source.first;
-//
-//       list.add(
-//         _DashboardCardItem(
-//           label: first.title.trim().isNotEmpty ? first.title : fallback,
-//           data: first.toTabMap(),
-//         ),
-//       );
-//     }
-//
-//     addDc(dc1, "W1");
-//     addDc(dc2, "W2");
-//     addDc(dc3, "W3");
-//     addDc(dc4, "W4");
-//
-//     return list;
-//   }
-// }
-//
-// class _TaskStatus {
-//   final int totalTask;
-//   final int completeTask;
-//   final int pendingTask;
-//   final double completePercent;
-//   final double pendingPercent;
-//
-//   const _TaskStatus({
-//     required this.totalTask,
-//     required this.completeTask,
-//     required this.pendingTask,
-//     required this.completePercent,
-//     required this.pendingPercent,
-//   });
-//
-//   factory _TaskStatus.fromJson(Map<String, dynamic> json) {
-//     return _TaskStatus(
-//       totalTask: _toInt(json['Total_Task']),
-//       completeTask: _toInt(json['Complate_Task']),
-//       pendingTask: _toInt(json['Pending_Task']),
-//       completePercent: _toDouble(json['Task_Com_p']),
-//       pendingPercent: _toDouble(json['Task_Pending_P']),
-//     );
-//   }
-//
-//   Map<String, dynamic> toTabMap() {
-//     return {
-//       "Total Task": totalTask,
-//       "Complete": completeTask,
-//       "Pending": pendingTask,
-//       "Complete %": completePercent,
-//       "Pending %": pendingPercent,
-//     };
-//   }
-// }
-//
-// class _DcStatus {
-//   final String title;
-//   final int totalPo;
-//   final int totalItemCode;
-//   final int totalQty;
-//   final int totalCtnQty;
-//
-//   const _DcStatus({
-//     required this.title,
-//     required this.totalPo,
-//     required this.totalItemCode,
-//     required this.totalQty,
-//     required this.totalCtnQty,
-//   });
-//
-//   factory _DcStatus.fromJson(Map<String, dynamic> json) {
-//     return _DcStatus(
-//       title: json['title']?.toString() ?? '',
-//       totalPo: _toInt(json['TOTAL_PO']),
-//       totalItemCode: _toInt(json['TOTAL_ITEM_CODE']),
-//       totalQty: _toInt(json['TOTAL_QTY']),
-//       totalCtnQty: _toInt(json['TOTAL_CTN_QTY']),
-//     );
-//   }
-//
-//   Map<String, dynamic> toTabMap() {
-//     return {
-//       "PO": totalPo,
-//       "Item Code": totalItemCode,
-//       "Qty": totalQty,
-//       "CTN Qty": totalCtnQty,
-//     };
-//   }
-// }
-//
-// class _DashboardCardItem {
-//   final String label;
-//   final Map<String, dynamic> data;
-//
-//   const _DashboardCardItem({
-//     required this.label,
-//     required this.data,
-//   });
-// }
-//
-// class _DashboardStatCard extends StatelessWidget {
-//   const _DashboardStatCard({
-//     required this.data,
-//     required this.lable,
-//     this.onTap,
-//     this.height = 240,
-//   });
-//
-//   final Map<String, dynamic> data;
-//   final String lable;
-//   final VoidCallback? onTap;
-//   final double height;
-//
-//   double _readDouble(dynamic v) {
-//     if (v == null) return 0.0;
-//     if (v is num) return v.toDouble();
-//
-//     return double.tryParse(v.toString().replaceAll('%', '').trim()) ?? 0.0;
-//   }
-//
-//   bool _isPercentKey(String key) {
-//     final k = key.trim().toLowerCase();
-//
-//     return k == 'complete %' || k == 'pending %';
-//   }
-//
-//   String _formatValue(dynamic value) {
-//     if (value == null) return "0";
-//
-//     if (value is int) return _comma(value);
-//
-//     if (value is double) {
-//       if (value == value.roundToDouble()) return _comma(value.toInt());
-//
-//       return value.toStringAsFixed(2);
-//     }
-//
-//     if (value is num) {
-//       final d = value.toDouble();
-//
-//       if (d == d.roundToDouble()) return _comma(d.toInt());
-//
-//       return d.toStringAsFixed(2);
-//     }
-//
-//     final parsed = num.tryParse(value.toString().replaceAll(',', ''));
-//
-//     if (parsed != null) {
-//       if (parsed == parsed.roundToDouble()) return _comma(parsed.toInt());
-//
-//       return parsed.toStringAsFixed(2);
-//     }
-//
-//     return value.toString();
-//   }
-//
-//   String _comma(int value) {
-//     final str = value.toString();
-//     final chars = str.split('').reversed.toList();
-//     final buffer = StringBuffer();
-//
-//     for (int i = 0; i < chars.length; i++) {
-//       if (i > 0 && i % 3 == 0) buffer.write(',');
-//       buffer.write(chars[i]);
-//     }
-//
-//     return buffer.toString().split('').reversed.join();
-//   }
-//
-//   Widget _valueRows(List<MapEntry<String, dynamic>> visibleEntries) {
-//     return Column(
-//       mainAxisAlignment: MainAxisAlignment.center,
-//       children: List.generate(
-//         visibleEntries.length,
-//             (index) {
-//           final entry = visibleEntries[index];
-//
-//           return Padding(
-//             padding: const EdgeInsets.symmetric(vertical: 3),
-//             child: Row(
-//               children: [
-//                 Expanded(
-//                   child: Text(
-//                     entry.key,
-//                     maxLines: 1,
-//                     overflow: TextOverflow.ellipsis,
-//                     style: textTheme.bodySmall!.copyWith(
-//                       fontSize: 12,
-//                       fontWeight: FontWeight.bold,
-//                       color: _dashTextDark,
-//                     ),
-//                   ),
-//                 ),
-//                 const SizedBox(width: 8),
-//                 Text(
-//                   _formatValue(entry.value),
-//                   style: textTheme.bodySmall!.copyWith(
-//                     fontSize: 12,
-//                     fontWeight: FontWeight.bold,
-//                     color: _dashTextDark,
-//                   ),
-//                 ),
-//               ],
-//             ),
-//           );
-//         },
-//       ),
-//     );
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final complete = _readDouble(data['Complete %']);
-//     final pending = _readDouble(data['Pending %']);
-//     final showChart = lable == "Task Status" && (complete + pending) > 0;
-//
-//     final visibleEntries =
-//     data.entries.where((e) => !_isPercentKey(e.key)).toList();
-//
-//     return SizedBox(
-//       height: height,
-//       width: double.infinity,
-//       child: Padding(
-//         padding: const EdgeInsets.symmetric(horizontal: 10),
-//         child: Material(
-//           borderRadius: BorderRadius.circular(12),
-//           elevation: 10,
-//           clipBehavior: Clip.antiAlias,
-//           child: GestureDetector(
-//             onTap: onTap,
-//             child: Container(
-//               padding: const EdgeInsets.all(5),
-//               decoration: BoxDecoration(
-//                 color: _dashPrimary.withOpacity(0.14),
-//                 borderRadius: BorderRadius.circular(12),
-//               ),
-//               child: Container(
-//                 decoration: BoxDecoration(
-//                   color: _dashCardBg,
-//                   borderRadius: BorderRadius.circular(10),
-//                 ),
-//                 child: Column(
-//                   children: [
-//                     Container(
-//                       width: double.infinity,
-//                       padding: const EdgeInsets.symmetric(vertical: 7),
-//                       decoration: const BoxDecoration(
-//                         gradient: _dashHeaderGradient,
-//                         borderRadius: BorderRadius.only(
-//                           topLeft: Radius.circular(10),
-//                           topRight: Radius.circular(10),
-//                         ),
-//                       ),
-//                       child: Center(
-//                         child: Text(
-//                           lable,
-//                           style: textTheme.bodyMedium!.copyWith(
-//                             color: appTheme.white,
-//                             fontWeight: FontWeight.bold,
-//                           ),
-//                         ),
-//                       ),
-//                     ),
-//                     Expanded(
-//                       child: Padding(
-//                         padding: const EdgeInsets.symmetric(
-//                           horizontal: 10,
-//                           vertical: 6,
-//                         ),
-//                         child: showChart
-//                             ? Row(
-//                           children: [
-//                             Expanded(
-//                               flex: 6,
-//                               child: _valueRows(visibleEntries),
-//                             ),
-//                             const SizedBox(width: 10),
-//                             SizedBox(
-//                               width: 115,
-//                               child: _MadeDuePieChart(
-//                                 made: complete,
-//                                 due: pending,
-//                                 madeColor: Colors.green,
-//                                 dueColor: Colors.amber,
-//                               ),
-//                             ),
-//                           ],
-//                         )
-//                             : _valueRows(visibleEntries),
-//                       ),
-//                     ),
-//                   ],
-//                 ),
-//               ),
-//             ),
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-// }
-//
-// class _MadeDuePieChart extends StatelessWidget {
-//   const _MadeDuePieChart({
-//     required this.made,
-//     required this.due,
-//     required this.madeColor,
-//     required this.dueColor,
-//   });
-//
-//   final double made;
-//   final double due;
-//   final Color madeColor;
-//   final Color dueColor;
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Column(
-//       mainAxisAlignment: MainAxisAlignment.center,
-//       children: [
-//         SizedBox(
-//           width: 55,
-//           height: 55,
-//           child: CustomPaint(
-//             painter: _PiePainter(
-//               made: made,
-//               due: due,
-//               madeColor: madeColor,
-//               dueColor: dueColor,
-//             ),
-//             child: const SizedBox.expand(),
-//           ),
-//         ),
-//         const SizedBox(height: 6),
-//         const _LegendRow(color: Colors.green, text: "Complete"),
-//         const SizedBox(height: 4),
-//         const _LegendRow(color: Colors.amber, text: "Pending"),
-//       ],
-//     );
-//   }
-// }
-//
-// class _LegendRow extends StatelessWidget {
-//   const _LegendRow({
-//     required this.color,
-//     required this.text,
-//   });
-//
-//   final Color color;
-//   final String text;
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Row(
-//       children: [
-//         Container(
-//           width: 9,
-//           height: 9,
-//           decoration: BoxDecoration(
-//             color: color,
-//             shape: BoxShape.circle,
-//           ),
-//         ),
-//         const SizedBox(width: 7),
-//         Expanded(
-//           child: Text(
-//             text,
-//             maxLines: 1,
-//             overflow: TextOverflow.ellipsis,
-//             style: textTheme.bodySmall!.copyWith(
-//               fontSize: 12,
-//               fontWeight: FontWeight.w700,
-//               color: _dashTextDark,
-//             ),
-//           ),
-//         ),
-//       ],
-//     );
-//   }
-// }
-//
-// class _PiePainter extends CustomPainter {
-//   _PiePainter({
-//     required this.made,
-//     required this.due,
-//     required this.madeColor,
-//     required this.dueColor,
-//   });
-//
-//   final double made;
-//   final double due;
-//   final Color madeColor;
-//   final Color dueColor;
-//
-//   @override
-//   void paint(Canvas canvas, Size size) {
-//     final total = made + due;
-//
-//     if (total <= 0) return;
-//
-//     final center = Offset(size.width / 2, size.height / 2);
-//     final radius = math.min(size.width, size.height) / 2;
-//     final strokeWidth = radius * 0.35;
-//     final rect = Rect.fromCircle(
-//       center: center,
-//       radius: radius - strokeWidth / 2,
-//     );
-//
-//     final madeSweep = (made / total) * math.pi * 2;
-//     final dueSweep = (due / total) * math.pi * 2;
-//
-//     final paint = Paint()
-//       ..style = PaintingStyle.stroke
-//       ..strokeWidth = strokeWidth
-//       ..strokeCap = StrokeCap.butt;
-//
-//     double start = -math.pi / 2;
-//
-//     paint.color = madeColor;
-//     canvas.drawArc(rect, start, madeSweep, false, paint);
-//
-//     start += madeSweep;
-//
-//     paint.color = dueColor;
-//     canvas.drawArc(rect, start, dueSweep, false, paint);
-//
-//     final tp = TextPainter(
-//       text: TextSpan(
-//         text: "${made.toStringAsFixed(0)}%",
-//         style: textTheme.bodySmall?.copyWith(
-//           fontWeight: FontWeight.w900,
-//           fontSize: 11,
-//           color: Colors.black87,
-//         ),
-//       ),
-//       textAlign: TextAlign.center,
-//       textDirection: TextDirection.ltr,
-//     )..layout();
-//
-//     tp.paint(
-//       canvas,
-//       center - Offset(tp.width / 2, tp.height / 2),
-//     );
-//   }
-//
-//   @override
-//   bool shouldRepaint(covariant _PiePainter oldDelegate) {
-//     return oldDelegate.made != made ||
-//         oldDelegate.due != due ||
-//         oldDelegate.madeColor != madeColor ||
-//         oldDelegate.dueColor != dueColor;
-//   }
-// }
-//
-// int _toInt(dynamic value) {
-//   if (value == null) return 0;
-//   if (value is int) return value;
-//   if (value is double) return value.toInt();
-//   if (value is num) return value.toInt();
-//
-//   return int.tryParse(value.toString()) ?? 0;
-// }
-//
-// double _toDouble(dynamic value) {
-//   if (value == null) return 0.0;
-//   if (value is double) return value;
-//   if (value is int) return value.toDouble();
-//   if (value is num) return value.toDouble();
-//
-//   return double.tryParse(value.toString()) ?? 0.0;
-// }
-
-
-
-
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -1362,6 +50,12 @@ const LinearGradient _dashHeaderGradient = LinearGradient(
     _dashSecondary,
   ],
 );
+
+bool _isTablet(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide >= 600;
+
+bool _isLargeTablet(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide >= 900;
 
 class ModulesDashboardScreen extends StatelessWidget {
   const ModulesDashboardScreen({super.key});
@@ -1654,22 +348,34 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Widget _buildDashboardSection() {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
+    final double placeholderHeight = isLargeTablet
+        ? 235
+        : isTablet
+        ? 220
+        : 185;
+
     if (_isDashboardLoading) {
-      return const SizedBox(
-        height: 185,
-        child: Center(child: CircularProgressIndicator()),
+      return SizedBox(
+        height: placeholderHeight,
+        child: const Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_dashboardError != null) {
       return SizedBox(
-        height: 185,
+        height: placeholderHeight,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(isTablet ? 20 : 16),
           child: Center(
             child: Text(
               _dashboardError!,
               textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(
+                fontSize: isTablet ? 15 : null,
+              ),
             ),
           ),
         ),
@@ -1680,9 +386,18 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       return const SizedBox.shrink();
     }
 
-    final screenHeight = MediaQuery.of(context).size.height;
-    final double carouselHeight =
-    (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final double carouselHeight = isLargeTablet
+        ? 235
+        : isTablet
+        ? 220
+        : (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
+
+    final double viewportFraction = isLargeTablet
+        ? 0.86
+        : isTablet
+        ? 0.92
+        : 1.0;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1705,9 +420,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           },
           options: CarouselOptions(
             height: carouselHeight,
-            viewportFraction: 1.0,
-            padEnds: false,
-            enlargeCenterPage: false,
+            viewportFraction: viewportFraction,
+            padEnds: isTablet,
+            enlargeCenterPage: isTablet && _cards.length > 1,
             autoPlay: _cards.length > 1,
             autoPlayInterval: const Duration(seconds: 4),
             autoPlayAnimationDuration: const Duration(milliseconds: 700),
@@ -1720,7 +435,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             },
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: isTablet ? 12 : 8),
         if (_cards.length > 1)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1731,9 +446,11 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  height: 7,
-                  width: isActive ? 20 : 7,
+                  margin: EdgeInsets.symmetric(horizontal: isTablet ? 5 : 4),
+                  height: isTablet ? 8 : 7,
+                  width: isActive
+                      ? (isTablet ? 26 : 20)
+                      : (isTablet ? 8 : 7),
                   decoration: BoxDecoration(
                     color: isActive
                         ? _dashPrimary
@@ -1749,16 +466,21 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Widget _buildModuleGrid(List<dynamic> menuItems) {
+    final bool isTablet = _isTablet(context);
+
     if (menuItems.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: isTablet ? 24 : 12,
+          vertical: isTablet ? 12 : 0,
+        ),
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.all(isTablet ? 22 : 16),
             decoration: BoxDecoration(
               color: _dashModuleBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
               border: Border.all(
                 color: _dashBorder,
               ),
@@ -1766,7 +488,10 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             child: Center(
               child: Text(
                 "No module found",
-                style: textTheme.bodyMedium,
+                style: textTheme.bodyMedium?.copyWith(
+                  fontSize: isTablet ? 15 : null,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -1774,26 +499,59 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       );
     }
 
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
-      physics: const AlwaysScrollableScrollPhysics(),
-      itemCount: menuItems.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 0.82,
-      ),
-      itemBuilder: (context, index) {
-        final item = menuItems[index];
-        final moduleName = (item.moduleName ?? "").toString();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
 
-        return _ModuleGridCard(
-          title: moduleName,
-          onTap: () {
-            context.pushNamed(
-              ModuleScreen.routeName,
-              extra: moduleName,
+        final int crossAxisCount = width >= 1200
+            ? 6
+            : width >= 950
+            ? 5
+            : width >= 650
+            ? 4
+            : 3;
+
+        final double horizontalPadding = width >= 950
+            ? 28
+            : width >= 650
+            ? 20
+            : 12;
+
+        final double spacing = width >= 650 ? 16 : 10;
+
+        final double childAspectRatio = width >= 950
+            ? 1.12
+            : width >= 650
+            ? 1.05
+            : 0.82;
+
+        return GridView.builder(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            isTablet ? 14 : 8,
+            horizontalPadding,
+            isTablet ? 36 : 30,
+          ),
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: menuItems.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+            childAspectRatio: childAspectRatio,
+          ),
+          itemBuilder: (context, index) {
+            final item = menuItems[index];
+            final moduleName = (item.moduleName ?? "").toString();
+
+            return _ModuleGridCard(
+              title: moduleName,
+              onTap: () {
+                context.pushNamed(
+                  ModuleScreen.routeName,
+                  extra: moduleName,
+                );
+              },
             );
           },
         );
@@ -1808,9 +566,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     return Column(
       children: [
         if (showDashboardArea) ...[
-          const SizedBox(height: 8),
+          SizedBox(height: _isTablet(context) ? 14 : 8),
           _buildDashboardSection(),
-          const SizedBox(height: 10),
+          SizedBox(height: _isTablet(context) ? 14 : 10),
         ],
         Expanded(
           child: RefreshIndicator(
@@ -1824,6 +582,33 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
+    final double headerPadding = isLargeTablet
+        ? 20
+        : isTablet
+        ? 16
+        : 8;
+
+    final double avatarSize = isLargeTablet
+        ? 100
+        : isTablet
+        ? 92
+        : 80;
+
+    final double nameFontSize = isLargeTablet
+        ? 19
+        : isTablet
+        ? 17
+        : 14;
+
+    final double detailFontSize = isLargeTablet
+        ? 15
+        : isTablet
+        ? 14
+        : 14;
+
     return Scaffold(
       backgroundColor: _dashBg,
       body: Column(
@@ -1836,35 +621,35 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                 bottomRight: Radius.circular(20),
               ),
             ),
-            padding: const EdgeInsets.all(8),
+            padding: EdgeInsets.all(headerPadding),
             child: Column(
               children: [
                 SizedBox(height: MediaQuery.of(context).viewPadding.top),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     GestureDetector(
                       onTap: () {
                         context.pushNamed(UserProfileScreen.routeName);
                       },
                       child: Container(
-                        height: 80,
-                        width: 80,
-                        padding: const EdgeInsets.all(5),
+                        height: avatarSize,
+                        width: avatarSize,
+                        padding: EdgeInsets.all(isTablet ? 6 : 5),
                         decoration: BoxDecoration(
                           border: Border.all(
                             color: appTheme.white,
-                            width: 2,
+                            width: isTablet ? 2.5 : 2,
                           ),
                           image: DecorationImage(
-                            fit: BoxFit.fill,
+                            fit: BoxFit.cover,
                             image: AssetImage(ImageConstant.malePlaceholder),
                           ),
                           shape: BoxShape.circle,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: isTablet ? 18 : 10),
                     Expanded(
                       child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
                         builder: (context, state) {
@@ -1877,25 +662,40 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                   children: [
                                     Text(
                                       state.userInfoModel?.userName ?? "",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: textTheme.bodyMedium!.copyWith(
                                         color: appTheme.white,
+                                        fontSize: nameFontSize,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
+                                    SizedBox(height: isTablet ? 5 : 2),
                                     Text(
                                       "ID: ${state.userInfoModel?.userId ?? ""}",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white,
+                                        color: appTheme.white.withOpacity(0.95),
+                                        fontSize: detailFontSize,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
+                                    SizedBox(height: isTablet ? 4 : 1),
                                     Text(
                                       "Company: ${state.companyModel?.comName ?? ""}",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white,
+                                        color: appTheme.white.withOpacity(0.95),
+                                        fontSize: detailFontSize,
+                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
+                              SizedBox(width: isTablet ? 12 : 4),
                               BlocConsumer<LoginBloc, LoginState>(
                                 listener: (context, state) {
                                   if (state is LoginInitial) {
@@ -1914,12 +714,15 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                 },
                                 builder: (context, state) {
                                   if (state is LoginLoading) {
-                                    return const SizedBox(
-                                      height: 36,
-                                      width: 36,
+                                    return SizedBox(
+                                      height: isTablet ? 46 : 36,
+                                      width: isTablet ? 46 : 36,
                                       child: Padding(
-                                        padding: EdgeInsets.all(7),
-                                        child: CircularProgressIndicator(
+                                        padding: EdgeInsets.all(
+                                          isTablet ? 9 : 7,
+                                        ),
+                                        child:
+                                        const CircularProgressIndicator(
                                           strokeWidth: 2,
                                           color: Colors.white,
                                         ),
@@ -1931,15 +734,23 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                                     builder: (buttonContext) {
                                       return IconButton(
                                         tooltip: "Options",
+                                        constraints: BoxConstraints(
+                                          minWidth: isTablet ? 52 : 44,
+                                          minHeight: isTablet ? 52 : 44,
+                                        ),
                                         onPressed: () async {
                                           await _showAccountOptionMenu(
                                             buttonContext,
                                           );
                                         },
                                         icon: Icon(
-                                          Icons.more_vert,
+                                          Icons.more_vert_rounded,
                                           color: appTheme.white,
-                                          size: 32,
+                                          size: isLargeTablet
+                                              ? 38
+                                              : isTablet
+                                              ? 34
+                                              : 32,
                                         ),
                                       );
                                     },
@@ -1961,7 +772,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
               builder: (context, state) {
                 final menuItems = state is UserMenuSuccess
                     ? state.menuItems
-                    .where((e) => (e.moduleName ?? "").trim().isNotEmpty)
+                    .where(
+                      (e) => (e.moduleName ?? "").trim().isNotEmpty,
+                )
                     .toList()
                     : [];
 
@@ -1972,7 +785,11 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
         ],
       ),
       bottomNavigationBar: Container(
-        height: 30,
+        height: isLargeTablet
+            ? 44
+            : isTablet
+            ? 40
+            : 30,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.centerLeft,
@@ -1994,9 +811,11 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
               "Version:",
               style: textTheme.bodyMedium!.copyWith(
                 color: appTheme.white,
+                fontSize: isTablet ? 13.5 : null,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: isTablet ? 12 : 10),
             BlocBuilder<AppInfoCubitCubit, String?>(
               builder: (context, state) {
                 if (state != null) {
@@ -2004,6 +823,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                     state,
                     style: textTheme.bodyMedium!.copyWith(
                       color: appTheme.white,
+                      fontSize: isTablet ? 13.5 : null,
+                      fontWeight: FontWeight.w600,
                     ),
                   );
                 }
@@ -2105,29 +926,59 @@ class _ModuleGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
     final iconData = _iconForTitle(title);
     final iconColor = _iconBgColor(title);
 
+    final double radius = isLargeTablet
+        ? 22
+        : isTablet
+        ? 19
+        : 16;
+
+    final double iconContainerSize = isLargeTablet
+        ? 68
+        : isTablet
+        ? 60
+        : 46;
+
+    final double iconSize = isLargeTablet
+        ? 34
+        : isTablet
+        ? 30
+        : 24;
+
+    final double fontSize = isLargeTablet
+        ? 15.5
+        : isTablet
+        ? 14.5
+        : 12;
+
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(radius),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: isTablet ? 12 : 6,
+            vertical: isTablet ? 14 : 8,
+          ),
           decoration: BoxDecoration(
             color: _dashModuleBg,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(radius),
             border: Border.all(
               color: _dashBorder,
-              width: 1.2,
+              width: isTablet ? 1.4 : 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: _dashPrimary.withOpacity(0.08),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
+                color: _dashPrimary.withOpacity(0.09),
+                blurRadius: isTablet ? 16 : 12,
+                offset: Offset(0, isTablet ? 6 : 4),
               ),
             ],
           ),
@@ -2135,26 +986,26 @@ class _ModuleGridCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                height: 46,
-                width: 46,
+                height: iconContainerSize,
+                width: iconContainerSize,
                 decoration: BoxDecoration(
                   color: iconColor,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: iconColor.withOpacity(0.22),
-                      blurRadius: 7,
-                      offset: const Offset(0, 3),
+                      color: iconColor.withOpacity(0.24),
+                      blurRadius: isTablet ? 10 : 7,
+                      offset: Offset(0, isTablet ? 4 : 3),
                     ),
                   ],
                 ),
                 child: Icon(
                   iconData,
                   color: Colors.white,
-                  size: 24,
+                  size: iconSize,
                 ),
               ),
-              const SizedBox(height: 7),
+              SizedBox(height: isTablet ? 11 : 7),
               Flexible(
                 child: Text(
                   title,
@@ -2162,10 +1013,11 @@ class _ModuleGridCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodySmall!.copyWith(
-                    fontSize: 12,
+                    fontSize: fontSize,
                     fontWeight: FontWeight.w800,
                     color: _dashTextDark,
-                    height: 1.15,
+                    height: isTablet ? 1.22 : 1.15,
+                    letterSpacing: isTablet ? 0.1 : 0,
                   ),
                 ),
               ),
@@ -2399,7 +1251,19 @@ class _DashboardStatCard extends StatelessWidget {
     return buffer.toString().split('').reversed.join();
   }
 
-  Widget _valueRows(List<MapEntry<String, dynamic>> visibleEntries) {
+  Widget _valueRows(
+      BuildContext context,
+      List<MapEntry<String, dynamic>> visibleEntries,
+      ) {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
+    final double fontSize = isLargeTablet
+        ? 15
+        : isTablet
+        ? 14
+        : 12;
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(
@@ -2408,7 +1272,7 @@ class _DashboardStatCard extends StatelessWidget {
           final entry = visibleEntries[index];
 
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
+            padding: EdgeInsets.symmetric(vertical: isTablet ? 5 : 3),
             child: Row(
               children: [
                 Expanded(
@@ -2417,18 +1281,18 @@ class _DashboardStatCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall!.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                      fontSize: fontSize,
+                      fontWeight: FontWeight.w700,
                       color: _dashTextDark,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: isTablet ? 14 : 8),
                 Text(
                   _formatValue(entry.value),
                   style: textTheme.bodySmall!.copyWith(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w800,
                     color: _dashTextDark,
                   ),
                 ),
@@ -2442,6 +1306,9 @@ class _DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
     final complete = _readDouble(data['Complete %']);
     final pending = _readDouble(data['Pending %']);
     final showChart = lable == "Task Status" && (complete + pending) > 0;
@@ -2449,66 +1316,85 @@ class _DashboardStatCard extends StatelessWidget {
     final visibleEntries =
     data.entries.where((e) => !_isPercentKey(e.key)).toList();
 
+    final double outerRadius = isTablet ? 18 : 12;
+    final double innerRadius = isTablet ? 15 : 10;
+
     return SizedBox(
       height: height,
       width: double.infinity,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: EdgeInsets.symmetric(horizontal: isTablet ? 12 : 10),
         child: Material(
-          borderRadius: BorderRadius.circular(12),
-          elevation: 10,
+          borderRadius: BorderRadius.circular(outerRadius),
+          elevation: isTablet ? 6 : 10,
           clipBehavior: Clip.antiAlias,
-          child: GestureDetector(
+          child: InkWell(
             onTap: onTap,
+            borderRadius: BorderRadius.circular(outerRadius),
             child: Container(
-              padding: const EdgeInsets.all(5),
+              padding: EdgeInsets.all(isTablet ? 6 : 5),
               decoration: BoxDecoration(
-                color: _dashPrimary.withOpacity(0.14),
-                borderRadius: BorderRadius.circular(12),
+                color: _dashPrimary.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(outerRadius),
               ),
               child: Container(
                 decoration: BoxDecoration(
                   color: _dashCardBg,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(innerRadius),
                 ),
                 child: Column(
                   children: [
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      decoration: const BoxDecoration(
+                      padding: EdgeInsets.symmetric(
+                        vertical: isTablet ? 11 : 7,
+                        horizontal: isTablet ? 16 : 8,
+                      ),
+                      decoration: BoxDecoration(
                         gradient: _dashHeaderGradient,
                         borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(10),
-                          topRight: Radius.circular(10),
+                          topLeft: Radius.circular(innerRadius),
+                          topRight: Radius.circular(innerRadius),
                         ),
                       ),
                       child: Center(
                         child: Text(
                           lable,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyMedium!.copyWith(
                             color: appTheme.white,
-                            fontWeight: FontWeight.bold,
+                            fontSize: isLargeTablet
+                                ? 18
+                                : isTablet
+                                ? 16.5
+                                : null,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isTablet ? 18 : 10,
+                          vertical: isTablet ? 10 : 6,
                         ),
                         child: showChart
                             ? Row(
                           children: [
                             Expanded(
                               flex: 6,
-                              child: _valueRows(visibleEntries),
+                              child:
+                              _valueRows(context, visibleEntries),
                             ),
-                            const SizedBox(width: 10),
+                            SizedBox(width: isTablet ? 18 : 10),
                             SizedBox(
-                              width: 115,
+                              width: isLargeTablet
+                                  ? 165
+                                  : isTablet
+                                  ? 145
+                                  : 115,
                               child: _MadeDuePieChart(
                                 made: complete,
                                 due: pending,
@@ -2518,7 +1404,7 @@ class _DashboardStatCard extends StatelessWidget {
                             ),
                           ],
                         )
-                            : _valueRows(visibleEntries),
+                            : _valueRows(context, visibleEntries),
                       ),
                     ),
                   ],
@@ -2547,25 +1433,39 @@ class _MadeDuePieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
+    final double chartSize = isLargeTablet
+        ? 78
+        : isTablet
+        ? 70
+        : 55;
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         SizedBox(
-          width: 55,
-          height: 55,
+          width: chartSize,
+          height: chartSize,
           child: CustomPaint(
             painter: _PiePainter(
               made: made,
               due: due,
               madeColor: madeColor,
               dueColor: dueColor,
+              centerFontSize: isLargeTablet
+                  ? 14
+                  : isTablet
+                  ? 13
+                  : 11,
             ),
             child: const SizedBox.expand(),
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: isTablet ? 9 : 6),
         const _LegendRow(color: Colors.green, text: "Complete"),
-        const SizedBox(height: 4),
+        SizedBox(height: isTablet ? 6 : 4),
         const _LegendRow(color: Colors.amber, text: "Pending"),
       ],
     );
@@ -2583,24 +1483,26 @@ class _LegendRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isTablet = _isTablet(context);
+
     return Row(
       children: [
         Container(
-          width: 9,
-          height: 9,
+          width: isTablet ? 11 : 9,
+          height: isTablet ? 11 : 9,
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
           ),
         ),
-        const SizedBox(width: 7),
+        SizedBox(width: isTablet ? 9 : 7),
         Expanded(
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: textTheme.bodySmall!.copyWith(
-              fontSize: 12,
+              fontSize: isTablet ? 13.5 : 12,
               fontWeight: FontWeight.w700,
               color: _dashTextDark,
             ),
@@ -2617,12 +1519,14 @@ class _PiePainter extends CustomPainter {
     required this.due,
     required this.madeColor,
     required this.dueColor,
+    required this.centerFontSize,
   });
 
   final double made;
   final double due;
   final Color madeColor;
   final Color dueColor;
+  final double centerFontSize;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2661,7 +1565,7 @@ class _PiePainter extends CustomPainter {
         text: "${made.toStringAsFixed(0)}%",
         style: textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w900,
-          fontSize: 11,
+          fontSize: centerFontSize,
           color: Colors.black87,
         ),
       ),
@@ -2680,7 +1584,8 @@ class _PiePainter extends CustomPainter {
     return oldDelegate.made != made ||
         oldDelegate.due != due ||
         oldDelegate.madeColor != madeColor ||
-        oldDelegate.dueColor != dueColor;
+        oldDelegate.dueColor != dueColor ||
+        oldDelegate.centerFontSize != centerFontSize;
   }
 }
 
