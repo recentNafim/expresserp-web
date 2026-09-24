@@ -30,6 +30,18 @@ class _DemandIntransitResult {
   final List<Map<String, dynamic>> rawRows;
 }
 
+class _LocatorOption {
+  const _LocatorOption({
+    required this.locatorId,
+    required this.label,
+    this.stock,
+  });
+
+  final int locatorId;
+  final String label;
+  final double? stock;
+}
+
 class InvC22Screen extends StatelessWidget {
   const InvC22Screen({super.key, required this.fromName});
   static const String routeName = "INV-C-22-SCREEN";
@@ -63,6 +75,29 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
   List<int> _demandIdList = <int>[];
   bool _isLoadingDemandIds = false;
   String? _demandIdError;
+
+  // Per-row Subinventory dropdown state.
+  // New API depends on the row's organization + inventory item:
+  // GET /ords/rpro/invtran/Intransit_shipment_with_demand
+  //   ?p_type=SUBINVENTORY
+  //   &organization_id=...
+  //   &inventory_item_id=...
+  final Map<int, List<String>> _subinventoryListByIndex =
+  <int, List<String>>{};
+  final Map<int, String?> _selectedSubinventoryByIndex = <int, String?>{};
+  final Set<int> _loadingSubinventoryIndexes = <int>{};
+  final Map<int, String> _subinventoryErrorByIndex = <int, String>{};
+  final Map<String, List<String>> _subinventoryCache = <String, List<String>>{};
+
+  // Per-row Locator dropdown state.
+  // Locator options depend on item + organization + selected subinventory.
+  final Map<int, List<_LocatorOption>> _locatorListByIndex =
+  <int, List<_LocatorOption>>{};
+  final Map<int, int?> _selectedLocatorIdByIndex = <int, int?>{};
+  final Set<int> _loadingLocatorIndexes = <int>{};
+  final Map<int, String> _locatorErrorByIndex = <int, String>{};
+  final Map<String, List<_LocatorOption>> _locatorCache =
+  <String, List<_LocatorOption>>{};
 
   static const String _demandIdListApiUrl =
       'https://e102.ideolive.com:8020/ords/rpro/'
@@ -1004,6 +1039,512 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
 
 
   // ============================================================
+  // PER-ROW SUBINVENTORY DROPDOWN LIST
+  // GET /ords/rpro/invtran/Intransit_shipment_with_demand
+  //
+  // Query:
+  //   p_type            = SUBINVENTORY
+  //   organization_id   = row Organization ID
+  //   inventory_item_id = row Inventory Item ID
+  // ============================================================
+  String _subinventoryCacheKey({
+    required int inventoryItemId,
+    required int organizationId,
+  }) {
+    return '$organizationId|$inventoryItemId';
+  }
+
+  Future<void> _fetchSubinventoryListForRow(
+      int index, {
+        bool force = false,
+      }) async {
+    if (!mounted || index < 0 || index >= _intransitRows.length) return;
+
+    final row = _intransitRows[index];
+    final organizationId = _organizationIdForRow(index);
+    final inventoryItemId = row.inventoryItemId;
+
+    if (organizationId <= 0 || inventoryItemId <= 0) {
+      setState(() {
+        _subinventoryListByIndex[index] = <String>[];
+        _selectedSubinventoryByIndex.remove(index);
+        _subinventoryErrorByIndex[index] =
+        'Organization ID or Inventory Item ID not found.';
+        _loadingSubinventoryIndexes.remove(index);
+      });
+      return;
+    }
+
+    final cacheKey = _subinventoryCacheKey(
+      inventoryItemId: inventoryItemId,
+      organizationId: organizationId,
+    );
+
+    void applyOptions(List<String> options) {
+      if (!mounted || index < 0 || index >= _intransitRows.length) return;
+
+      final rawRow = _rawDemandRowAt(index);
+      final current = (
+          _readAnyKey(
+            rawRow,
+            const [
+              'subinventory',
+              'sub_inventory',
+              'subinventory_code',
+            ],
+          ) ??
+              row.subinventory.toString()
+      ).trim();
+
+      final previous = (_selectedSubinventoryByIndex[index] ?? '').trim();
+      String? selected;
+
+      if (previous.isNotEmpty && options.contains(previous)) {
+        selected = previous;
+      } else if (current.isNotEmpty && options.contains(current)) {
+        selected = current;
+      } else if (options.length == 1) {
+        selected = options.first;
+      }
+
+      setState(() {
+        _subinventoryListByIndex[index] = options;
+        _selectedSubinventoryByIndex[index] = selected;
+        _subinventoryErrorByIndex.remove(index);
+        _loadingSubinventoryIndexes.remove(index);
+
+        // Subinventory options/selection changed, therefore old locator state
+        // for this row is no longer guaranteed to be valid.
+        _locatorListByIndex.remove(index);
+        _selectedLocatorIdByIndex.remove(index);
+        _locatorErrorByIndex.remove(index);
+        _loadingLocatorIndexes.remove(index);
+      });
+    }
+
+    if (!force) {
+      final cached = _subinventoryCache[cacheKey];
+      if (cached != null) {
+        applyOptions(List<String>.from(cached));
+        final selected = (_selectedSubinventoryByIndex[index] ?? '').trim();
+        if (selected.isNotEmpty) {
+          await _fetchLocatorListForRow(index);
+        }
+        return;
+      }
+    }
+
+    setState(() {
+      _loadingSubinventoryIndexes.add(index);
+      _subinventoryErrorByIndex.remove(index);
+    });
+
+    try {
+      final uri = Uri.parse(_demandIdListApiUrl).replace(
+        queryParameters: {
+          'p_type': 'SUBINVENTORY',
+          'organization_id': organizationId.toString(),
+          'inventory_item_id': inventoryItemId.toString(),
+        },
+      );
+
+      debugPrint('========== SUBINVENTORY LIST GET =========');
+      debugPrint('METHOD             => GET');
+      debugPrint('URL                => $uri');
+      debugPrint('TYPE               => SUBINVENTORY');
+      debugPrint('ORGANIZATION ID    => $organizationId');
+      debugPrint('INVENTORY ITEM ID  => $inventoryItemId');
+      debugPrint('==========================================');
+
+      final response = await http.get(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 60));
+
+      final body = utf8.decode(response.bodyBytes).trim();
+
+      debugPrint(
+        'SUBINVENTORY HTTP ${response.statusCode} => '
+            '${body.length > 2500 ? body.substring(0, 2500) : body}',
+      );
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          'Subinventory API failed: HTTP ${response.statusCode} => $body',
+        );
+      }
+
+      final decoded = _safeJsonDecode(body);
+      final subinventories = _extractSubinventories(decoded);
+      _subinventoryCache[cacheKey] = List<String>.from(subinventories);
+
+      if (!mounted) return;
+      applyOptions(subinventories);
+
+      final selected = (_selectedSubinventoryByIndex[index] ?? '').trim();
+      if (selected.isNotEmpty) {
+        await _fetchLocatorListForRow(index);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _subinventoryListByIndex[index] = <String>[];
+        _selectedSubinventoryByIndex.remove(index);
+        _subinventoryErrorByIndex[index] =
+            e.toString().replaceFirst('Exception: ', '');
+        _loadingSubinventoryIndexes.remove(index);
+      });
+    }
+  }
+
+  List<String> _extractSubinventories(dynamic decoded) {
+    final List<String> result = <String>[];
+    final Set<String> seen = <String>{};
+
+    void addValue(dynamic value) {
+      final text = (value ?? '').toString().trim();
+      if (text.isEmpty) return;
+
+      final normalized = text.toUpperCase();
+      if (seen.add(normalized)) {
+        result.add(text);
+      }
+    }
+
+    void walk(dynamic node) {
+      if (node is Map) {
+        for (final entry in node.entries) {
+          final normalizedKey = _normKey(entry.key.toString());
+
+          if (normalizedKey == 'subinventory' ||
+              normalizedKey == 'subinventorycode' ||
+              normalizedKey == 'secondaryinventory') {
+            addValue(entry.value);
+          }
+
+          if (entry.value is Map || entry.value is List) {
+            walk(entry.value);
+          }
+        }
+      } else if (node is List) {
+        for (final value in node) {
+          walk(value);
+        }
+      }
+    }
+
+    walk(decoded);
+    result.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return result;
+  }
+
+  Future<void> _preloadSubinventoryListsForRows() async {
+    for (int i = 0; i < _intransitRows.length; i++) {
+      if (!mounted) return;
+      await _fetchSubinventoryListForRow(i);
+    }
+  }
+
+  String _locatorCacheKey({
+    required int inventoryItemId,
+    required int organizationId,
+    required String subinventory,
+  }) {
+    return '$inventoryItemId|$organizationId|${subinventory.trim().toUpperCase()}';
+  }
+
+  List<_LocatorOption> _extractLocatorOptions(dynamic decoded) {
+    final Map<int, _LocatorOption> unique = <int, _LocatorOption>{};
+
+    int? parseInt(dynamic value) {
+      if (value == null) return null;
+      if (value is int) return value;
+      if (value is num) return value.toInt();
+      return int.tryParse(value.toString().trim());
+    }
+
+    double? parseDouble(dynamic value) {
+      if (value == null) return null;
+      if (value is num) return value.toDouble();
+      final text = value.toString().replaceAll(',', '').trim();
+      if (text.isEmpty) return null;
+      return double.tryParse(text);
+    }
+
+    void addFromMap(Map map) {
+      final raw = Map<String, dynamic>.from(map);
+
+      final locatorId = parseInt(
+        _readAnyKey(raw, const [
+          'locator_id',
+          'locator id',
+          'locatorid',
+          'inventory_location_id',
+          'inventory location id',
+          'item_locator_id',
+          'rack_locator_id',
+          'location_id',
+        ]),
+      );
+
+      if (locatorId == null || locatorId <= 0) return;
+
+      final label = (
+          _readAnyKey(raw, const [
+            'item_locator',
+            'item locator',
+            'locator',
+            'locator_name',
+            'locator name',
+            'full_locator',
+            'full locator',
+            'locator_code',
+            'locator code',
+            'rack_locator',
+            'rack locator',
+            'flocator',
+          ]) ??
+              locatorId.toString()
+      ).trim();
+
+      final stock = parseDouble(
+        _readAnyKey(raw, const [
+          'current_stock',
+          'current stock',
+          'currentstock',
+          'stock_qty',
+          'stock qty',
+          'stock',
+          'on_hand',
+          'onhand',
+          'onhand_qty',
+          'on hand qty',
+          'available_qty',
+          'available quantity',
+          'available_stock',
+          'available stock',
+          'quantity',
+          'qty',
+        ]),
+      );
+
+      unique[locatorId] = _LocatorOption(
+        locatorId: locatorId,
+        label: label.isEmpty ? locatorId.toString() : label,
+        stock: stock,
+      );
+    }
+
+    void walk(dynamic node) {
+      if (node is Map) {
+        addFromMap(node);
+        for (final value in node.values) {
+          if (value is Map || value is List) walk(value);
+        }
+      } else if (node is List) {
+        for (final value in node) {
+          walk(value);
+        }
+      }
+    }
+
+    walk(decoded);
+
+    final list = unique.values.toList();
+    list.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return list;
+  }
+
+  _LocatorOption? _selectedLocatorOptionAt(int index) {
+    final selectedId = _selectedLocatorIdByIndex[index];
+    if (selectedId == null) return null;
+
+    final options = _locatorListByIndex[index] ?? const <_LocatorOption>[];
+    for (final option in options) {
+      if (option.locatorId == selectedId) return option;
+    }
+    return null;
+  }
+
+  int _organizationIdForRow(int index) {
+    if (index < 0 || index >= _intransitRows.length) return 0;
+    final row = _intransitRows[index];
+    if (row.organizationId != 0) return row.organizationId;
+    return _selectedFromDepot?.organizationId ?? 0;
+  }
+
+  Future<void> _fetchLocatorListForRow(
+      int index, {
+        bool force = false,
+      }) async {
+    if (!mounted || index < 0 || index >= _intransitRows.length) return;
+
+    final row = _intransitRows[index];
+    final subinventory = (_selectedSubinventoryByIndex[index] ?? '').trim();
+    final organizationId = _organizationIdForRow(index);
+
+    if (subinventory.isEmpty || organizationId <= 0 || row.inventoryItemId <= 0) {
+      if (!mounted) return;
+      setState(() {
+        _locatorListByIndex.remove(index);
+        _selectedLocatorIdByIndex.remove(index);
+        _locatorErrorByIndex.remove(index);
+        _loadingLocatorIndexes.remove(index);
+      });
+      return;
+    }
+
+    final cacheKey = _locatorCacheKey(
+      inventoryItemId: row.inventoryItemId,
+      organizationId: organizationId,
+      subinventory: subinventory,
+    );
+
+    void applyOptions(List<_LocatorOption> options) {
+      if (!mounted || index >= _intransitRows.length) return;
+      if ((_selectedSubinventoryByIndex[index] ?? '').trim() != subinventory) {
+        return;
+      }
+
+      final rawRow = _rawDemandRowAt(index);
+      final currentLocatorId = int.tryParse(
+        (_readAnyKey(rawRow, const [
+          'locator_id',
+          'locator id',
+          'item_locator_id',
+          'inventory_location_id',
+          'rack_locator_id',
+        ]) ??
+            row.rackLocatorId.toString())
+            .trim(),
+      );
+
+      final previousSelectedId = _selectedLocatorIdByIndex[index];
+      int? selectedId;
+
+      if (previousSelectedId != null &&
+          options.any((e) => e.locatorId == previousSelectedId)) {
+        selectedId = previousSelectedId;
+      } else if (currentLocatorId != null &&
+          options.any((e) => e.locatorId == currentLocatorId)) {
+        selectedId = currentLocatorId;
+      } else if (options.length == 1) {
+        selectedId = options.first.locatorId;
+      }
+
+      setState(() {
+        _locatorListByIndex[index] = options;
+        _selectedLocatorIdByIndex[index] = selectedId;
+        _locatorErrorByIndex.remove(index);
+        _loadingLocatorIndexes.remove(index);
+
+        if (_selectedIntransitIndex == index) {
+          _scanLocatorId = selectedId;
+        }
+      });
+    }
+
+    if (!force) {
+      final cached = _locatorCache[cacheKey];
+      if (cached != null) {
+        applyOptions(cached);
+        return;
+      }
+    }
+
+    setState(() {
+      _loadingLocatorIndexes.add(index);
+      _locatorErrorByIndex.remove(index);
+      if (force) {
+        _locatorListByIndex.remove(index);
+        _selectedLocatorIdByIndex.remove(index);
+      }
+    });
+
+    try {
+      final uri = Uri.parse(_demandIdListApiUrl).replace(
+        queryParameters: {
+          'p_type': 'LOCATOR',
+          'inventory_item_id': row.inventoryItemId.toString(),
+          'organization_id': organizationId.toString(),
+          'subinventory': subinventory,
+        },
+      );
+
+      debugPrint('========== LOCATOR LIST GET ==========');
+      debugPrint('METHOD            => GET');
+      debugPrint('URL               => $uri');
+      debugPrint('INVENTORY ITEM ID => ${row.inventoryItemId}');
+      debugPrint('ORGANIZATION ID   => $organizationId');
+      debugPrint('SUBINVENTORY      => $subinventory');
+      debugPrint('======================================');
+
+      final response = await http.get(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 60));
+
+      final body = utf8.decode(response.bodyBytes).trim();
+
+      debugPrint(
+        'LOCATOR HTTP ${response.statusCode} => '
+            '${body.length > 2500 ? body.substring(0, 2500) : body}',
+      );
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          'Locator API failed: HTTP ${response.statusCode} => $body',
+        );
+      }
+
+      final decoded = _safeJsonDecode(body);
+      final options = _extractLocatorOptions(decoded);
+      _locatorCache[cacheKey] = options;
+
+      if (!mounted || index >= _intransitRows.length) return;
+      if ((_selectedSubinventoryByIndex[index] ?? '').trim() != subinventory) {
+        return;
+      }
+
+      if (options.isEmpty) {
+        setState(() {
+          _locatorListByIndex[index] = <_LocatorOption>[];
+          _selectedLocatorIdByIndex.remove(index);
+          _locatorErrorByIndex[index] =
+          'No Locator found for $subinventory.';
+          _loadingLocatorIndexes.remove(index);
+        });
+        return;
+      }
+
+      applyOptions(options);
+    } catch (e) {
+      if (!mounted || index >= _intransitRows.length) return;
+      if ((_selectedSubinventoryByIndex[index] ?? '').trim() != subinventory) {
+        return;
+      }
+
+      setState(() {
+        _locatorListByIndex[index] = <_LocatorOption>[];
+        _selectedLocatorIdByIndex.remove(index);
+        _locatorErrorByIndex[index] =
+            e.toString().replaceFirst('Exception: ', '');
+        _loadingLocatorIndexes.remove(index);
+      });
+    }
+  }
+
+  Future<void> _preloadLocatorListsForRows() async {
+    for (int i = 0; i < _intransitRows.length; i++) {
+      if (!mounted) return;
+      final subinventory = (_selectedSubinventoryByIndex[i] ?? '').trim();
+      if (subinventory.isEmpty) continue;
+      await _fetchLocatorListForRow(i);
+    }
+  }
+
+
+  // ============================================================
   // DEMAND ID SEARCH
   // Search is handled by Flutter's DropdownMenu using the already
   // loaded _demandIdList. No reload/API call happens while searching.
@@ -1088,6 +1629,14 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     _rackCtrl.clear();
     _rackEdited.clear();
     _transectQtyCtrl.clear();
+    _subinventoryListByIndex.clear();
+    _selectedSubinventoryByIndex.clear();
+    _loadingSubinventoryIndexes.clear();
+    _subinventoryErrorByIndex.clear();
+    _locatorListByIndex.clear();
+    _selectedLocatorIdByIndex.clear();
+    _loadingLocatorIndexes.clear();
+    _locatorErrorByIndex.clear();
 
     _intransitRows = [];
     _intransitRawRows = [];
@@ -1157,6 +1706,14 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
       _itemTotalQty = 0.0;
       _scanInventoryItemId = null;
       _scanLocatorId = null;
+      _subinventoryListByIndex.clear();
+      _selectedSubinventoryByIndex.clear();
+      _loadingSubinventoryIndexes.clear();
+      _subinventoryErrorByIndex.clear();
+      _locatorListByIndex.clear();
+      _selectedLocatorIdByIndex.clear();
+      _loadingLocatorIndexes.clear();
+      _locatorErrorByIndex.clear();
       _lastParsedOrgId = null;
       _lastParsedItemCode = null;
       _lastParsedItemName = null;
@@ -1210,6 +1767,10 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
         _selectedIntransitIndex = 0;
         _itemTotalQty = _calculateItemTotalQty(selectedItemRows);
       });
+
+      // New Subinventory API is item-wise. Load each row first; if a row
+      // gets an auto-selected Subinventory, its Locator list is then loaded.
+      await _preloadSubinventoryListsForRows();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -1281,6 +1842,15 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
       _isLoadingIntransit = true;
       _intransitError = null;
       _intransitRows = [];
+      _intransitRawRows = [];
+      _subinventoryListByIndex.clear();
+      _selectedSubinventoryByIndex.clear();
+      _loadingSubinventoryIndexes.clear();
+      _subinventoryErrorByIndex.clear();
+      _locatorListByIndex.clear();
+      _selectedLocatorIdByIndex.clear();
+      _loadingLocatorIndexes.clear();
+      _locatorErrorByIndex.clear();
       _selectedIntransitIndex = 0;
       _itemTotalQty = 0.0;
       _lastParsedOrgId = null;
@@ -1375,6 +1945,9 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
             ? "${first.itemCode}-${first.itemName}"
             : _lastParsedItemName;
       });
+
+      // Load Subinventory row-wise using organization + inventory item.
+      await _preloadSubinventoryListsForRows();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -2292,6 +2865,14 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     _rackCtrl.clear();
     _rackEdited.clear();
     _transectQtyCtrl.clear();
+    _subinventoryListByIndex.clear();
+    _selectedSubinventoryByIndex.clear();
+    _loadingSubinventoryIndexes.clear();
+    _subinventoryErrorByIndex.clear();
+    _locatorListByIndex.clear();
+    _selectedLocatorIdByIndex.clear();
+    _loadingLocatorIndexes.clear();
+    _locatorErrorByIndex.clear();
   }
 
   Future<void> _submitTransfer() async {
@@ -2510,6 +3091,16 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     _rackCtrl.clear();
     _rackEdited.clear();
     _transectQtyCtrl.clear();
+    _subinventoryListByIndex.clear();
+    _selectedSubinventoryByIndex.clear();
+    _loadingSubinventoryIndexes.clear();
+    _subinventoryErrorByIndex.clear();
+    _locatorListByIndex.clear();
+    _selectedLocatorIdByIndex.clear();
+    _loadingLocatorIndexes.clear();
+    _locatorErrorByIndex.clear();
+    _subinventoryCache.clear();
+    _locatorCache.clear();
     super.dispose();
   }
 
@@ -2774,6 +3365,14 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     );
   }
 
+  double? _parseNumericValue(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    final text = value.toString().replaceAll(',', '').trim();
+    if (text.isEmpty || RegExp(r'^\.+$').hasMatch(text)) return null;
+    return double.tryParse(text);
+  }
+
   Widget _intransitTile(IntransitRow r, int index) {
     final bool selected = index == _selectedIntransitIndex;
     final rawRow = _rawDemandRowAt(index);
@@ -2785,9 +3384,6 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     final issueQty = previousIssueQty + transectQty;
     final pendingQty = requiredQty - issueQty;
     final availableBeforeTransect = requiredQty - previousIssueQty;
-
-    final locatorText =
-    r.rackLocator.isNotEmpty ? r.rackLocator : '${r.rackLocatorId}';
 
     final itemCodeText =
     (_readAnyKey(rawRow, const ['item_code', 'itemcode']) ??
@@ -2805,38 +3401,44 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
         r.itemName)
         .trim();
 
-    final currentStockText =
-    (_readAnyKey(rawRow, const [
+    final rawStockValue = _readAnyKey(rawRow, const [
       'current_stock',
       'current stock',
       'currentstock',
       'stock_qty',
       'stock qty',
+      'stock',
       'on_hand',
       'onhand',
-    ]) ??
-        r.rackQty.toString())
-        .trim();
+      'onhand_qty',
+      'available_qty',
+      'available_stock',
+      'quantity',
+      'qty',
+    ]);
+    final parsedCurrentStock = _parseNumericValue(rawStockValue);
 
-    final subinventoryText =
-    (_readAnyKey(rawRow, const [
-      'subinventory',
-      'sub_inventory',
-      'subinventory_code',
-    ]) ??
-        r.subinventory.toString())
-        .trim();
+    final subinventoryOptions =
+        _subinventoryListByIndex[index] ?? const <String>[];
+    final subinventoryLoading = _loadingSubinventoryIndexes.contains(index);
+    final subinventoryError = _subinventoryErrorByIndex[index];
+    final selectedSubinventory = _selectedSubinventoryByIndex[index];
+    final validSelectedSubinventory =
+    selectedSubinventory != null &&
+        subinventoryOptions.contains(selectedSubinventory)
+        ? selectedSubinventory
+        : null;
 
-    final itemLocatorText =
-    (_readAnyKey(rawRow, const [
-      'item_locator',
-      'item locator',
-      'itemlocator',
-      'locator',
-      'locator_id',
-    ]) ??
-        locatorText)
-        .trim();
+    final locatorOptions =
+        _locatorListByIndex[index] ?? const <_LocatorOption>[];
+    final selectedLocatorId = _selectedLocatorIdByIndex[index];
+    final validSelectedLocatorId = selectedLocatorId != null &&
+        locatorOptions.any((e) => e.locatorId == selectedLocatorId)
+        ? selectedLocatorId
+        : null;
+    final selectedLocatorOption = _selectedLocatorOptionAt(index);
+    final locatorLoading = _loadingLocatorIndexes.contains(index);
+    final locatorError = _locatorErrorByIndex[index];
 
     final uomText =
     (_readAnyKey(rawRow, const [
@@ -2846,6 +3448,13 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     ]) ??
         r.uom)
         .trim();
+
+    // Always show a numeric Stock value. Literal placeholders such as
+    // "..." from an API response are ignored instead of being rendered.
+    final displayedStockValue = selectedLocatorOption?.stock ??
+        parsedCurrentStock ??
+        r.rackQty;
+    final displayedStockText = _fmtQtyText(displayedStockValue);
 
     String cleanDescription = itemDescriptionText;
     if (itemCodeText.isNotEmpty) {
@@ -2897,7 +3506,7 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
         setState(() {
           _selectedIntransitIndex = index;
           _scanInventoryItemId = r.inventoryItemId;
-          _scanLocatorId = r.rackLocatorId;
+          _scanLocatorId = _selectedLocatorIdByIndex[index];
 
           final v = _getEditedRackQty(r);
           _goodQtyController.text = _fmtQtyText(v);
@@ -2987,28 +3596,174 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
             const SizedBox(height: 8),
 
             // ----------------------------------------------------------
-            // Row 2: Subinventory + Item Locator + Current Stock
+            // Row 2: Subinventory + Locator dropdown
+            // Locator data depends on selected Subinventory.
             // ----------------------------------------------------------
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                compactMeta(
-                  label: 'Subinv',
-                  value: subinventoryText,
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value: validSelectedSubinventory,
+                    isExpanded: true,
+                    menuMaxHeight: 320,
+                    decoration: InputDecoration(
+                      labelText: 'Subinventory',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      filled: true,
+                      fillColor: Colors.grey.shade50,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      suffixIcon: subinventoryLoading
+                          ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          height: 14,
+                          width: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                          : null,
+                    ),
+                    hint: Text(
+                      subinventoryLoading
+                          ? 'Loading...'
+                          : subinventoryOptions.isEmpty
+                          ? 'No data'
+                          : 'Select',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    items: subinventoryOptions
+                        .map(
+                          (subinventory) => DropdownMenuItem<String>(
+                        value: subinventory,
+                        child: Text(
+                          subinventory,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: subinventoryLoading ||
+                        subinventoryOptions.isEmpty
+                        ? null
+                        : (value) async {
+                      setState(() {
+                        _selectedSubinventoryByIndex[index] = value;
+                        _selectedIntransitIndex = index;
+                        _scanInventoryItemId = r.inventoryItemId;
+                        _scanLocatorId = null;
+
+                        // Subinventory changed, so old Locator is no longer valid.
+                        _locatorListByIndex.remove(index);
+                        _selectedLocatorIdByIndex.remove(index);
+                        _locatorErrorByIndex.remove(index);
+                        _loadingLocatorIndexes.remove(index);
+                      });
+
+                      if (value != null && value.trim().isNotEmpty) {
+                        await _fetchLocatorListForRow(index, force: true);
+                      }
+                    },
+                  ),
                 ),
                 const SizedBox(width: 7),
-                compactMeta(
-                  label: 'Locator',
-                  value: itemLocatorText,
-                  align: TextAlign.center,
-                ),
-                const SizedBox(width: 7),
-                compactMeta(
-                  label: 'Stock',
-                  value: currentStockText,
-                  align: TextAlign.right,
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    value: validSelectedLocatorId,
+                    isExpanded: true,
+                    menuMaxHeight: 320,
+                    decoration: InputDecoration(
+                      labelText: 'Locator',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      filled: true,
+                      fillColor: Colors.grey.shade50,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      suffixIcon: locatorLoading
+                          ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                          : null,
+                    ),
+                    hint: Text(
+                      validSelectedSubinventory == null
+                          ? 'Select Subinventory first'
+                          : locatorLoading
+                          ? 'Loading...'
+                          : locatorOptions.isEmpty
+                          ? 'No locator'
+                          : 'Select',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    items: locatorOptions
+                        .map(
+                          (locator) => DropdownMenuItem<int>(
+                        value: locator.locatorId,
+                        child: Text(
+                          locator.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: locatorLoading || locatorOptions.isEmpty
+                        ? null
+                        : (value) {
+                      setState(() {
+                        _selectedLocatorIdByIndex[index] = value;
+                        _selectedIntransitIndex = index;
+                        _scanInventoryItemId = r.inventoryItemId;
+                        _scanLocatorId = value;
+                      });
+                    },
+                  ),
                 ),
               ],
             ),
+            if (subinventoryError != null &&
+                subinventoryError.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                subinventoryError,
+                style: const TextStyle(fontSize: 11.5, color: Colors.red),
+              ),
+            ],
+
+            if (locatorError != null && locatorError.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                locatorError,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.red.shade700,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
 
             // ----------------------------------------------------------
@@ -3019,7 +3774,7 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _quantityBox(
-                    label: 'Required Qty',
+                    label: 'Req Qty',
                     value: requiredQty,
                   ),
                   const SizedBox(width: 5),
@@ -3030,7 +3785,7 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                   ),
                   const SizedBox(width: 5),
                   _quantityBox(
-                    label: 'Pending Qty',
+                    label: 'Pend Qty',
                     value: pendingQty,
                   ),
                 ],
@@ -3039,70 +3794,123 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
             const SizedBox(height: 8),
 
             // ----------------------------------------------------------
-            // Transect Quantity + UOM in the same field/row.
+            // Transect Quantity + Stock in the same row.
             // ISSUE_QTY = Previous ISSUE_QTY + TRANSECT_QTY
             // PENDING_QTY = REQUIRED_QTY - ISSUE_QTY
             // ----------------------------------------------------------
-            TextField(
-              controller: transectCtrl,
-              keyboardType:
-              const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [_qtyFormatter],
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Transect Quantity',
-                labelStyle: const TextStyle(fontSize: 16),
-                floatingLabelStyle: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: appTheme.primary,
-                ),
-                isDense: false,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 16,
-                ),
-                suffixText: uomText.isEmpty ? '-' : uomText,
-                suffixStyle: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                  color: appTheme.primary,
-                ),
-                filled: true,
-                fillColor: Colors.grey.shade50,
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(9),
-                  borderSide: BorderSide(
-                    color: transectQtyHasError
-                        ? Colors.red.shade400
-                        : Colors.grey.shade300,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: transectCtrl,
+                      keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [_qtyFormatter],
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'Transect Quantity',
+                        labelStyle: const TextStyle(fontSize: 16),
+                        floatingLabelStyle: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: appTheme.primary,
+                        ),
+                        isDense: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 16,
+                        ),
+                        suffixText: uomText.isEmpty ? '-' : uomText,
+                        suffixStyle: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: appTheme.primary,
+                        ),
+                        filled: true,
+                        fillColor: Colors.grey.shade50,
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          borderSide: BorderSide(
+                            color: transectQtyHasError
+                                ? Colors.red.shade400
+                                : Colors.grey.shade300,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          borderSide: BorderSide(
+                            color: transectQtyHasError
+                                ? Colors.red.shade400
+                                : appTheme.primary,
+                            width: 1.3,
+                          ),
+                        ),
+                      ),
+                      onTap: () {
+                        if (_selectedIntransitIndex != index) {
+                          setState(() {
+                            _selectedIntransitIndex = index;
+                            _scanInventoryItemId = r.inventoryItemId;
+                            _scanLocatorId = _selectedLocatorIdByIndex[index];
+                          });
+                        }
+                      },
+                      onChanged: (_) {
+                        setState(() {});
+                      },
+                    ),
                   ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(9),
-                  borderSide: BorderSide(
-                    color: transectQtyHasError
-                        ? Colors.red.shade400
-                        : appTheme.primary,
-                    width: 1.3,
+                  const SizedBox(width: 7),
+                  Expanded(
+                    flex: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Stock',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.black54,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '$displayedStockText${uomText.isEmpty ? '' : ' $uomText'}',
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-              onTap: () {
-                if (_selectedIntransitIndex != index) {
-                  setState(() {
-                    _selectedIntransitIndex = index;
-                    _scanInventoryItemId = r.inventoryItemId;
-                    _scanLocatorId = r.rackLocatorId;
-                  });
-                }
-              },
-              onChanged: (_) {
-                setState(() {});
-              },
             ),
 
             if (transectQtyHasError) ...[
@@ -3231,6 +4039,14 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                           _selectedDemandId = null;
                           _demandIdList = <int>[];
                           _demandIdError = null;
+
+                          _subinventoryListByIndex.clear();
+                          _selectedSubinventoryByIndex.clear();
+                          _loadingSubinventoryIndexes.clear();
+                          _subinventoryErrorByIndex.clear();
+                          _subinventoryCache.clear();
+                          _locatorCache.clear();
+
                           _clearDemandLoadedUi();
                         });
 
@@ -3291,6 +4107,14 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                           _selectedDemandId = null;
                           _demandIdList = <int>[];
                           _demandIdError = null;
+
+                          _subinventoryListByIndex.clear();
+                          _selectedSubinventoryByIndex.clear();
+                          _loadingSubinventoryIndexes.clear();
+                          _subinventoryErrorByIndex.clear();
+                          _subinventoryCache.clear();
+                          _locatorCache.clear();
+
                           _clearDemandLoadedUi();
                         });
 
@@ -3362,7 +4186,6 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                 ),
 
               const SizedBox(height: 12),
-
 
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -3592,12 +4415,30 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                       return;
                     }
 
-                    final subinv = picked.subinventory.toString().trim();
+                    final subinv =
+                    (_selectedSubinventoryByIndex[selectedIndex] ?? '')
+                        .trim();
+
                     if (subinv.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            "Subinventory missing from picked rack.",
+                            "Please select Subinventory for this item.",
+                          ),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    final selectedLocator =
+                    _selectedLocatorOptionAt(selectedIndex);
+
+                    if (selectedLocator == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            "Please select Locator for this item.",
                           ),
                           backgroundColor: Colors.red,
                         ),
@@ -3628,7 +4469,7 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                         organizationId: orgIdToSend,
                         inventoryItemId: picked.inventoryItemId,
                         subinventoryCode: subinv,
-                        locatorId: picked.rackLocatorId,
+                        locatorId: selectedLocator.locatorId,
                         quantity: transectQty,
                         userName: loggedUser.userId.toString(),
                         shipmentNumber: shipmentNo,
@@ -3655,9 +4496,9 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
                         'issueQty': calculatedIssueQty,
                         'pendingQty': calculatedPendingQty,
                         'inventoryItemId': picked.inventoryItemId,
-                        'locatorId': picked.rackLocatorId,
-                        'locatorName': picked.rackLocator,
-                        'subinventory': picked.subinventory,
+                        'locatorId': selectedLocator.locatorId,
+                        'locatorName': selectedLocator.label,
+                        'subinventory': subinv,
                         'shipmentNo': shipmentNo,
                         'orgId': orgIdToSend,
                         'uom': picked.uom,
