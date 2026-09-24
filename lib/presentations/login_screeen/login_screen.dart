@@ -88,7 +88,7 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
   /// ------------------------------------------------------------
   /// SLEEP / IDLE MODE
   /// ------------------------------------------------------------
-  static const Duration _sleepAfter = Duration(minutes: 1);
+  static const Duration _sleepAfter = Duration(seconds: 15);
   Timer? _sleepTimer;
   bool _isSleeping = false;
 
