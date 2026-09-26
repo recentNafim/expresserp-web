@@ -41,8 +41,17 @@ class _OpmC36Body extends StatefulWidget {
 class _OpmC36BodyState extends State<_OpmC36Body> {
   static const Color _primaryColor = Color(0xFF0D5CBD);
 
+  static const String _baseUrl =
+      'https://e102.ideolive.com:8020/ords/rpro';
+
   static const String _apiUrl =
       'https://e102.ideolive.com:8020/ords/rpro/batch/batch_update';
+
+  static const String _userOrgUrl =
+      'https://e102.ideolive.com:8020/ords/rpro/batch/userorgs';
+
+  static const String _orgWiseStockUrl =
+      'https://e102.ideolive.com:8020/ords/rpro/invtran/OrgWiseStock';
 
   // ============================================================
   // SEARCH CONTROLLERS
@@ -53,6 +62,20 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
   final TextEditingController _batchNoController =
   TextEditingController();
+
+  // ============================================================
+  // ORGANIZATION + ORGANIZATION-WISE ITEM STATE
+  // ============================================================
+
+  List<_OrganizationOption> _organizationList = [];
+  _OrganizationOption? _selectedOrganization;
+  bool _isLoadingOrganizations = false;
+  String? _organizationError;
+
+  List<_OrgItemOption> _organizationItems = [];
+  bool _isLoadingItems = false;
+  String? _itemError;
+  int? _itemsForOrganizationId;
 
   // ============================================================
   // STATE
@@ -97,6 +120,14 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     _userName = _getLoggedUserId();
 
     log('OPM-C-36 Logged User: $_userName');
+
+    WidgetsBinding.instance.addPostFrameCallback(
+          (_) {
+        if (mounted) {
+          _fetchOrganizationList();
+        }
+      },
+    );
   }
 
   @override
@@ -236,6 +267,856 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   }
 
   // ============================================================
+  // ORGANIZATION + ITEM HELPERS
+  // ============================================================
+
+  String _normalizeKey(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]'), '');
+  }
+
+  dynamic _readAnyValue(
+      Map<String, dynamic> map,
+      List<String> candidates,
+      ) {
+    final Map<String, dynamic> normalized = {};
+
+    for (final entry in map.entries) {
+      normalized[_normalizeKey(entry.key)] = entry.value;
+    }
+
+    for (final candidate in candidates) {
+      final key = _normalizeKey(candidate);
+
+      if (normalized.containsKey(key)) {
+        return normalized[key];
+      }
+    }
+
+    return null;
+  }
+
+  String _readStringValue(
+      Map<String, dynamic> map,
+      List<String> candidates,
+      ) {
+    final dynamic value = _readAnyValue(
+      map,
+      candidates,
+    );
+
+    return value?.toString().trim() ?? '';
+  }
+
+  int? _readIntValue(
+      Map<String, dynamic> map,
+      List<String> candidates,
+      ) {
+    return _toInt(
+      _readAnyValue(
+        map,
+        candidates,
+      ),
+    );
+  }
+
+  List<dynamic> _extractListFromResponse(
+      dynamic decoded,
+      List<String> preferredKeys,
+      ) {
+    if (decoded is List) {
+      return List<dynamic>.from(decoded);
+    }
+
+    if (decoded is! Map) {
+      return <dynamic>[];
+    }
+
+    final Map<String, dynamic> map =
+    Map<String, dynamic>.from(decoded);
+
+    for (final key in preferredKeys) {
+      final dynamic value = _readAnyValue(
+        map,
+        <String>[key],
+      );
+
+      if (value is List) {
+        return List<dynamic>.from(value);
+      }
+    }
+
+    for (final value in map.values) {
+      if (value is List) {
+        return List<dynamic>.from(value);
+      }
+    }
+
+    return <dynamic>[];
+  }
+
+  Future<void> _fetchOrganizationList() async {
+    if (_isLoadingOrganizations) {
+      return;
+    }
+
+    if (_userName.trim().isEmpty) {
+      setState(() {
+        _organizationError = 'Logged User ID not found';
+      });
+
+      return;
+    }
+
+    setState(() {
+      _isLoadingOrganizations = true;
+      _organizationError = null;
+    });
+
+    try {
+      final http.Response response = await http.post(
+        Uri.parse(_userOrgUrl),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'userid': _userName,
+        }),
+      );
+
+      log('ORGANIZATION STATUS: ${response.statusCode}');
+      log('ORGANIZATION RESPONSE: ${response.body}');
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        throw Exception(
+          'Organization API failed. HTTP ${response.statusCode}',
+        );
+      }
+
+      final dynamic decoded = jsonDecode(response.body);
+
+      final List<dynamic> rawList = _extractListFromResponse(
+        decoded,
+        const [
+          'user_orgs',
+          'userOrgs',
+          'organizations',
+          'items',
+          'data',
+        ],
+      );
+
+      final List<_OrganizationOption> organizations = [];
+      final Set<int> seenIds = <int>{};
+
+      for (final dynamic raw in rawList) {
+        if (raw is! Map) {
+          continue;
+        }
+
+        final Map<String, dynamic> map =
+        Map<String, dynamic>.from(raw);
+
+        final int? organizationId = _readIntValue(
+          map,
+          const [
+            'organization_id',
+            'organizationId',
+            'org_id',
+            'ORG_ID',
+          ],
+        );
+
+        if (organizationId == null ||
+            seenIds.contains(organizationId)) {
+          continue;
+        }
+
+        final String organizationCode = _readStringValue(
+          map,
+          const [
+            'organization_code',
+            'organizationCode',
+            'org_code',
+            'ORG_CODE',
+          ],
+        );
+
+        final String organizationName = _readStringValue(
+          map,
+          const [
+            'organization_name',
+            'organizationName',
+            'org_name',
+            'ORG_NAME',
+            'name',
+          ],
+        );
+
+        seenIds.add(organizationId);
+
+        organizations.add(
+          _OrganizationOption(
+            organizationId: organizationId,
+            organizationCode: organizationCode,
+            organizationName: organizationName,
+          ),
+        );
+      }
+
+      organizations.sort(
+            (a, b) => a.label
+            .toLowerCase()
+            .compareTo(b.label.toLowerCase()),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _organizationList = organizations;
+        _isLoadingOrganizations = false;
+        _organizationError = organizations.isEmpty
+            ? 'No organization found for this user.'
+            : null;
+      });
+    } catch (e, stackTrace) {
+      log(
+        'ORGANIZATION LIST ERROR',
+        error: e,
+        stackTrace: stackTrace,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _organizationList = [];
+        _isLoadingOrganizations = false;
+        _organizationError = e
+            .toString()
+            .replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _fetchOrganizationItems({
+    bool force = false,
+  }) async {
+    final _OrganizationOption? organization =
+        _selectedOrganization;
+
+    if (organization == null) {
+      return;
+    }
+
+    if (!force &&
+        _itemsForOrganizationId == organization.organizationId &&
+        _organizationItems.isNotEmpty) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingItems = true;
+      _itemError = null;
+    });
+
+    try {
+      final Uri uri = Uri.parse(
+        _orgWiseStockUrl,
+      ).replace(
+        queryParameters: {
+          'orgId': organization.organizationId.toString(),
+        },
+      );
+
+      log('============================================');
+      log('ORGANIZATION-WISE ITEM DELETE');
+      log('URL: $uri');
+      log('============================================');
+
+      final http.Response response = await http.delete(
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+        },
+      );
+
+      log('ITEM STATUS: ${response.statusCode}');
+      log('ITEM RESPONSE: ${response.body}');
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        throw Exception(
+          'Item API failed. HTTP ${response.statusCode}',
+        );
+      }
+
+      final dynamic decoded = jsonDecode(response.body);
+
+      final List<dynamic> rawList = _extractListFromResponse(
+        decoded,
+        const [
+          'item_stock',
+          'itemStock',
+          'item_stock_list',
+          'stock_list',
+          'ORG_WISE_STOCK',
+          'items',
+          'data',
+          'rows',
+          'result',
+        ],
+      );
+
+      final List<_OrgItemOption> items = [];
+      final Set<int> seenIds = <int>{};
+
+      for (final dynamic raw in rawList) {
+        if (raw is! Map) {
+          continue;
+        }
+
+        final Map<String, dynamic> map =
+        Map<String, dynamic>.from(raw);
+
+        final int? inventoryItemId = _readIntValue(
+          map,
+          const [
+            'inventoryItemId',
+            'INVENTORY_ITEM_ID',
+            'inventory_item_id',
+            'itemId',
+            'ITEM_ID',
+          ],
+        );
+
+        if (inventoryItemId == null ||
+            seenIds.contains(inventoryItemId)) {
+          continue;
+        }
+
+        final String itemCode = _readStringValue(
+          map,
+          const [
+            'itemCode',
+            'ITEM_CODE',
+            'item_code',
+            'segment1',
+            'SEGMENT1',
+            'item',
+            'ITEM',
+            'ITEM_NUMBER',
+            'item_number',
+          ],
+        );
+
+        final String itemName = _readStringValue(
+          map,
+          const [
+            'itemName',
+            'ITEM_NAME',
+            'item_name',
+            'itemDescription',
+            'ITEM_DESCRIPTION',
+            'description',
+            'DESCRIPTION',
+          ],
+        );
+
+        final String uom = _readStringValue(
+          map,
+          const [
+            'uom',
+            'UOM',
+            'primary_uom_code',
+            'PRIMARY_UOM_CODE',
+            'primaryUom',
+            'PRIMARY_UOM',
+          ],
+        );
+
+        seenIds.add(inventoryItemId);
+
+        items.add(
+          _OrgItemOption(
+            inventoryItemId: inventoryItemId,
+            itemCode: itemCode,
+            itemName: itemName,
+            uom: uom,
+          ),
+        );
+      }
+
+      items.sort(
+            (a, b) => a.label
+            .toLowerCase()
+            .compareTo(b.label.toLowerCase()),
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      // Do not put an old organization response into a newly selected org.
+      if (_selectedOrganization?.organizationId !=
+          organization.organizationId) {
+        return;
+      }
+
+      setState(() {
+        _organizationItems = items;
+        _itemsForOrganizationId = organization.organizationId;
+        _isLoadingItems = false;
+        _itemError = items.isEmpty
+            ? 'No item found for ${organization.label}.'
+            : null;
+      });
+    } catch (e, stackTrace) {
+      log(
+        'ORGANIZATION ITEM ERROR',
+        error: e,
+        stackTrace: stackTrace,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      if (_selectedOrganization?.organizationId !=
+          organization.organizationId) {
+        return;
+      }
+
+      setState(() {
+        _organizationItems = [];
+        _itemsForOrganizationId = organization.organizationId;
+        _isLoadingItems = false;
+        _itemError = e
+            .toString()
+            .replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<bool> _ensureOrganizationItemsLoaded() async {
+    if (_selectedOrganization == null) {
+      _showMessage('Please select Organization first');
+      return false;
+    }
+
+    if (_itemsForOrganizationId !=
+        _selectedOrganization!.organizationId ||
+        _organizationItems.isEmpty) {
+      await _fetchOrganizationItems(
+        force: true,
+      );
+    }
+
+    if (_organizationItems.isEmpty) {
+      _showMessage(
+        _itemError ?? 'No item found for selected Organization',
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  _OrgItemOption? _findOrganizationItemById(
+      int? inventoryItemId,
+      ) {
+    if (inventoryItemId == null) {
+      return null;
+    }
+
+    for (final item in _organizationItems) {
+      if (item.inventoryItemId == inventoryItemId) {
+        return item;
+      }
+    }
+
+    return null;
+  }
+
+  Future<void> _applyOrganizationSelection(
+      _OrganizationOption organization,
+      ) async {
+    if (_selectedOrganization?.organizationId ==
+        organization.organizationId) {
+      return;
+    }
+
+    if (_hasPendingChanges) {
+      final bool discard =
+      await _showDiscardConfirmation();
+
+      if (!discard) {
+        return;
+      }
+
+      _clearPendingChanges();
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _selectedOrganization = organization;
+      _organizationController.text =
+          organization.organizationId.toString();
+
+      _batchData = null;
+      _ingredients = [];
+      _products = [];
+      _errorMessage = null;
+
+      _organizationItems = [];
+      _itemsForOrganizationId = null;
+      _itemError = null;
+    });
+
+    await _fetchOrganizationItems(
+      force: true,
+    );
+  }
+
+  Widget _buildSelectionField({
+    required String labelText,
+    required String hintText,
+    IconData? icon,
+    required VoidCallback? onTap,
+    String? valueText,
+    String? helperText,
+    String? errorText,
+    bool enabled = true,
+  }) {
+    final bool hasValue =
+        valueText != null && valueText.trim().isNotEmpty;
+
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(10),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: labelText,
+          hintText: hintText,
+          prefixIcon: icon == null ? null : Icon(icon),
+          suffixIcon: Icon(
+            Icons.arrow_drop_down,
+            color: enabled ? null : Colors.grey,
+          ),
+          helperText: helperText,
+          errorText: errorText,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          isDense: true,
+          enabled: enabled,
+        ),
+        isEmpty: !hasValue,
+        child: Text(
+          hasValue ? valueText! : hintText,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: hasValue
+                ? Theme.of(context).textTheme.bodyMedium?.color
+                : Colors.grey.shade600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showOrganizationPicker() async {
+    if (_isLoadingOrganizations || _isSubmitting) {
+      return;
+    }
+
+    if (_organizationList.isEmpty) {
+      await _fetchOrganizationList();
+
+      if (_organizationList.isEmpty) {
+        _showMessage(
+          _organizationError ?? 'No organization found',
+        );
+        return;
+      }
+    }
+
+    String query = '';
+
+    final _OrganizationOption? selected =
+    await showModalBottomSheet<_OrganizationOption>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (
+              BuildContext context,
+              StateSetter setModalState,
+              ) {
+            final String q = query.trim().toLowerCase();
+
+            final List<_OrganizationOption> filtered =
+            _organizationList.where((org) {
+              if (q.isEmpty) {
+                return true;
+              }
+
+              return org.organizationId
+                  .toString()
+                  .toLowerCase()
+                  .contains(q) ||
+                  org.organizationCode
+                      .toLowerCase()
+                      .contains(q) ||
+                  org.organizationName
+                      .toLowerCase()
+                      .contains(q) ||
+                  org.label.toLowerCase().contains(q);
+            }).toList();
+
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.72,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        12,
+                      ),
+                      child: TextField(
+                        autofocus: false,
+                        onChanged: (value) {
+                          setModalState(() {
+                            query = value;
+                          });
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Search Organization',
+                          hintText: 'Code / Name / Organization ID',
+                          prefixIcon: const Icon(Icons.search),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                        child: Text('No organization found'),
+                      )
+                          : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) =>
+                        const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final org = filtered[index];
+
+                          return ListTile(
+                            leading: const Icon(
+                              Icons.business_outlined,
+                            ),
+                            title: Text(
+                              org.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            // subtitle: Text(
+                            //   'Organization ID: ${org.organizationId}',
+                            // ),
+                            trailing: _selectedOrganization
+                                ?.organizationId ==
+                                org.organizationId
+                                ? const Icon(
+                              Icons.check_circle,
+                              color: _primaryColor,
+                            )
+                                : null,
+                            onTap: () async {
+                              await _safeCloseBottomSheet<
+                                  _OrganizationOption>(
+                                sheetContext,
+                                org,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (selected != null) {
+      await _applyOrganizationSelection(selected);
+    }
+  }
+
+  Future<_OrgItemOption?> _showItemPicker({
+    String title = 'Select Item',
+  }) async {
+    final bool ready =
+    await _ensureOrganizationItemsLoaded();
+
+    if (!ready || !mounted) {
+      return null;
+    }
+
+    String query = '';
+
+    return showModalBottomSheet<_OrgItemOption>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (
+              BuildContext context,
+              StateSetter setModalState,
+              ) {
+            final String q = query.trim().toLowerCase();
+
+            final List<_OrgItemOption> filtered =
+            _organizationItems.where((item) {
+              if (q.isEmpty) {
+                return true;
+              }
+
+              return item.inventoryItemId
+                  .toString()
+                  .toLowerCase()
+                  .contains(q) ||
+                  item.itemCode.toLowerCase().contains(q) ||
+                  item.itemName.toLowerCase().contains(q) ||
+                  item.label.toLowerCase().contains(q);
+            }).toList();
+
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(context).size.height * 0.75,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        16,
+                        2,
+                        16,
+                        8,
+                      ),
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        12,
+                      ),
+                      child: TextField(
+                        autofocus: false,
+                        onChanged: (value) {
+                          setModalState(() {
+                            query = value;
+                          });
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Search Item',
+                          hintText: 'Item code / name / inventory item ID',
+                          prefixIcon: const Icon(Icons.search),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ),
+                      child: Text(
+                        '${filtered.length} item(s) • ${_selectedOrganization?.label ?? ''}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                        child: Text('No matching item found'),
+                      )
+                          : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) =>
+                        const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final item = filtered[index];
+
+                          return ListTile(
+                            leading: const Icon(
+                              Icons.inventory_2_outlined,
+                            ),
+                            title: Text(
+                              item.label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              'Inventory Item ID: ${item.inventoryItemId}'
+                                  '${item.uom.isNotEmpty ? ' • UOM: ${item.uom}' : ''}',
+                            ),
+                            onTap: () async {
+                              await _safeCloseBottomSheet<
+                                  _OrgItemOption>(
+                                sheetContext,
+                                item,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ============================================================
   // VALIDATE SEARCH
   // ============================================================
 
@@ -246,17 +1127,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     final String batchNo =
     _batchNoController.text.trim();
 
-    if (organizationText.isEmpty) {
+    if (_selectedOrganization == null ||
+        organizationText.isEmpty) {
       _showMessage(
-        'Please enter Organization ID',
-      );
-
-      return false;
-    }
-
-    if (int.tryParse(organizationText) == null) {
-      _showMessage(
-        'Organization ID must be numeric',
+        'Please select Organization',
       );
 
       return false;
@@ -793,9 +1667,19 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
   Future<void>
   _showAddIngredientSheet() async {
-    final TextEditingController
-    inventoryController =
-    TextEditingController();
+    if (_selectedOrganization == null) {
+      _showMessage('Please select Organization first');
+      return;
+    }
+
+    final bool itemsReady =
+    await _ensureOrganizationItemsLoaded();
+
+    if (!itemsReady || !mounted) {
+      return;
+    }
+
+    _OrgItemOption? selectedItem;
 
     final TextEditingController
     qtyController =
@@ -849,29 +1733,51 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                     ),
 
                     const SizedBox(
-                      height: 20,
+                      height: 6,
                     ),
 
-                    TextField(
-                      controller:
-                      inventoryController,
-                      keyboardType:
-                      TextInputType.number,
-                      textInputAction:
-                      TextInputAction.next,
-                      decoration:
-                      const InputDecoration(
-                        labelText:
-                        'Inventory Item ID',
-                        hintText:
-                        'Example: 331996',
-                        prefixIcon: Icon(
-                          Icons
-                              .inventory_2_outlined,
-                        ),
-                        border:
-                        OutlineInputBorder(),
+                    Text(
+                      _selectedOrganization!.label,
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 12,
                       ),
+                    ),
+
+                    const SizedBox(
+                      height: 18,
+                    ),
+
+                    _buildSelectionField(
+                      labelText: 'Ingredient Item',
+                       hintText: '',
+                      icon: Icons.inventory_2_outlined,
+                      valueText: selectedItem?.label,
+                      helperText: selectedItem == null
+                          ? null
+                          : 'Inventory Item ID: ${selectedItem!.inventoryItemId}',
+                      onTap: () async {
+                        final _OrgItemOption? item =
+                        await _showItemPicker(
+                          title: 'Select Ingredient',
+                        );
+
+                        if (item == null ||
+                            !sheetContext.mounted) {
+                          return;
+                        }
+
+                        setModalState(() {
+                          selectedItem = item;
+
+                          if (item.uom.isNotEmpty) {
+                            uomController.text =
+                                item.uom.toUpperCase();
+                          }
+
+                          error = null;
+                        });
+                      },
                     ),
 
                     const SizedBox(
@@ -959,13 +1865,8 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                         _blueButtonStyle(),
 
                         onPressed: () async {
-                          final int?
-                          inventoryId =
-                          int.tryParse(
-                            inventoryController
-                                .text
-                                .trim(),
-                          );
+                          final int? inventoryId =
+                              selectedItem?.inventoryItemId;
 
                           final num? qty =
                           num.tryParse(
@@ -980,15 +1881,14 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                               .trim()
                               .toUpperCase();
 
-                          if (inventoryId ==
-                              null ||
+                          if (inventoryId == null ||
                               qty == null ||
                               qty < 0 ||
                               uom.isEmpty) {
                             setModalState(
                                   () {
                                 error =
-                                'Enter valid Inventory Item ID, Qty and UOM.';
+                                'Select an Item and enter valid Qty and UOM.';
                               },
                             );
 
@@ -1037,11 +1937,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       },
     );
 
-    // IMPORTANT:
     // Delayed dispose to avoid detached RenderEditable.
     _disposeControllersLater(
       [
-        inventoryController,
         qtyController,
         uomController,
       ],
@@ -1133,6 +2031,18 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         'Material Detail ID not found',
       );
 
+      return;
+    }
+
+    if (_selectedOrganization == null) {
+      _showMessage('Please select Organization first');
+      return;
+    }
+
+    final bool itemsReady =
+    await _ensureOrganizationItemsLoaded();
+
+    if (!itemsReady || !mounted) {
       return;
     }
 
@@ -1367,25 +2277,59 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                               height: 8,
                             ),
 
-                            TextField(
-                              controller:
+                            _buildSelectionField(
+                              labelText:
+                              'Replacement Item',
+                              hintText:
+                              '',
+                              icon:
+                              Icons.inventory_2_outlined,
+                              valueText:
+                              _findOrganizationItemById(
+                                int.tryParse(
+                                  rows[index]
+                                      .inventoryItemId
+                                      .text
+                                      .trim(),
+                                ),
+                              )?.label ??
+                                  (rows[index]
+                                      .inventoryItemId
+                                      .text
+                                      .trim()
+                                      .isNotEmpty
+                                      ? 'Inventory Item ID: ${rows[index].inventoryItemId.text.trim()}'
+                                      : null),
+                              helperText:
                               rows[index]
-                                  .inventoryItemId,
-                              keyboardType:
-                              TextInputType
-                                  .number,
-                              textInputAction:
-                              TextInputAction
-                                  .next,
-                              decoration:
-                              const InputDecoration(
-                                labelText:
-                                'Inventory Item ID',
-                                hintText:
-                                'Example: 321429',
-                                border:
-                                OutlineInputBorder(),
-                              ),
+                                  .inventoryItemId
+                                  .text
+                                  .trim()
+                                  .isEmpty
+                                  ? null
+                                  : 'Inventory Item ID: ${rows[index].inventoryItemId.text.trim()}',
+                              onTap: () async {
+                                final _OrgItemOption? item =
+                                await _showItemPicker(
+                                  title:
+                                  'Select Replacement Product',
+                                );
+
+                                if (item == null ||
+                                    !sheetContext.mounted) {
+                                  return;
+                                }
+
+                                setModalState(() {
+                                  rows[index]
+                                      .inventoryItemId
+                                      .text =
+                                      item.inventoryItemId
+                                          .toString();
+
+                                  error = null;
+                                });
+                              },
                             ),
 
                             const SizedBox(
@@ -1632,7 +2576,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                               setModalState(
                                     () {
                                   error =
-                                  'Enter valid Inventory Item ID, Plan Qty and Cost Allocation for every product.';
+                                  'Select a valid Item and enter Plan Qty and Cost Allocation for every product.';
                                 },
                               );
 
@@ -2297,103 +3241,72 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       child:
       Column(
         children: [
-          Row(
-            children: [
-              // ================================================
-              // ORGANIZATION
-              // ================================================
+          // ================================================
+          // ORGANIZATION
+          // ================================================
 
-              Expanded(
-                child:
-                TextField(
-                  controller:
-                  _organizationController,
+          _buildSelectionField(
+            labelText:
+            'Organization',
+            hintText:
+            _isLoadingOrganizations
+                ? ''
+                : '',
+            valueText:
+            _selectedOrganization?.label,
+            // helperText:
+            // _selectedOrganization == null
+            //     ? null
+            //     : 'Organization ID: ${_selectedOrganization!.organizationId}',
+            errorText:
+            _organizationError,
+            enabled:
+            !_isSubmitting &&
+                !_isLoadingOrganizations,
+            onTap:
+            _showOrganizationPicker,
+          ),
 
-                  enabled:
-                  !_isSubmitting,
+          const SizedBox(
+            height: 10,
+          ),
 
-                  keyboardType:
-                  TextInputType.number,
+          // ================================================
+          // BATCH
+          // ================================================
 
-                  textInputAction:
-                  TextInputAction.next,
+          TextField(
+            controller:
+            _batchNoController,
 
-                  decoration:
-                  InputDecoration(
-                    labelText:
-                    'Organization ID',
+            enabled:
+            !_isSubmitting,
 
-                    prefixIcon:
-                    const Icon(
-                      Icons
-                          .business_outlined,
-                    ),
+            textInputAction:
+            TextInputAction.search,
 
-                    border:
-                    OutlineInputBorder(
-                      borderRadius:
-                      BorderRadius
-                          .circular(
-                        10,
-                      ),
-                    ),
+            onSubmitted:
+                (_) {
+              _searchBatch();
+            },
 
-                    isDense:
-                    true,
-                  ),
+            decoration:
+            InputDecoration(
+              labelText:
+              'Batch No',
+
+              border:
+              OutlineInputBorder(
+                borderRadius:
+                BorderRadius
+                    .circular(
+                  10,
                 ),
               ),
 
-              const SizedBox(
-                width: 10,
-              ),
-
-              // ================================================
-              // BATCH
-              // ================================================
-
-              Expanded(
-                child:
-                TextField(
-                  controller:
-                  _batchNoController,
-
-                  enabled:
-                  !_isSubmitting,
-
-                  textInputAction:
-                  TextInputAction.search,
-
-                  onSubmitted:
-                      (_) {
-                    _searchBatch();
-                  },
-
-                  decoration:
-                  InputDecoration(
-                    labelText:
-                    'Batch No',
-
-                    prefixIcon:
-                    const Icon(
-                      Icons.numbers,
-                    ),
-
-                    border:
-                    OutlineInputBorder(
-                      borderRadius:
-                      BorderRadius
-                          .circular(
-                        10,
-                      ),
-                    ),
-
-                    isDense:
-                    true,
-                  ),
-                ),
-              ),
-            ],
+              isDense:
+              true,
+            ),
           ),
 
           const SizedBox(
@@ -3729,7 +4642,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
           ),
 
           Text(
-            'Enter Organization ID and Batch No',
+            'Select Organization and enter Batch No',
             style:
             TextStyle(
               fontSize:
@@ -4136,6 +5049,78 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     return int.tryParse(
       value.toString(),
     );
+  }
+}
+
+// =============================================================
+// ORGANIZATION OPTION MODEL
+// =============================================================
+
+class _OrganizationOption {
+  final int organizationId;
+  final String organizationCode;
+  final String organizationName;
+
+  const _OrganizationOption({
+    required this.organizationId,
+    required this.organizationCode,
+    required this.organizationName,
+  });
+
+  String get label {
+    final String code = organizationCode.trim();
+    final String name = organizationName.trim();
+
+    if (code.isNotEmpty && name.isNotEmpty) {
+      return '$code - $name';
+    }
+
+    if (name.isNotEmpty) {
+      return name;
+    }
+
+    if (code.isNotEmpty) {
+      return code;
+    }
+
+    return organizationId.toString();
+  }
+}
+
+// =============================================================
+// ORGANIZATION-WISE ITEM OPTION MODEL
+// =============================================================
+
+class _OrgItemOption {
+  final int inventoryItemId;
+  final String itemCode;
+  final String itemName;
+  final String uom;
+
+  const _OrgItemOption({
+    required this.inventoryItemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.uom,
+  });
+
+  String get label {
+    final String code = itemCode.trim();
+    final String name = itemName.trim();
+
+    if (code.isNotEmpty && name.isNotEmpty) {
+      return '$code - $name';
+    }
+
+    if (name.isNotEmpty) {
+      return name;
+    }
+
+    if (code.isNotEmpty) {
+      return code;
+    }
+
+    return inventoryItemId.toString();
   }
 }
 
