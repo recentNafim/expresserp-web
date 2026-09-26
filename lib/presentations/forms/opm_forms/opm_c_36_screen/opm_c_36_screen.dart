@@ -1750,7 +1750,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
                     _buildSelectionField(
                       labelText: 'Ingredient Item',
-                       hintText: '',
+                      hintText: '',
                       icon: Icons.inventory_2_outlined,
                       valueText: selectedItem?.label,
                       helperText: selectedItem == null
@@ -4608,51 +4608,54 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // ============================================================
 
   Widget _buildInitialView() {
-    return Center(
-      child:
-      Column(
-        mainAxisSize:
-        MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.manage_search,
-            size:
-            65,
-            color:
-            Colors.grey.shade400,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          keyboardDismissBehavior:
+          ScrollViewKeyboardDismissBehavior.onDrag,
+          physics: const ClampingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 12,
           ),
-
-          const SizedBox(
-            height: 12,
-          ),
-
-          const Text(
-            'Search Batch',
-            style:
-            TextStyle(
-              fontSize:
-              18,
-              fontWeight:
-              FontWeight.w600,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight > 24
+                  ? constraints.maxHeight - 24
+                  : 0,
+            ),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.manage_search,
+                    size: 65,
+                    color: Colors.grey.shade400,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Search Batch',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Select Organization and enter Batch No',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-
-          const SizedBox(
-            height: 6,
-          ),
-
-          Text(
-            'Select Organization and enter Batch No',
-            style:
-            TextStyle(
-              fontSize:
-              13,
-              color:
-              Colors.grey.shade600,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -4661,69 +4664,54 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // ============================================================
 
   Widget _buildErrorView() {
-    return Center(
-      child:
-      Padding(
-        padding:
-        const EdgeInsets.all(
-          24,
-        ),
-
-        child:
-        Column(
-          mainAxisSize:
-          MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size:
-              55,
-              color:
-              Colors.red.shade400,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          keyboardDismissBehavior:
+          ScrollViewKeyboardDismissBehavior.onDrag,
+          physics: const ClampingScrollPhysics(),
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight > 48
+                  ? constraints.maxHeight - 48
+                  : 0,
             ),
-
-            const SizedBox(
-              height: 12,
-            ),
-
-            Text(
-              _errorMessage ??
-                  'Something went wrong',
-              textAlign:
-              TextAlign.center,
-            ),
-
-            const SizedBox(
-              height: 15,
-            ),
-
-            ElevatedButton.icon(
-              style:
-              _blueButtonStyle(),
-
-              onPressed:
-              _loadBatchData,
-
-              icon:
-              const Icon(
-                Icons.refresh,
-                color:
-                Colors.white,
-              ),
-
-              label:
-              const Text(
-                'Retry',
-                style:
-                TextStyle(
-                  color:
-                  Colors.white,
-                ),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    size: 55,
+                    color: Colors.red.shade400,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _errorMessage ?? 'Something went wrong',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 15),
+                  ElevatedButton.icon(
+                    style: _blueButtonStyle(),
+                    onPressed: _loadBatchData,
+                    icon: const Icon(
+                      Icons.refresh,
+                      color: Colors.white,
+                    ),
+                    label: const Text(
+                      'Retry',
+                      style: TextStyle(
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
