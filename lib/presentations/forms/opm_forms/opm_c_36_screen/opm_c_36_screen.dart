@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 
 class OpmC36Screen extends StatelessWidget {
@@ -41,17 +43,26 @@ class _OpmC36Body extends StatefulWidget {
 class _OpmC36BodyState extends State<_OpmC36Body> {
   static const Color _primaryColor = Color(0xFF0D5CBD);
 
-  static const String _baseUrl =
-      'https://e102.ideolive.com:8020/ords/rpro';
+  late final AppConfig _config;
+  late final String _baseUrl;
 
-  static const String _apiUrl =
-      'https://e102.ideolive.com:8020/ords/rpro/batch/batch_update';
+  Uri _u(String path, {Map<String, dynamic>? query}) {
+    final safePath = path.startsWith('/') ? path : '/$path';
+    final uri = Uri.parse("$_baseUrl$safePath");
 
-  static const String _userOrgUrl =
-      'https://e102.ideolive.com:8020/ords/rpro/batch/userorgs';
+    log('BASE URL: $_baseUrl');
+    log('REQUEST URI: $uri');
 
-  static const String _orgWiseStockUrl =
-      'https://e102.ideolive.com:8020/ords/rpro/invtran/OrgWiseStock';
+    if (query == null) {
+      return uri;
+    }
+
+    return uri.replace(
+      queryParameters: query.map(
+            (key, value) => MapEntry(key, value.toString()),
+      ),
+    );
+  }
 
   // ============================================================
   // SEARCH CONTROLLERS
@@ -131,6 +142,15 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   @override
   void initState() {
     super.initState();
+
+    try {
+      _config = getService<AppConfig>();
+    } catch (_) {
+      _config = AppConfigImplRfl.instance;
+    }
+
+    _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
+    log('OPM-C-36 FINAL BASE URL FROM CONFIG: $_baseUrl');
 
     _userName = _getLoggedUserId();
 
@@ -393,7 +413,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
     try {
       final http.Response response = await http.post(
-        Uri.parse(_userOrgUrl),
+        _u('/ords/rpro/batch/userorgs'),
         headers: const {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
@@ -544,11 +564,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     });
 
     try {
-      final Uri uri = Uri.parse(
-        _orgWiseStockUrl,
-      ).replace(
-        queryParameters: {
-          'orgId': organization.organizationId.toString(),
+      final Uri uri = _u(
+        '/ords/rpro/invtran/OrgWiseStock',
+        query: {
+          'orgId': organization.organizationId,
         },
       );
 
@@ -748,12 +767,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     });
 
     try {
-      final Uri uri = Uri.parse(
-        _apiUrl,
-      ).replace(
-        queryParameters: {
+      final Uri uri = _u(
+        '/ords/rpro/batch/batch_update',
+        query: {
           'p_organization_id':
-          organization.organizationId.toString(),
+          organization.organizationId,
 
           // For PENDING_BATCH the backend uses ptype to select
           // the batch-list branch. Keep p_batch_no in the request
@@ -1658,12 +1676,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     });
 
     try {
-      final Uri uri = Uri.parse(
-        _apiUrl,
-      ).replace(
-        queryParameters: {
+      final Uri uri = _u(
+        '/ords/rpro/batch/batch_update',
+        query: {
           'p_organization_id':
-          organizationId.toString(),
+          organizationId,
           'p_batch_no':
           batchNo,
           'ptype':
@@ -2141,21 +2158,13 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
     _OrgItemOption? selectedItem;
 
-    final TextEditingController
-    qtyController =
+    final TextEditingController qtyController =
     TextEditingController();
-
-    final TextEditingController
-    uomController =
-    TextEditingController(
-      text: 'KG',
-    );
 
     String? error;
 
     final PendingIngredient? result =
-    await showModalBottomSheet<
-        PendingIngredient>(
+    await showModalBottomSheet<PendingIngredient>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -2165,36 +2174,30 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
               BuildContext context,
               StateSetter setModalState,
               ) {
+            final String selectedUom =
+                selectedItem?.uom.trim().toUpperCase() ?? '';
+
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
                 5,
                 20,
-                MediaQuery.of(context)
-                    .viewInsets
-                    .bottom +
-                    20,
+                MediaQuery.of(context).viewInsets.bottom + 20,
               ),
-              child:
-              SingleChildScrollView(
+              child: SingleChildScrollView(
                 child: Column(
-                  mainAxisSize:
-                  MainAxisSize.min,
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'Add Ingredient',
                       style: TextStyle(
                         fontSize: 20,
-                        fontWeight:
-                        FontWeight.w700,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
 
-                    const SizedBox(
-                      height: 6,
-                    ),
+                    const SizedBox(height: 6),
 
                     Text(
                       _selectedOrganization!.label,
@@ -2204,9 +2207,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                       ),
                     ),
 
-                    const SizedBox(
-                      height: 18,
-                    ),
+                    const SizedBox(height: 18),
 
                     _buildSelectionField(
                       labelText: 'Ingredient Item',
@@ -2229,65 +2230,58 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
                         setModalState(() {
                           selectedItem = item;
-
-                          if (item.uom.isNotEmpty) {
-                            uomController.text =
-                                item.uom.toUpperCase();
-                          }
-
                           error = null;
                         });
                       },
                     ),
 
-                    const SizedBox(
-                      height: 12,
-                    ),
+                    const SizedBox(height: 12),
 
                     Row(
                       children: [
                         Expanded(
-                          child:
-                          TextField(
-                            controller:
-                            qtyController,
+                          child: TextField(
+                            controller: qtyController,
                             keyboardType:
-                            const TextInputType
-                                .numberWithOptions(
-                              decimal:
-                              true,
+                            const TextInputType.numberWithOptions(
+                              decimal: true,
                             ),
-                            textInputAction:
-                            TextInputAction
-                                .next,
-                            decoration:
-                            const InputDecoration(
-                              labelText:
-                              'Plan Qty',
-                              border:
-                              OutlineInputBorder(),
+                            textInputAction: TextInputAction.done,
+                            decoration: const InputDecoration(
+                              labelText: 'Plan Qty',
+                              border: OutlineInputBorder(),
                             ),
                           ),
                         ),
 
-                        const SizedBox(
-                          width: 10,
-                        ),
+                        const SizedBox(width: 10),
 
                         Expanded(
-                          child:
-                          TextField(
-                            controller:
-                            uomController,
-                            textCapitalization:
-                            TextCapitalization
-                                .characters,
-                            decoration:
-                            const InputDecoration(
-                              labelText:
-                              'UOM',
-                              border:
-                              OutlineInputBorder(),
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'UOM',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 16,
+                              ),
+                            ),
+                            child: Text(
+                              selectedUom.isEmpty
+                                  ? '-'
+                                  : selectedUom,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: selectedUom.isEmpty
+                                    ? Colors.grey.shade600
+                                    : Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.color,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
@@ -2295,63 +2289,56 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                     ),
 
                     if (error != null) ...[
-                      const SizedBox(
-                        height: 10,
-                      ),
-
+                      const SizedBox(height: 10),
                       Text(
                         error!,
-                        style:
-                        const TextStyle(
-                          color:
-                          Colors.red,
-                          fontSize:
-                          12,
+                        style: const TextStyle(
+                          color: Colors.red,
+                          fontSize: 12,
                         ),
                       ),
                     ],
 
-                    const SizedBox(
-                      height: 18,
-                    ),
+                    const SizedBox(height: 18),
 
                     SizedBox(
-                      width:
-                      double.infinity,
+                      width: double.infinity,
                       height: 48,
-                      child:
-                      ElevatedButton.icon(
-                        style:
-                        _blueButtonStyle(),
-
+                      child: ElevatedButton.icon(
+                        style: _blueButtonStyle(),
                         onPressed: () async {
                           final int? inventoryId =
                               selectedItem?.inventoryItemId;
 
-                          final num? qty =
-                          num.tryParse(
-                            qtyController
-                                .text
-                                .trim(),
+                          final num? qty = num.tryParse(
+                            qtyController.text.trim(),
                           );
 
                           final String uom =
-                          uomController
-                              .text
-                              .trim()
-                              .toUpperCase();
+                              selectedItem?.uom
+                                  .trim()
+                                  .toUpperCase() ??
+                                  '';
 
-                          if (inventoryId == null ||
-                              qty == null ||
-                              qty < 0 ||
-                              uom.isEmpty) {
-                            setModalState(
-                                  () {
-                                error =
-                                'Select an Item and enter valid Qty and UOM.';
-                              },
-                            );
+                          if (inventoryId == null) {
+                            setModalState(() {
+                              error = 'Please select an Ingredient Item.';
+                            });
+                            return;
+                          }
 
+                          if (qty == null || qty < 0) {
+                            setModalState(() {
+                              error = 'Enter valid Plan Qty.';
+                            });
+                            return;
+                          }
+
+                          if (uom.isEmpty) {
+                            setModalState(() {
+                              error =
+                              'UOM not found for the selected item.';
+                            });
                             return;
                           }
 
@@ -2359,33 +2346,23 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                               PendingIngredient>(
                             sheetContext,
                             PendingIngredient(
-                              inventoryItemId:
-                              inventoryId,
-                              planQty:
-                              qty,
+                              inventoryItemId: inventoryId,
+                              planQty: qty,
                               uom: uom,
                               itemCode:
                               selectedItem?.itemCode ?? '',
                             ),
                           );
                         },
-
-                        icon:
-                        const Icon(
+                        icon: const Icon(
                           Icons.add,
-                          color:
-                          Colors.white,
+                          color: Colors.white,
                         ),
-
-                        label:
-                        const Text(
+                        label: const Text(
                           'Add Ingredient',
-                          style:
-                          TextStyle(
-                            color:
-                            Colors.white,
-                            fontWeight:
-                            FontWeight.w600,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -2399,11 +2376,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       },
     );
 
-    // Delayed dispose to avoid detached RenderEditable.
+    // Only Qty controller needs disposal now.
     _disposeControllersLater(
       [
         qtyController,
-        uomController,
       ],
     );
 
@@ -3386,7 +3362,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
       log('============================================');
       log('OPM-C-36 POST');
-      log('URL: $_apiUrl');
+      final Uri uri = _u('/ords/rpro/batch/batch_update');
+
+      log('URL: $uri');
       log(
         'BODY: ${jsonEncode(body)}',
       );
@@ -3394,9 +3372,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
       final http.Response response =
       await http.post(
-        Uri.parse(
-          _apiUrl,
-        ),
+        uri,
         headers: {
           'Content-Type':
           'application/json',
