@@ -3449,72 +3449,187 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // BOTTOM SAVE BAR
   // ============================================================
 
+  // Widget _buildSaveBar() {
+  //   return SafeArea(
+  //     top:
+  //     false,
+  //
+  //     child:
+  //     Container(
+  //       padding:
+  //       const EdgeInsets.fromLTRB(
+  //         12,
+  //         8,
+  //         12,
+  //         10,
+  //       ),
+  //
+  //       decoration:
+  //       BoxDecoration(
+  //         color:
+  //         Colors.white,
+  //
+  //         boxShadow: [
+  //           BoxShadow(
+  //             color:
+  //             Colors.black.withOpacity(
+  //               0.10,
+  //             ),
+  //
+  //             blurRadius:
+  //             10,
+  //
+  //             offset:
+  //             const Offset(
+  //               0,
+  //               -2,
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //
+  //       child:
+  //       Row(
+  //         children: [
+  //           // ==================================================
+  //           // DISCARD
+  //           // ==================================================
+  //
+  //           Expanded(
+  //             child:
+  //             SizedBox(
+  //               height:
+  //               48,
+  //               child:
+  //               OutlinedButton.icon(
+  //                 onPressed:
+  //                 _isSubmitting
+  //                     ? null
+  //                     : _discardAllChanges,
+  //
+  //                 icon:
+  //                 const Icon(
+  //                   Icons.delete_outline,
+  //                 ),
+  //
+  //                 label:
+  //                 const Text(
+  //                   'Discard',
+  //                 ),
+  //               ),
+  //             ),
+  //           ),
+  //
+  //           const SizedBox(
+  //             width: 10,
+  //           ),
+  //
+  //           // ==================================================
+  //           // SAVE
+  //           // ==================================================
+  //
+  //           Expanded(
+  //             flex:
+  //             2,
+  //             child:
+  //             SizedBox(
+  //               height:
+  //               48,
+  //
+  //               child:
+  //               ElevatedButton.icon(
+  //                 onPressed:
+  //                 _isSubmitting
+  //                     ? null
+  //                     : _submitChanges,
+  //
+  //                 style:
+  //                 _blueButtonStyle(),
+  //
+  //                 icon:
+  //                 _isSubmitting
+  //                     ? const SizedBox(
+  //                   width:
+  //                   18,
+  //                   height:
+  //                   18,
+  //                   child:
+  //                   CircularProgressIndicator(
+  //                     strokeWidth:
+  //                     2,
+  //                     color:
+  //                     Colors.white,
+  //                   ),
+  //                 )
+  //                     : const Icon(
+  //                   Icons.save_outlined,
+  //                   color:
+  //                   Colors.white,
+  //                 ),
+  //
+  //                 label:
+  //                 Text(
+  //                   _isSubmitting
+  //                       ? 'Saving...'
+  //                       : 'Save Changes ($_pendingChangeCount)',
+  //
+  //                   style:
+  //                   const TextStyle(
+  //                     color:
+  //                     Colors.white,
+  //                     fontWeight:
+  //                     FontWeight.w600,
+  //                   ),
+  //                 ),
+  //               ),
+  //             ),
+  //           ),
+  //         ],
+  //       ),
+  //     ),
+  //   );
+  // }
+
+
   Widget _buildSaveBar() {
     return SafeArea(
-      top:
-      false,
-
-      child:
-      Container(
-        padding:
-        const EdgeInsets.fromLTRB(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
           12,
           8,
           12,
           10,
         ),
-
-        decoration:
-        BoxDecoration(
-          color:
-          Colors.white,
-
+        decoration: BoxDecoration(
+          color: Colors.white,
           boxShadow: [
             BoxShadow(
-              color:
-              Colors.black.withOpacity(
-                0.10,
-              ),
-
-              blurRadius:
-              10,
-
-              offset:
-              const Offset(
-                0,
-                -2,
-              ),
+              color: Colors.black.withOpacity(0.10),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
             ),
           ],
         ),
-
-        child:
-        Row(
+        child: Row(
           children: [
             // ==================================================
             // DISCARD
             // ==================================================
 
             Expanded(
-              child:
-              SizedBox(
-                height:
-                48,
-                child:
-                OutlinedButton.icon(
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
                   onPressed:
-                  _isSubmitting
-                      ? null
-                      : _discardAllChanges,
-
-                  icon:
-                  const Icon(
+                  _isSubmitting ? null : _discardAllChanges,
+                  icon: const Icon(
                     Icons.delete_outline,
                   ),
-
-                  label:
-                  const Text(
+                  label: const Text(
                     'Discard',
+                    maxLines: 1,
+                    softWrap: false,
                   ),
                 ),
               ),
@@ -3526,60 +3641,45 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
             // ==================================================
             // SAVE
+            // Only takes required width
             // ==================================================
 
-            Expanded(
-              flex:
-              2,
-              child:
-              SizedBox(
-                height:
-                48,
-
-                child:
-                ElevatedButton.icon(
-                  onPressed:
-                  _isSubmitting
-                      ? null
-                      : _submitChanges,
-
-                  style:
-                  _blueButtonStyle(),
-
-                  icon:
-                  _isSubmitting
-                      ? const SizedBox(
-                    width:
-                    18,
-                    height:
-                    18,
-                    child:
-                    CircularProgressIndicator(
-                      strokeWidth:
-                      2,
-                      color:
-                      Colors.white,
+            SizedBox(
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed:
+                _isSubmitting ? null : _submitChanges,
+                style: _blueButtonStyle().copyWith(
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(
+                      horizontal: 14,
                     ),
-                  )
-                      : const Icon(
-                    Icons.save_outlined,
-                    color:
-                    Colors.white,
                   ),
-
-                  label:
-                  Text(
-                    _isSubmitting
-                        ? 'Saving...'
-                        : 'Save Changes ($_pendingChangeCount)',
-
-                    style:
-                    const TextStyle(
-                      color:
-                      Colors.white,
-                      fontWeight:
-                      FontWeight.w600,
-                    ),
+                ),
+                icon: _isSubmitting
+                    ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+                    : const Icon(
+                  Icons.save_outlined,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                label: Text(
+                  _isSubmitting
+                      ? 'Saving...'
+                      : 'Save Changes ($_pendingChangeCount)',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
                   ),
                 ),
               ),
