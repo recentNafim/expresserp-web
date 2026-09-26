@@ -66,6 +66,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   final TextEditingController _ingredientSearchController =
   TextEditingController();
 
+  final TextEditingController _productSearchController =
+  TextEditingController();
+
   // ============================================================
   // ORGANIZATION + ORGANIZATION-WISE ITEM STATE
   // ============================================================
@@ -147,6 +150,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     _organizationController.dispose();
     _batchNoController.dispose();
     _ingredientSearchController.dispose();
+    _productSearchController.dispose();
 
     super.dispose();
   }
@@ -2020,6 +2024,8 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                       ),
                     ),
                   ),
+
+                  SizedBox(height: 40,)
                 ],
               ),
             );
@@ -4001,8 +4007,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // ============================================================
 
   Widget _buildIngredientList() {
-    final List<Widget> widgets = [];
-
     final String ingredientQuery =
     _ingredientSearchController.text.trim().toLowerCase();
 
@@ -4012,108 +4016,24 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         return true;
       }
 
-      final String itemCode = item.itemCode.toLowerCase();
-      final String itemDescription = item.itemDescription.toLowerCase();
+      final String itemCode =
+      item.itemCode.toLowerCase();
+
+      final String itemDescription =
+      item.itemDescription.toLowerCase();
 
       return itemCode.contains(ingredientQuery) ||
           itemDescription.contains(ingredientQuery);
     }).toList();
 
-    // ==========================================================
-    // SEARCH + ADD INGREDIENT
-    // ==========================================================
-
-    widgets.add(
-      Row(
-        children: [
-          Expanded(
-            child: SizedBox(
-              height: 46,
-              child: TextField(
-                controller: _ingredientSearchController,
-                enabled: !_isSubmitting,
-                textInputAction: TextInputAction.search,
-                textAlignVertical: TextAlignVertical.center,
-                style: const TextStyle(
-                  fontSize: 16,
-                ),
-                onChanged: (_) {
-                  setState(() {});
-                },
-                decoration: InputDecoration(
-                  hintText: 'Search',
-                  hintStyle: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 16,
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.search,
-                    size: 20,
-                  ),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 42,
-                    minHeight: 46,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(
-                      color: Colors.grey.shade400,
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(
-                      color: _primaryColor,
-                      width: 1.4,
-                    ),
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.only(
-                    left: 0,
-                    right: 10,
-                    top: 0,
-                    bottom: 0,
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 10),
-
-          SizedBox(
-            height: 46,
-            child: OutlinedButton.icon(
-              onPressed: _isSubmitting
-                  ? null
-                  : _showAddIngredientSheet,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              icon: const Icon(Icons.add, size: 20),
-              label: const Text(
-                'Add Ingredient',
-                maxLines: 1,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    final List<Widget> listWidgets = [];
 
     // ==========================================================
     // PENDING NEW INGREDIENTS
     // ==========================================================
 
     if (_pendingAddedIngredients.isNotEmpty) {
-      widgets.add(
-        const SizedBox(height: 12),
-      );
-
-      widgets.add(
+      listWidgets.add(
         const Text(
           'Pending New Ingredients',
           style: TextStyle(
@@ -4123,17 +4043,17 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         ),
       );
 
-      widgets.add(
+      listWidgets.add(
         const SizedBox(height: 8),
       );
 
       for (final PendingIngredient item
       in _pendingAddedIngredients.values) {
-        widgets.add(
+        listWidgets.add(
           _buildPendingIngredientCard(item),
         );
 
-        widgets.add(
+        listWidgets.add(
           const SizedBox(height: 8),
         );
       }
@@ -4144,11 +4064,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     // ==========================================================
 
     if (_ingredients.isEmpty) {
-      widgets.add(
+      listWidgets.add(
         const SizedBox(height: 100),
       );
 
-      widgets.add(
+      listWidgets.add(
         Center(
           child: Text(
             'No ingredient found',
@@ -4159,11 +4079,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         ),
       );
     } else if (filteredIngredients.isEmpty) {
-      widgets.add(
+      listWidgets.add(
         const SizedBox(height: 80),
       );
 
-      widgets.add(
+      listWidgets.add(
         Center(
           child: Text(
             'No matching ingredient found',
@@ -4182,33 +4102,190 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     for (int index = 0;
     index < filteredIngredients.length;
     index++) {
-      final BatchMaterial item = filteredIngredients[index];
-      final int originalIndex = _ingredients.indexOf(item);
+      final BatchMaterial item =
+      filteredIngredients[index];
 
-      widgets.add(
+      final int originalIndex =
+      _ingredients.indexOf(item);
+
+      listWidgets.add(
         _buildMaterialCard(
           item,
-          originalIndex >= 0 ? originalIndex : index,
+          originalIndex >= 0
+              ? originalIndex
+              : index,
         ),
       );
 
-      widgets.add(
+      listWidgets.add(
         const SizedBox(height: 9),
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _refreshBatchData,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          12,
-          12,
-          12,
-          30,
+    return Column(
+      children: [
+        // ======================================================
+        // FIXED SEARCH + ADD INGREDIENT ROW
+        // This row does NOT scroll with the ingredient list.
+        // ======================================================
+
+        Padding(
+          padding:
+          const EdgeInsets.fromLTRB(
+            12,
+            12,
+            12,
+            8,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: TextField(
+                    controller:
+                    _ingredientSearchController,
+                    enabled:
+                    !_isSubmitting,
+                    textInputAction:
+                    TextInputAction.search,
+                    textAlignVertical:
+                    TextAlignVertical.center,
+                    style:
+                    const TextStyle(
+                      fontSize: 16,
+                    ),
+                    onChanged: (_) {
+                      setState(() {});
+                    },
+                    decoration:
+                    InputDecoration(
+                      hintText:
+                      'Search',
+                      hintStyle:
+                      TextStyle(
+                        color:
+                        Colors.grey.shade500,
+                        fontSize:
+                        16,
+                      ),
+                      prefixIcon:
+                      const Icon(
+                        Icons.search,
+                        size: 20,
+                      ),
+                      prefixIconConstraints:
+                      const BoxConstraints(
+                        minWidth: 42,
+                        minHeight: 46,
+                      ),
+                      border:
+                      OutlineInputBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                      ),
+                      enabledBorder:
+                      OutlineInputBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                        borderSide:
+                        BorderSide(
+                          color:
+                          Colors.grey.shade400,
+                        ),
+                      ),
+                      focusedBorder:
+                      OutlineInputBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                        borderSide:
+                        const BorderSide(
+                          color:
+                          _primaryColor,
+                          width: 1.4,
+                        ),
+                      ),
+                      isDense:
+                      true,
+                      contentPadding:
+                      const EdgeInsets.only(
+                        left: 0,
+                        right: 10,
+                        top: 0,
+                        bottom: 0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(
+                width: 10,
+              ),
+
+              SizedBox(
+                height: 46,
+                child:
+                OutlinedButton.icon(
+                  onPressed:
+                  _isSubmitting
+                      ? null
+                      : _showAddIngredientSheet,
+                  style:
+                  OutlinedButton.styleFrom(
+                    padding:
+                    const EdgeInsets.symmetric(
+                      horizontal: 12,
+                    ),
+                  ),
+                  icon:
+                  const Icon(
+                    Icons.add,
+                    size: 20,
+                  ),
+                  label:
+                  const Text(
+                    'Add Ingredient',
+                    maxLines: 1,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-        children: widgets,
-      ),
+
+        // ======================================================
+        // ONLY THIS SECTION SCROLLS
+        // ======================================================
+
+        Expanded(
+          child:
+          RefreshIndicator(
+            onRefresh:
+            _refreshBatchData,
+            child:
+            ListView(
+              physics:
+              const AlwaysScrollableScrollPhysics(),
+              padding:
+              const EdgeInsets.fromLTRB(
+                12,
+                4,
+                12,
+                30,
+              ),
+              children:
+              listWidgets,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -4217,77 +4294,221 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // ============================================================
 
   Widget _buildProductList() {
+    final String productQuery =
+    _productSearchController.text.trim().toLowerCase();
+
+    final List<BatchMaterial> filteredProducts =
+    _products.where((item) {
+      if (productQuery.isEmpty) {
+        return true;
+      }
+
+      final String itemCode =
+      item.itemCode.toLowerCase();
+
+      final String itemDescription =
+      item.itemDescription.toLowerCase();
+
+      return itemCode.contains(productQuery) ||
+          itemDescription.contains(productQuery);
+    }).toList();
+
+    final List<Widget> listWidgets = [];
+
+    // ==========================================================
+    // EMPTY / NO SEARCH RESULT
+    // ==========================================================
+
     if (_products.isEmpty) {
-      return RefreshIndicator(
-        onRefresh:
-        _refreshBatchData,
-        child:
-        ListView(
-          physics:
-          const AlwaysScrollableScrollPhysics(),
-          children: [
-            SizedBox(
-              height:
-              300,
-              child:
-              Center(
-                child:
-                Text(
-                  'No product found',
-                  style:
-                  TextStyle(
-                    color:
-                    Colors.grey.shade600,
-                  ),
-                ),
-              ),
+      listWidgets.add(
+        const SizedBox(
+          height: 100,
+        ),
+      );
+
+      listWidgets.add(
+        Center(
+          child: Text(
+            'No product found',
+            style: TextStyle(
+              color: Colors.grey.shade600,
             ),
-          ],
+          ),
+        ),
+      );
+    } else if (filteredProducts.isEmpty) {
+      listWidgets.add(
+        const SizedBox(
+          height: 80,
+        ),
+      );
+
+      listWidgets.add(
+        Center(
+          child: Text(
+            'No matching product found',
+            style: TextStyle(
+              color: Colors.grey.shade600,
+            ),
+          ),
         ),
       );
     }
 
-    return RefreshIndicator(
-      onRefresh:
-      _refreshBatchData,
-      child:
-      ListView.separated(
-        physics:
-        const AlwaysScrollableScrollPhysics(),
+    // ==========================================================
+    // PRODUCT CARDS
+    // ==========================================================
 
-        padding:
-        const EdgeInsets.fromLTRB(
-          12,
-          12,
-          12,
-          30,
+    for (int index = 0;
+    index < filteredProducts.length;
+    index++) {
+      final BatchMaterial item =
+      filteredProducts[index];
+
+      final int originalIndex =
+      _products.indexOf(item);
+
+      listWidgets.add(
+        _buildMaterialCard(
+          item,
+          originalIndex >= 0
+              ? originalIndex
+              : index,
+        ),
+      );
+
+      listWidgets.add(
+        const SizedBox(
+          height: 9,
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        // ======================================================
+        // FIXED PRODUCT SEARCH
+        // ======================================================
+
+        Padding(
+          padding:
+          const EdgeInsets.fromLTRB(
+            12,
+            12,
+            12,
+            8,
+          ),
+          child: SizedBox(
+            height: 46,
+            child: TextField(
+              controller:
+              _productSearchController,
+              enabled:
+              !_isSubmitting,
+              textInputAction:
+              TextInputAction.search,
+              textAlignVertical:
+              TextAlignVertical.center,
+              style:
+              const TextStyle(
+                fontSize: 16,
+              ),
+              onChanged: (_) {
+                setState(() {});
+              },
+              decoration:
+              InputDecoration(
+                hintText:
+                'Search',
+                hintStyle:
+                TextStyle(
+                  color:
+                  Colors.grey.shade500,
+                  fontSize:
+                  16,
+                ),
+                prefixIcon:
+                const Icon(
+                  Icons.search,
+                  size: 20,
+                ),
+                prefixIconConstraints:
+                const BoxConstraints(
+                  minWidth: 42,
+                  minHeight: 46,
+                ),
+                border:
+                OutlineInputBorder(
+                  borderRadius:
+                  BorderRadius.circular(
+                    10,
+                  ),
+                ),
+                enabledBorder:
+                OutlineInputBorder(
+                  borderRadius:
+                  BorderRadius.circular(
+                    10,
+                  ),
+                  borderSide:
+                  BorderSide(
+                    color:
+                    Colors.grey.shade400,
+                  ),
+                ),
+                focusedBorder:
+                OutlineInputBorder(
+                  borderRadius:
+                  BorderRadius.circular(
+                    10,
+                  ),
+                  borderSide:
+                  const BorderSide(
+                    color:
+                    _primaryColor,
+                    width: 1.4,
+                  ),
+                ),
+                isDense:
+                true,
+                contentPadding:
+                const EdgeInsets.only(
+                  left: 0,
+                  right: 10,
+                  top: 0,
+                  bottom: 0,
+                ),
+              ),
+            ),
+          ),
         ),
 
-        itemCount:
-        _products.length,
+        // ======================================================
+        // ONLY PRODUCT LIST SCROLLS
+        // ======================================================
 
-        separatorBuilder:
-            (
-            context,
-            index,
-            ) {
-          return const SizedBox(
-            height:
-            9,
-          );
-        },
-
-        itemBuilder:
-            (
-            context,
-            index,
-            ) {
-          return _buildMaterialCard(
-            _products[index],
-            index,
-          );
-        },
-      ),
+        Expanded(
+          child:
+          RefreshIndicator(
+            onRefresh:
+            _refreshBatchData,
+            child:
+            ListView(
+              physics:
+              const AlwaysScrollableScrollPhysics(),
+              padding:
+              const EdgeInsets.fromLTRB(
+                12,
+                4,
+                12,
+                30,
+              ),
+              children:
+              listWidgets,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -4345,7 +4566,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
       child:
       InkWell(
-        onTap: isIngredient && !_isSubmitting
+        onTap: !_isSubmitting
             ? () {
           _editQuantity(
             item,
@@ -4529,94 +4750,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
               ),
 
               // ==================================================
-              // PRODUCT ACTIONS
-              // Ingredient card itself is tappable for Edit Quantity.
+              // PRODUCT CARD
+              // Tap the card itself to Edit Quantity.
               // ==================================================
-
-              if (!isIngredient) ...[
-                const SizedBox(
-                  height: 14,
-                ),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child:
-                      SizedBox(
-                        height:
-                        48,
-                        child:
-                        OutlinedButton.icon(
-                          onPressed:
-                          _isSubmitting
-                              ? null
-                              : () {
-                            _editQuantity(
-                              item,
-                            );
-                          },
-
-                          icon:
-                          const Icon(
-                            Icons.edit_outlined,
-                          ),
-
-                          label:
-                          const Text(
-                            'Edit Qty',
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(
-                      width:
-                      8,
-                    ),
-
-                    Expanded(
-                      child:
-                      SizedBox(
-                        height:
-                        48,
-                        child:
-                        ElevatedButton.icon(
-                          onPressed:
-                          _isSubmitting
-                              ? null
-                              : () {
-                            _showProductChangeSheet(
-                              item,
-                            );
-                          },
-
-                          style:
-                          _blueButtonStyle(),
-
-                          icon:
-                          const Icon(
-                            Icons.swap_horiz,
-                            color:
-                            Colors.white,
-                          ),
-
-                          label:
-                          const Text(
-                            'Change',
-                            style:
-                            TextStyle(
-                              color:
-                              Colors.white,
-                              fontWeight:
-                              FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
 
               // ==================================================
               // UNDO PRODUCT CHANGE
