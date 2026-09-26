@@ -81,6 +81,15 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   int? _itemsForOrganizationId;
 
   // ============================================================
+  // PENDING BATCH STATE
+  // ============================================================
+
+  List<String> _pendingBatchList = [];
+  bool _isLoadingPendingBatches = false;
+  String? _pendingBatchError;
+  int? _batchesForOrganizationId;
+
+  // ============================================================
   // STATE
   // ============================================================
 
@@ -708,6 +717,213 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     }
   }
 
+  // ============================================================
+  // PENDING BATCH LIST
+  // ptype=PENDING_BATCH is always constant for this request.
+  // ============================================================
+
+  Future<void> _fetchPendingBatchList({
+    bool force = false,
+  }) async {
+    final _OrganizationOption? organization =
+        _selectedOrganization;
+
+    if (organization == null) {
+      return;
+    }
+
+    if (!force &&
+        _batchesForOrganizationId == organization.organizationId &&
+        _pendingBatchList.isNotEmpty) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingPendingBatches = true;
+      _pendingBatchError = null;
+    });
+
+    try {
+      final Uri uri = Uri.parse(
+        _apiUrl,
+      ).replace(
+        queryParameters: {
+          'p_organization_id':
+          organization.organizationId.toString(),
+
+          // For PENDING_BATCH the backend uses ptype to select
+          // the batch-list branch. Keep p_batch_no in the request
+          // contract; before a selection it is sent as blank.
+          'p_batch_no':
+          _batchNoController.text.trim(),
+
+          'ptype':
+          'PENDING_BATCH',
+        },
+      );
+
+      log('============================================');
+      log('OPM-C-36 PENDING BATCH GET');
+      log('URL: $uri');
+      log('============================================');
+
+      final http.Response response =
+      await http.get(
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+        },
+      );
+
+      log(
+        'PENDING BATCH STATUS: ${response.statusCode}',
+      );
+
+      log(
+        'PENDING BATCH RESPONSE: ${response.body}',
+      );
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        throw Exception(
+          'Pending Batch API failed. HTTP ${response.statusCode}',
+        );
+      }
+
+      final dynamic decoded =
+      jsonDecode(response.body);
+
+      if (decoded is! Map) {
+        throw Exception(
+          'Invalid Pending Batch response',
+        );
+      }
+
+      final Map<String, dynamic> data =
+      Map<String, dynamic>.from(
+        decoded,
+      );
+
+      final int statusCode =
+          _toInt(
+            data['status_code'],
+          ) ??
+              response.statusCode;
+
+      final String returnStatus =
+          data['return_status']
+              ?.toString()
+              .trim() ??
+              '';
+
+      final String message =
+          data['message']
+              ?.toString()
+              .trim() ??
+              'Unable to load pending batch list';
+
+      if (statusCode != 200 ||
+          returnStatus.toUpperCase() != 'S') {
+        throw Exception(
+          message,
+        );
+      }
+
+      final List<dynamic> rawBatches =
+      data['batches'] is List
+          ? List<dynamic>.from(
+        data['batches'],
+      )
+          : <dynamic>[];
+
+      final List<String> batches = [];
+      final Set<String> seen = <String>{};
+
+      for (final dynamic raw in rawBatches) {
+        if (raw is! Map) {
+          continue;
+        }
+
+        final Map<String, dynamic> map =
+        Map<String, dynamic>.from(raw);
+
+        final String batchNo =
+        _readStringValue(
+          map,
+          const [
+            'batch_no',
+            'batchNo',
+            'BATCH_NO',
+          ],
+        );
+
+        if (batchNo.isEmpty ||
+            seen.contains(batchNo)) {
+          continue;
+        }
+
+        seen.add(batchNo);
+        batches.add(batchNo);
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      // Ignore an old response if organization changed meanwhile.
+      if (_selectedOrganization?.organizationId !=
+          organization.organizationId) {
+        return;
+      }
+
+      setState(() {
+        _pendingBatchList = batches;
+        _batchesForOrganizationId =
+            organization.organizationId;
+        _isLoadingPendingBatches = false;
+        _pendingBatchError = batches.isEmpty
+            ? 'No pending batch found for ${organization.label}.'
+            : null;
+
+        final String currentBatch =
+        _batchNoController.text.trim();
+
+        if (currentBatch.isNotEmpty &&
+            !batches.contains(currentBatch)) {
+          _batchNoController.clear();
+        }
+      });
+    } catch (e, stackTrace) {
+      log(
+        'PENDING BATCH LIST ERROR',
+        error: e,
+        stackTrace: stackTrace,
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      if (_selectedOrganization?.organizationId !=
+          organization.organizationId) {
+        return;
+      }
+
+      setState(() {
+        _pendingBatchList = [];
+        _batchesForOrganizationId =
+            organization.organizationId;
+        _isLoadingPendingBatches = false;
+        _pendingBatchError = e
+            .toString()
+            .replaceFirst(
+          'Exception: ',
+          '',
+        );
+      });
+    }
+  }
+
   Future<bool> _ensureOrganizationItemsLoaded() async {
     if (_selectedOrganization == null) {
       _showMessage('Please select Organization first');
@@ -784,11 +1000,21 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       _organizationItems = [];
       _itemsForOrganizationId = null;
       _itemError = null;
+
+      _batchNoController.clear();
+      _pendingBatchList = [];
+      _batchesForOrganizationId = null;
+      _pendingBatchError = null;
     });
 
-    await _fetchOrganizationItems(
-      force: true,
-    );
+    await Future.wait([
+      _fetchOrganizationItems(
+        force: true,
+      ),
+      _fetchPendingBatchList(
+        force: true,
+      ),
+    ]);
   }
 
   Widget _buildSelectionField({
@@ -974,6 +1200,227 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     if (selected != null) {
       await _applyOrganizationSelection(selected);
     }
+  }
+
+  // ============================================================
+  // PENDING BATCH PICKER
+  // ============================================================
+
+  Future<void> _showPendingBatchPicker() async {
+    if (_isSubmitting ||
+        _isLoadingPendingBatches) {
+      return;
+    }
+
+    if (_selectedOrganization == null) {
+      _showMessage(
+        'Please select Organization first',
+      );
+      return;
+    }
+
+    if (_batchesForOrganizationId !=
+        _selectedOrganization!.organizationId ||
+        _pendingBatchList.isEmpty) {
+      await _fetchPendingBatchList(
+        force: true,
+      );
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    if (_pendingBatchList.isEmpty) {
+      _showMessage(
+        _pendingBatchError ??
+            'No pending batch found',
+      );
+      return;
+    }
+
+    String query = '';
+
+    final String? selected =
+    await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (
+              BuildContext context,
+              StateSetter setModalState,
+              ) {
+            final String q =
+            query.trim().toLowerCase();
+
+            final List<String> filtered =
+            _pendingBatchList.where((batchNo) {
+              if (q.isEmpty) {
+                return true;
+              }
+
+              return batchNo
+                  .toLowerCase()
+                  .contains(q);
+            }).toList();
+
+            return SafeArea(
+              child: SizedBox(
+                height:
+                MediaQuery.of(context)
+                    .size
+                    .height *
+                    0.62,
+                child: Column(
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding:
+                      EdgeInsets.fromLTRB(
+                        16,
+                        2,
+                        16,
+                        8,
+                      ),
+                      child: Text(
+                        'Select Batch No',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight:
+                          FontWeight.w700,
+                        ),
+                      ),
+                    ),
+
+                    Padding(
+                      padding:
+                      const EdgeInsets.fromLTRB(
+                        16,
+                        4,
+                        16,
+                        12,
+                      ),
+                      child: SizedBox(
+                        height: 48,
+                        child: TextField(
+                          autofocus: false,
+                          textAlignVertical:
+                          TextAlignVertical.center,
+                          onChanged: (value) {
+                            setModalState(() {
+                              query = value;
+                            });
+                          },
+                          decoration:
+                          InputDecoration(
+                            hintText:
+                            'Search Batch',
+                            prefixIcon:
+                            const Icon(
+                              Icons.search,
+                              size: 20,
+                            ),
+                            border:
+                            OutlineInputBorder(
+                              borderRadius:
+                              BorderRadius
+                                  .circular(
+                                10,
+                              ),
+                            ),
+                            isDense: true,
+                            contentPadding:
+                            EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? const Center(
+                        child: Text(
+                          'No matching batch found',
+                        ),
+                      )
+                          : ListView.separated(
+                        itemCount:
+                        filtered.length,
+                        separatorBuilder:
+                            (_, __) =>
+                        const Divider(
+                          height: 1,
+                        ),
+                        itemBuilder:
+                            (
+                            context,
+                            index,
+                            ) {
+                          final String batchNo =
+                          filtered[index];
+
+                          final bool isSelected =
+                              _batchNoController
+                                  .text
+                                  .trim() ==
+                                  batchNo;
+
+                          return ListTile(
+                            leading:
+                            const Icon(
+                              Icons
+                                  .inventory_2_outlined,
+                            ),
+                            title: Text(
+                              batchNo,
+                              style:
+                              const TextStyle(
+                                fontWeight:
+                                FontWeight.w600,
+                              ),
+                            ),
+                            trailing:
+                            isSelected
+                                ? const Icon(
+                              Icons
+                                  .check_circle,
+                              color:
+                              _primaryColor,
+                            )
+                                : null,
+                            onTap: () async {
+                              await _safeCloseBottomSheet<
+                                  String>(
+                                sheetContext,
+                                batchNo,
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (selected == null ||
+        !mounted) {
+      return;
+    }
+
+    setState(() {
+      _batchNoController.text =
+          selected;
+      _errorMessage = null;
+    });
   }
 
   Future<_OrgItemOption?> _showItemPicker({
@@ -1213,7 +1660,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         queryParameters: {
           'p_organization_id':
           organizationId.toString(),
-          'p_batch_no': batchNo,
+          'p_batch_no':
+          batchNo,
+          'ptype':
+          'MATERIAL',
         },
       );
 
@@ -3284,38 +3734,59 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller:
-                  _batchNoController,
-
-                  enabled:
-                  !_isSubmitting,
-
-                  textInputAction:
-                  TextInputAction.search,
-
-                  onSubmitted:
-                      (_) {
-                    _searchBatch();
-                  },
-
-                  decoration:
-                  InputDecoration(
-                    labelText:
-                    'Batch No',
-
-                    border:
-                    OutlineInputBorder(
-                      borderRadius:
-                      BorderRadius
-                          .circular(
-                        10,
+                child: DropdownButtonFormField<String>(
+                  value: _pendingBatchList.contains(
+                    _batchNoController.text.trim(),
+                  )
+                      ? _batchNoController.text.trim()
+                      : null,
+                  isExpanded: true,
+                  menuMaxHeight: 320,
+                  icon: const Icon(
+                    Icons.arrow_drop_down,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Batch No',
+                    hintText: _selectedOrganization == null
+                        ? 'Select Organization first'
+                        : _isLoadingPendingBatches
+                        ? 'Loading...'
+                        : 'Select Batch No',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                  ),
+                  items: _pendingBatchList
+                      .map(
+                        (batchNo) => DropdownMenuItem<String>(
+                      value: batchNo,
+                      child: Text(
+                        batchNo,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                  )
+                      .toList(),
+                  onChanged: (_isSubmitting ||
+                      _isLoadingPendingBatches ||
+                      _selectedOrganization == null)
+                      ? null
+                      : (String? value) {
+                    if (value == null) {
+                      return;
+                    }
 
-                    isDense:
-                    true,
-                  ),
+                    setState(() {
+                      _batchNoController.text = value;
+                      _errorMessage = null;
+                    });
+                  },
                 ),
               ),
 
@@ -3329,7 +3800,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                 ElevatedButton.icon(
                   onPressed:
                   (_isLoading ||
-                      _isSubmitting)
+                      _isSubmitting ||
+                      _batchNoController.text
+                          .trim()
+                          .isEmpty)
                       ? null
                       : _searchBatch,
 
@@ -3559,29 +4033,49 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                 controller: _ingredientSearchController,
                 enabled: !_isSubmitting,
                 textInputAction: TextInputAction.search,
+                textAlignVertical: TextAlignVertical.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                ),
                 onChanged: (_) {
                   setState(() {});
                 },
                 decoration: InputDecoration(
-                  hintText: 'Search ingredient...',
+                  hintText: 'Search',
+                  hintStyle: TextStyle(
+                    color: Colors.grey.shade500,
+                    fontSize: 16,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    size: 20,
+                  ),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 42,
+                    minHeight: 46,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(
+                      color: Colors.grey.shade400,
+                    ),
                   ),
-                  suffixIcon: _ingredientSearchController.text.isEmpty
-                      ? null
-                      : IconButton(
-                    tooltip: 'Clear',
-                    onPressed: () {
-                      _ingredientSearchController.clear();
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      setState(() {});
-                    },
-                    icon: const Icon(Icons.close, size: 20),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(
+                      color: _primaryColor,
+                      width: 1.4,
+                    ),
+                  ),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.only(
+                    left: 0,
+                    right: 10,
+                    top: 0,
+                    bottom: 0,
                   ),
                 ),
               ),
