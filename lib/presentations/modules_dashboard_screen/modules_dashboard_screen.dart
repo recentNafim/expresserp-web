@@ -1644,6 +1644,10 @@ const Color _dashModuleBg = Color(0xFFF1F7FF);
 const Color _dashBorder = Color(0xFFD6E6F8);
 const Color _dashTextDark = Color(0xFF0F172A);
 
+const String _aiAssistantRouteName = 'OPM-C-21-SCREEN';
+const String _aiAssistantGifAsset =
+    'assets/images/genie_hi_then_click.gif';
+
 const LinearGradient _dashMainGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
@@ -2383,6 +2387,78 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     );
   }
 
+
+  Widget _buildAiFloatingButton() {
+    final bool isTablet = _isTablet(context);
+    final bool isLargeTablet = _isLargeTablet(context);
+
+    final double size = isLargeTablet
+        ? 150
+        : isTablet
+        ? 140
+        : 130;
+
+    // Move the Genie a little higher than the default FAB position.
+    final double moveUp = isLargeTablet
+        ? 30
+        : isTablet
+        ? 26
+        : 22;
+
+    return Transform.translate(
+      offset: Offset(0, -moveUp),
+      child: Semantics(
+        button: true,
+        label: 'Open AI Assistant',
+        child: Tooltip(
+          message: 'AI Assistant',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              context.pushNamed(
+                _aiAssistantRouteName,
+                extra: 'AI Assistant',
+              );
+            },
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: Image.asset(
+                _aiAssistantGifAsset,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (context, error, stackTrace) {
+                  debugPrint('AI assistant GIF load failed: $error');
+
+                  return Container(
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.12),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.smart_toy_outlined,
+                      color: _dashPrimary,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool isTablet = _isTablet(context);
@@ -2414,6 +2490,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
     return Scaffold(
       backgroundColor: _dashBg,
+      floatingActionButton: _buildAiFloatingButton(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       body: Column(
         children: [
           Container(
