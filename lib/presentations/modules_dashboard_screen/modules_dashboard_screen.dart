@@ -2077,61 +2077,79 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
 
-  List<dynamic> _getQuickLinkItems(List<dynamic> menuItems) {
-    if (menuItems.isEmpty) return const [];
-
-    const List<String> priorityModules = [
-      'OPM',
-      'INV',
-      'PO',
-      'OM',
+  List<_QuickLinkItem> _getQuickLinks() {
+    return const [
+      _QuickLinkItem(
+        title: 'New Production',
+        routeName: 'OPM-C-28-SCREEN',
+        icon: Icons.factory_outlined,
+        color: Color(0xFF2563EB),
+      ),
+      _QuickLinkItem(
+        title: 'Firm Plan',
+        routeName: 'OPM-C-40-SCREEN',
+        icon: Icons.precision_manufacturing_outlined,
+        color: Color(0xFF0EA5E9),
+      ),
+      _QuickLinkItem(
+        title: 'Convert FPO To Batch',
+        routeName: 'OPM-C-42-SCREEN',
+        icon: Icons.settings_suggest_outlined,
+        color: Color(0xFF0891B2),
+      ),
+      _QuickLinkItem(
+        title: 'GRN Receive(Multiple)',
+        routeName: 'PO-C-8-SCREEN',
+        icon: Icons.receipt_long_outlined,
+        color: Color(0xFF7C3AED),
+      ),
+      _QuickLinkItem(
+        title: 'GRN Accept(Multiple)',
+        routeName: 'PO-C-9-SCREEN',
+        icon: Icons.shopping_bag_outlined,
+        color: Color(0xFF9333EA),
+      ),
+      // _QuickLinkItem(
+      //   title: 'PO C-2',
+      //   routeName: 'PO-C-2-SCREEN',
+      //   icon: Icons.description_outlined,
+      //   color: Color(0xFF16A34A),
+      // ),
+      _QuickLinkItem(
+        title: 'GRN Delivery(Multiple)',
+        routeName: 'PO-C-10-SCREEN',
+        icon: Icons.inventory_2_outlined,
+        color: Color(0xFFF97316),
+      ),
+      _QuickLinkItem(
+        title: 'GRN Delivery Multiple(No Lot)',
+        routeName: 'PO-C-11-SCREEN',
+        icon: Icons.local_shipping_outlined,
+        color: Color(0xFFDC2626),
+      ),
     ];
-
-    final List<dynamic> quickLinks = [];
-
-    // Show important modules first, only when the logged-in user has access.
-    for (final priority in priorityModules) {
-      for (final item in menuItems) {
-        final String moduleName =
-        (item.moduleName ?? '').toString().trim();
-
-        if (moduleName.toUpperCase() == priority &&
-            !quickLinks.contains(item)) {
-          quickLinks.add(item);
-          break;
-        }
-      }
-    }
-
-    // If fewer than 4 priority modules are available, fill the remaining
-    // places with other modules that the user can access.
-    for (final item in menuItems) {
-      if (quickLinks.length >= 4) break;
-
-      if (!quickLinks.contains(item)) {
-        quickLinks.add(item);
-      }
-    }
-
-    return quickLinks.take(4).toList();
   }
 
-  Widget _buildQuickLinks(List<dynamic> menuItems) {
+
+  Widget _buildQuickLinks() {
     final bool isTablet = _isTablet(context);
     final bool isLargeTablet = _isLargeTablet(context);
-    final List<dynamic> quickLinks = _getQuickLinkItems(menuItems);
-
-    if (quickLinks.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    final List<_QuickLinkItem> quickLinks = _getQuickLinks();
 
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: isLargeTablet
+      padding: EdgeInsets.fromLTRB(
+        isLargeTablet
             ? 28
             : isTablet
             ? 20
             : 12,
+        isTablet ? 18 : 14,
+        isLargeTablet
+            ? 28
+            : isTablet
+            ? 20
+            : 12,
+        isTablet ? 28 : 22,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2166,35 +2184,33 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
               ),
             ],
           ),
-          SizedBox(height: isTablet ? 12 : 9),
-          SizedBox(
-            height: isLargeTablet
-                ? 92
-                : isTablet
-                ? 84
-                : 72,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: quickLinks.length,
-              separatorBuilder: (_, __) =>
-                  SizedBox(width: isTablet ? 12 : 8),
-              itemBuilder: (context, index) {
-                final item = quickLinks[index];
-                final String moduleName =
-                (item.moduleName ?? '').toString().trim();
+          SizedBox(height: isTablet ? 14 : 10),
 
-                return _QuickLinkCard(
-                  title: moduleName,
+          // Vertical quick-link list
+          ...List.generate(
+            quickLinks.length,
+                (index) {
+              final _QuickLinkItem item = quickLinks[index];
+
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == quickLinks.length - 1
+                      ? 0
+                      : (isTablet ? 10 : 8),
+                ),
+                child: _QuickLinkCard(
+                  title: item.title,
+                  icon: item.icon,
+                  color: item.color,
                   onTap: () {
                     context.pushNamed(
-                      ModuleScreen.routeName,
-                      extra: moduleName,
+                      item.routeName,
+                      extra: item.title,
                     );
                   },
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -2245,37 +2261,35 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     );
   }
 
+
   Widget _buildModuleGrid(List<dynamic> menuItems) {
     final bool isTablet = _isTablet(context);
 
     if (menuItems.isEmpty) {
-      return ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+      return Padding(
         padding: EdgeInsets.symmetric(
           horizontal: isTablet ? 24 : 12,
-          vertical: isTablet ? 12 : 0,
+          vertical: isTablet ? 12 : 8,
         ),
-        children: [
-          Container(
-            padding: EdgeInsets.all(isTablet ? 22 : 16),
-            decoration: BoxDecoration(
-              color: _dashModuleBg,
-              borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
-              border: Border.all(
-                color: _dashBorder,
-              ),
+        child: Container(
+          padding: EdgeInsets.all(isTablet ? 22 : 16),
+          decoration: BoxDecoration(
+            color: _dashModuleBg,
+            borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
+            border: Border.all(
+              color: _dashBorder,
             ),
-            child: Center(
-              child: Text(
-                "No module found",
-                style: textTheme.bodyMedium?.copyWith(
-                  fontSize: isTablet ? 15 : null,
-                  fontWeight: FontWeight.w600,
-                ),
+          ),
+          child: Center(
+            child: Text(
+              "No module found",
+              style: textTheme.bodyMedium?.copyWith(
+                fontSize: isTablet ? 15 : null,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
-        ],
+        ),
       );
     }
 
@@ -2306,13 +2320,14 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             : 0.82;
 
         return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             horizontalPadding,
             isTablet ? 14 : 8,
             horizontalPadding,
-            isTablet ? 36 : 30,
+            isTablet ? 18 : 14,
           ),
-          physics: const AlwaysScrollableScrollPhysics(),
           itemCount: menuItems.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
@@ -2339,31 +2354,32 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     );
   }
 
+
   Widget _buildMainBody(List<dynamic> menuItems) {
     final bool showDashboardArea =
         _isDashboardLoading || _dashboardError != null || _cards.isNotEmpty;
-    final bool showQuickLinks = menuItems.isNotEmpty;
 
-    return Column(
-      children: [
-        if (showDashboardArea) ...[
-          SizedBox(height: _isTablet(context) ? 14 : 8),
-          _buildDashboardSection(),
-          SizedBox(height: _isTablet(context) ? 14 : 10),
-        ],
-        if (showQuickLinks) ...[
-          _buildQuickLinks(menuItems),
-          SizedBox(height: _isTablet(context) ? 16 : 12),
+    return RefreshIndicator(
+      onRefresh: _loadDashboard,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        children: [
+          if (showDashboardArea) ...[
+            SizedBox(height: _isTablet(context) ? 14 : 8),
+            _buildDashboardSection(),
+            SizedBox(height: _isTablet(context) ? 14 : 10),
+          ],
+
+          // All Modules first
           _buildAllModulesTitle(),
           SizedBox(height: _isTablet(context) ? 6 : 2),
+          _buildModuleGrid(menuItems),
+
+          // Quick Links below All Modules
+          _buildQuickLinks(),
         ],
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _loadDashboard,
-            child: _buildModuleGrid(menuItems),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -2627,180 +2643,92 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 }
 
 
+class _QuickLinkItem {
+  const _QuickLinkItem({
+    required this.title,
+    required this.routeName,
+    required this.icon,
+    required this.color,
+  });
+
+  final String title;
+  final String routeName;
+  final IconData icon;
+  final Color color;
+}
+
+
+
 class _QuickLinkCard extends StatelessWidget {
   const _QuickLinkCard({
     required this.title,
+    required this.icon,
+    required this.color,
     required this.onTap,
   });
 
   final String title;
+  final IconData icon;
+  final Color color;
   final VoidCallback onTap;
-
-  IconData _getIcon() {
-    final String value = title.toLowerCase().trim();
-
-    if (value == 'opm' || value.contains('production')) {
-      return Icons.factory_outlined;
-    }
-
-    if (value == 'inv' || value.contains('inventory')) {
-      return Icons.inventory_2_outlined;
-    }
-
-    if (value == 'po' || value.contains('purchase')) {
-      return Icons.receipt_long_outlined;
-    }
-
-    if (value == 'om' || value.contains('order')) {
-      return Icons.shopping_cart_checkout_outlined;
-    }
-
-    if (value.contains('task')) {
-      return Icons.task_alt_rounded;
-    }
-
-    if (value.contains('project')) {
-      return Icons.account_tree_outlined;
-    }
-
-    if (value.contains('system') || value.contains('admin')) {
-      return Icons.admin_panel_settings_outlined;
-    }
-
-    if (value.contains('energy')) {
-      return Icons.bolt_outlined;
-    }
-
-    return Icons.grid_view_rounded;
-  }
-
-  Color _getColor() {
-    final String value = title.toLowerCase().trim();
-
-    if (value == 'opm' || value.contains('production')) {
-      return const Color(0xFF2563EB);
-    }
-
-    if (value == 'inv' || value.contains('inventory')) {
-      return const Color(0xFF0284C7);
-    }
-
-    if (value == 'po' || value.contains('purchase')) {
-      return const Color(0xFF7C3AED);
-    }
-
-    if (value == 'om' || value.contains('order')) {
-      return const Color(0xFF0891B2);
-    }
-
-    if (value.contains('task')) {
-      return const Color(0xFF16A34A);
-    }
-
-    if (value.contains('project')) {
-      return const Color(0xFFF97316);
-    }
-
-    if (value.contains('system') || value.contains('admin')) {
-      return const Color(0xFFDC2626);
-    }
-
-    if (value.contains('energy')) {
-      return const Color(0xFFF59E0B);
-    }
-
-    return _dashPrimary;
-  }
 
   @override
   Widget build(BuildContext context) {
     final bool isTablet = _isTablet(context);
     final bool isLargeTablet = _isLargeTablet(context);
-    final Color itemColor = _getColor();
 
-    final double cardWidth = isLargeTablet
-        ? 160
-        : isTablet
-        ? 145
-        : 118;
-
-    final double iconBoxSize = isLargeTablet
-        ? 48
-        : isTablet
-        ? 44
-        : 38;
-
-    return SizedBox(
-      width: cardWidth,
-      child: Material(
-        color: Colors.transparent,
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Ink(
-            padding: EdgeInsets.symmetric(
-              horizontal: isTablet ? 12 : 8,
-              vertical: isTablet ? 10 : 7,
+        child: Ink(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(
+            horizontal: isTablet ? 14 : 12,
+            vertical: isTablet ? 13 : 11,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: color.withOpacity(0.18),
             ),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: itemColor.withOpacity(0.18),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  height: iconBoxSize,
-                  width: iconBoxSize,
-                  decoration: BoxDecoration(
-                    color: itemColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(
-                    _getIcon(),
-                    color: itemColor,
-                    size: isLargeTablet
-                        ? 26
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontSize: isLargeTablet
+                        ? 14
                         : isTablet
-                        ? 24
-                        : 21,
+                        ? 13
+                        : 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: _dashTextDark,
+                    height: 1.15,
                   ),
                 ),
-                SizedBox(width: isTablet ? 10 : 7),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      fontSize: isLargeTablet
-                          ? 14
-                          : isTablet
-                          ? 13
-                          : 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: _dashTextDark,
-                      height: 1.15,
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: isTablet ? 20 : 17,
-                  color: Colors.grey.shade500,
-                ),
-              ],
-            ),
+              ),
+              SizedBox(width: isTablet ? 10 : 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: isTablet ? 19 : 16,
+                color: Colors.grey.shade500,
+              ),
+            ],
           ),
         ),
       ),
