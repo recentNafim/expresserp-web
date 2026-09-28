@@ -1493,7 +1493,6 @@
 //   return double.tryParse(value.toString()) ?? 0.0;
 // }
 
-
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -2135,7 +2134,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
         : 22;
 
     return Transform.translate(
-      offset: Offset(0, -moveUp),
+      // Move the FAB 40 px lower than its previous position.
+      offset: Offset(0, 50 - moveUp),
       child: Semantics(
         button: true,
         label: 'Open AI Assistant',
