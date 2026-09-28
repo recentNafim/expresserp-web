@@ -1,8 +1,3 @@
-
-
-
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,11 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:location/location.dart' as loc;
 
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-
-import '../../../../app_dependency/di_container.dart';
-import '../../../../config/app_config.dart';
 
 class OpmC47Screen extends StatelessWidget {
   const OpmC47Screen({super.key, required this.fromName});
@@ -42,13 +36,6 @@ class _OpmC47Body extends StatefulWidget {
 }
 
 class _OpmC47BodyState extends State<_OpmC47Body> {
-  // static const String _marketListApiUrl =
-  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/market-list";
-  //
-  // static const String _shopSaveApiUrl =
-  //     "https://ego.rflgroupbd.com:8077/ords/rpro/market-size/shop";
-
-
   late final AppConfig _config;
   late final String _baseUrl;
 
@@ -70,19 +57,16 @@ class _OpmC47BodyState extends State<_OpmC47Body> {
 
   String? _marketError;
 
-
-
-
   @override
   void initState() {
     super.initState();
-
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
     _config = getService<AppConfig>();
     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
 
     debugPrint("OPM-C-47 DYNAMIC BASE URL => $_baseUrl");
+
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadMarketList();
@@ -707,6 +691,7 @@ class AddShopBottomSheet extends StatefulWidget {
 
 class _AddShopBottomSheetState extends State<AddShopBottomSheet> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final Geocoding _geocoding = Geocoding();
 
   late final TextEditingController _marketDistrictController;
   late final TextEditingController _marketThanaController;
@@ -826,7 +811,8 @@ class _AddShopBottomSheetState extends State<AddShopBottomSheet> {
       double longitude,
       ) async {
     try {
-      final List<Placemark> placemarks = await placemarkFromCoordinates(
+      final List<Placemark> placemarks =
+      await _geocoding.placemarkFromCoordinates(
         latitude,
         longitude,
       );
