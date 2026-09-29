@@ -1861,12 +1861,19 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   }
 
   // ============================================================
-  // EDIT QTY
+  // EDIT INGREDIENT QTY
   // ============================================================
 
   Future<void> _editQuantity(
       BatchMaterial item,
       ) async {
+    // Product uses the new UPDATE_PRODUCT contract because Cost Allocation
+    // must travel together with Plan Qty.
+    if (item.lineType == 1) {
+      await _editProduct(item);
+      return;
+    }
+
     final int? materialDetailId =
         item.materialDetailId;
 
@@ -1874,19 +1881,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       _showMessage(
         'Material Detail ID not found',
       );
-
-      return;
-    }
-
-    // Product already replaced.
-    if (item.lineType == 1 &&
-        _pendingProductChanges.containsKey(
-          materialDetailId,
-        )) {
-      _showMessage(
-        'Product Change is already pending for this product.',
-      );
-
       return;
     }
 
@@ -1952,15 +1946,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
                   TextField(
                     controller: qtyController,
-
-                    // IMPORTANT:
-                    // No autofocus here.
                     keyboardType:
                     const TextInputType
                         .numberWithOptions(
                       decimal: true,
                     ),
-
                     decoration:
                     InputDecoration(
                       labelText:
@@ -1985,7 +1975,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                     ElevatedButton.icon(
                       style:
                       _blueButtonStyle(),
-
                       onPressed: () async {
                         final num? qty =
                         num.tryParse(
@@ -2000,7 +1989,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                               'Enter valid quantity';
                             },
                           );
-
                           return;
                         }
 
@@ -2011,7 +1999,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                               'Quantity cannot be negative';
                             },
                           );
-
                           return;
                         }
 
@@ -2020,14 +2007,12 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                           qty,
                         );
                       },
-
                       icon:
                       const Icon(
                         Icons.check,
                         color:
                         Colors.white,
                       ),
-
                       label:
                       const Text(
                         'Apply Change',
@@ -2042,7 +2027,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                     ),
                   ),
 
-                  SizedBox(height: 40,)
+                  const SizedBox(height: 40),
                 ],
               ),
             );
@@ -2051,8 +2036,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       },
     );
 
-    // IMPORTANT:
-    // Don't immediately dispose after BottomSheet closes.
     _disposeControllersLater(
       [
         qtyController,
@@ -2070,7 +2053,255 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   }
 
   // ============================================================
-  // UPDATE_QTY ACTION
+  // EDIT PRODUCT: PLAN QTY + COST ALLOCATION
+  // ============================================================
+
+  Future<void> _editProduct(
+      BatchMaterial item,
+      ) async {
+    final int? materialDetailId =
+        item.materialDetailId;
+
+    if (materialDetailId == null) {
+      _showMessage(
+        'Material Detail ID not found',
+      );
+      return;
+    }
+
+    final TextEditingController qtyController =
+    TextEditingController(
+      text: _formatNumber(
+        item.planQty,
+      ),
+    );
+
+    final TextEditingController costAllocController =
+    TextEditingController(
+      text: _formatNumber(
+        item.costAlloc,
+      ),
+    );
+
+    String? error;
+
+    final Map<String, num>? result =
+    await showModalBottomSheet<Map<String, num>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (
+              BuildContext context,
+              StateSetter setModalState,
+              ) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                10,
+                20,
+                MediaQuery.of(context)
+                    .viewInsets
+                    .bottom +
+                    20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Edit Product',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight:
+                        FontWeight.w700,
+                      ),
+                    ),
+
+                    const SizedBox(height: 6),
+
+                    Text(
+                      item.itemDescription.isEmpty
+                          ? '-'
+                          : item.itemDescription,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                        FontWeight.w600,
+                      ),
+                    ),
+
+                    const SizedBox(height: 3),
+
+                    Text(
+                      'Item Code: ${item.itemCode.isEmpty ? '-' : item.itemCode}',
+                      style: TextStyle(
+                        color:
+                        Colors.grey.shade600,
+                        fontSize: 12,
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    TextField(
+                      controller: qtyController,
+                      keyboardType:
+                      const TextInputType
+                          .numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction:
+                      TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText:
+                        'Plan Quantity',
+                        suffixText:
+                        item.uom,
+                        border:
+                        const OutlineInputBorder(),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    TextField(
+                      controller:
+                      costAllocController,
+                      keyboardType:
+                      const TextInputType
+                          .numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction:
+                      TextInputAction.done,
+                      decoration:
+                      const InputDecoration(
+                        labelText:
+                        'Cost Allocation',
+                        hintText:
+                        'Example: 0.9256',
+                        border:
+                        OutlineInputBorder(),
+                      ),
+                    ),
+
+                    if (error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        error!,
+                        style:
+                        const TextStyle(
+                          color: Colors.red,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 18),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        style:
+                        _blueButtonStyle(),
+                        onPressed: () async {
+                          final num? qty =
+                          num.tryParse(
+                            qtyController.text
+                                .trim(),
+                          );
+
+                          final double? costAlloc =
+                          double.tryParse(
+                            costAllocController.text
+                                .trim(),
+                          );
+
+                          if (qty == null || qty < 0) {
+                            setModalState(
+                                  () {
+                                error =
+                                'Enter valid Plan Quantity.';
+                              },
+                            );
+                            return;
+                          }
+
+                          if (costAlloc == null ||
+                              costAlloc < 0 ||
+                              costAlloc > 1) {
+                            setModalState(
+                                  () {
+                                error =
+                                'Cost Allocation must be between 0 and 1.';
+                              },
+                            );
+                            return;
+                          }
+
+                          await _safeCloseBottomSheet<Map<String, num>>(
+                            sheetContext,
+                            <String, num>{
+                              'plan_qty': qty,
+                              'cost_alloc': costAlloc,
+                            },
+                          );
+                        },
+                        icon:
+                        const Icon(
+                          Icons.check,
+                          color:
+                          Colors.white,
+                        ),
+                        label:
+                        const Text(
+                          'Apply Product Change',
+                          style: TextStyle(
+                            color:
+                            Colors.white,
+                            fontWeight:
+                            FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 40),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    _disposeControllersLater(
+      [
+        qtyController,
+        costAllocController,
+      ],
+    );
+
+    if (result == null) {
+      return;
+    }
+
+    _setUpdateProductAction(
+      item: item,
+      newQty: result['plan_qty']!,
+      newCostAlloc:
+      result['cost_alloc']!,
+    );
+  }
+
+  // ============================================================
+  // UPDATE_QTY ACTION - INGREDIENT ONLY
   // ============================================================
 
   void _setUpdateQtyAction({
@@ -2084,7 +2315,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
       return;
     }
 
-    // Remove previous UPDATE_QTY for same item.
+    // Product must use UPDATE_PRODUCT in the new API.
+    if (item.lineType == 1) {
+      return;
+    }
+
     _pendingActions.removeWhere(
           (action) =>
       action['action'] ==
@@ -2110,13 +2345,6 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
           materialDetailId,
     );
 
-    final int productIndex =
-    _products.indexWhere(
-          (element) =>
-      element.materialDetailId ==
-          materialDetailId,
-    );
-
     setState(() {
       if (ingredientIndex >= 0) {
         _ingredients[ingredientIndex] =
@@ -2126,13 +2354,78 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
               planQty: newQty,
             );
       }
+    });
+  }
 
+  // ============================================================
+  // UPDATE_PRODUCT ACTION - NEW API CONTRACT
+  // ============================================================
+
+  void _setUpdateProductAction({
+    required BatchMaterial item,
+    required num newQty,
+    required num newCostAlloc,
+  }) {
+    final int? materialDetailId =
+        item.materialDetailId;
+
+    if (materialDetailId == null) {
+      return;
+    }
+
+    // Remove any old action for this product so only the latest values go
+    // to the API. Also removes legacy PRODUCT_CHANGE if it somehow exists.
+    _pendingActions.removeWhere(
+          (action) {
+        final String actionType =
+            action['action']
+                ?.toString() ??
+                '';
+
+        if ((actionType == 'UPDATE_PRODUCT' ||
+            actionType == 'UPDATE_QTY') &&
+            _toInt(
+              action['material_detail_id'],
+            ) ==
+                materialDetailId) {
+          return true;
+        }
+
+        if (actionType == 'PRODUCT_CHANGE' &&
+            _toInt(
+              action['old_material_detail_id'],
+            ) ==
+                materialDetailId) {
+          return true;
+        }
+
+        return false;
+      },
+    );
+
+    _pendingActions.add({
+      'action': 'UPDATE_PRODUCT',
+      'material_detail_id':
+      materialDetailId,
+      'plan_qty': newQty,
+      'cost_alloc': newCostAlloc,
+    });
+
+    final int productIndex =
+    _products.indexWhere(
+          (element) =>
+      element.materialDetailId ==
+          materialDetailId,
+    );
+
+    setState(() {
       if (productIndex >= 0) {
         _products[productIndex] =
-            _products[
-            productIndex]
+            _products[productIndex]
                 .copyWith(
               planQty: newQty,
+              costAlloc:
+              newCostAlloc,
             );
       }
     });
@@ -3238,6 +3531,46 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   }
 
   // ============================================================
+  // VALIDATE PRODUCT COST ALLOCATION
+  // ============================================================
+
+  bool _validateProductCostAllocationBeforeSubmit() {
+    final bool hasProductUpdate =
+    _pendingActions.any(
+          (action) =>
+      action['action'] ==
+          'UPDATE_PRODUCT',
+    );
+
+    if (!hasProductUpdate) {
+      return true;
+    }
+
+    if (_products.isEmpty) {
+      _showMessage(
+        'No product found for Cost Allocation validation.',
+      );
+      return false;
+    }
+
+    final double total =
+    _products.fold<double>(
+      0,
+          (sum, product) =>
+      sum + product.costAlloc.toDouble(),
+    );
+
+    if ((total - 1.0).abs() > 0.0001) {
+      _showMessage(
+        'Total Product Cost Allocation must be 1.0000. Current total: ${total.toStringAsFixed(4)}',
+      );
+      return false;
+    }
+
+    return true;
+  }
+
+  // ============================================================
   // SUBMIT POST
   // ============================================================
 
@@ -3274,6 +3607,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         'Logged User ID not found',
       );
 
+      return;
+    }
+
+    if (!_validateProductCostAllocationBeforeSubmit()) {
       return;
     }
 
@@ -4273,6 +4610,12 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     final String productQuery =
     _productSearchController.text.trim().toLowerCase();
 
+    final double totalCostAllocation =
+    _products.fold<double>(
+      0.0,
+          (sum, item) => sum + item.costAlloc.toDouble(),
+    );
+
     final List<BatchMaterial> filteredProducts =
     _products.where((item) {
       if (productQuery.isEmpty) {
@@ -4374,88 +4717,166 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
             12,
             8,
           ),
-          child: SizedBox(
-            height: 46,
-            child: TextField(
-              controller:
-              _productSearchController,
-              enabled:
-              !_isSubmitting,
-              textInputAction:
-              TextInputAction.search,
-              textAlignVertical:
-              TextAlignVertical.center,
-              style:
-              const TextStyle(
-                fontSize: 16,
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 46,
+                  child: TextField(
+                    controller:
+                    _productSearchController,
+                    enabled:
+                    !_isSubmitting,
+                    textInputAction:
+                    TextInputAction.search,
+                    textAlignVertical:
+                    TextAlignVertical.center,
+                    style:
+                    const TextStyle(
+                      fontSize: 15,
+                    ),
+                    onChanged: (_) {
+                      setState(() {});
+                    },
+                    decoration:
+                    InputDecoration(
+                      hintText:
+                      'Search',
+                      hintStyle:
+                      TextStyle(
+                        color:
+                        Colors.grey.shade500,
+                        fontSize: 15,
+                      ),
+                      prefixIcon:
+                      const Icon(
+                        Icons.search,
+                        size: 19,
+                      ),
+                      prefixIconConstraints:
+                      const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 46,
+                      ),
+                      border:
+                      OutlineInputBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                      ),
+                      enabledBorder:
+                      OutlineInputBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                        borderSide:
+                        BorderSide(
+                          color:
+                          Colors.grey.shade400,
+                        ),
+                      ),
+                      focusedBorder:
+                      OutlineInputBorder(
+                        borderRadius:
+                        BorderRadius.circular(
+                          10,
+                        ),
+                        borderSide:
+                        const BorderSide(
+                          color:
+                          _primaryColor,
+                          width: 1.4,
+                        ),
+                      ),
+                      isDense:
+                      true,
+                      contentPadding:
+                      const EdgeInsets.only(
+                        left: 0,
+                        right: 8,
+                        top: 0,
+                        bottom: 0,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              onChanged: (_) {
-                setState(() {});
-              },
-              decoration:
-              InputDecoration(
-                hintText:
-                'Search',
-                hintStyle:
-                TextStyle(
-                  color:
-                  Colors.grey.shade500,
-                  fontSize:
-                  16,
-                ),
-                prefixIcon:
-                const Icon(
-                  Icons.search,
-                  size: 20,
-                ),
-                prefixIconConstraints:
+
+              const SizedBox(
+                width: 10,
+              ),
+
+              Container(
+                height: 46,
+                constraints:
                 const BoxConstraints(
-                  minWidth: 42,
-                  minHeight: 46,
+                  minWidth: 112,
+                  maxWidth: 132,
                 ),
-                border:
-                OutlineInputBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    10,
-                  ),
+                padding:
+                const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
                 ),
-                enabledBorder:
-                OutlineInputBorder(
+                decoration:
+                BoxDecoration(
+                  color:
+                  _primaryColor.withOpacity(0.08),
                   borderRadius:
-                  BorderRadius.circular(
-                    10,
-                  ),
-                  borderSide:
-                  BorderSide(
+                  BorderRadius.circular(10),
+                  border:
+                  Border.all(
                     color:
-                    Colors.grey.shade400,
+                    _primaryColor.withOpacity(0.28),
                   ),
                 ),
-                focusedBorder:
-                OutlineInputBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    10,
+                child:
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment:
+                    MainAxisAlignment.center,
+                    crossAxisAlignment:
+                    CrossAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'Total Cost',
+                        maxLines: 1,
+                        overflow:
+                        TextOverflow.ellipsis,
+                        style:
+                        TextStyle(
+                          fontSize: 10.5,
+                          height: 1.0,
+                          fontWeight: FontWeight.w600,
+                          color: _primaryColor,
+                        ),
+                      ),
+                      const SizedBox(
+                        height: 2,
+                      ),
+                      Text(
+                        totalCostAllocation.toStringAsFixed(4),
+                        maxLines: 1,
+                        overflow:
+                        TextOverflow.ellipsis,
+                        style:
+                        const TextStyle(
+                          fontSize: 14,
+                          height: 1.0,
+                          fontWeight: FontWeight.w800,
+                          color: _primaryColor,
+                        ),
+                      ),
+                    ],
                   ),
-                  borderSide:
-                  const BorderSide(
-                    color:
-                    _primaryColor,
-                    width: 1.4,
-                  ),
-                ),
-                isDense:
-                true,
-                contentPadding:
-                const EdgeInsets.only(
-                  left: 0,
-                  right: 10,
-                  top: 0,
-                  bottom: 0,
                 ),
               ),
-            ),
+            ],
           ),
         ),
 
@@ -4505,6 +4926,12 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
               item.materialDetailId!,
             );
 
+    final bool productEdited =
+        item.materialDetailId != null &&
+            _hasPendingProductUpdate(
+              item.materialDetailId!,
+            );
+
     final List<ProductReplacement>?
     productChange =
     item.materialDetailId == null
@@ -4529,6 +4956,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
         side:
         BorderSide(
           color: qtyEdited ||
+              productEdited ||
               productChange !=
                   null
               ? _primaryColor
@@ -4580,10 +5008,23 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                       CrossAxisAlignment.start,
                       children: [
                         Text(
-                          item.itemDescription
-                              .isEmpty
+                          isIngredient
+                              ? (item.itemDescription.isEmpty
                               ? '-'
-                              : item.itemDescription,
+                              : item.itemDescription)
+                              : [
+                            if (item.itemCode.trim().isNotEmpty)
+                              item.itemCode.trim(),
+                            if (item.itemDescription.trim().isNotEmpty)
+                              item.itemDescription.trim(),
+                          ].join(' - ').isEmpty
+                              ? '-'
+                              : [
+                            if (item.itemCode.trim().isNotEmpty)
+                              item.itemCode.trim(),
+                            if (item.itemDescription.trim().isNotEmpty)
+                              item.itemDescription.trim(),
+                          ].join(' - '),
 
                           style:
                           const TextStyle(
@@ -4604,6 +5045,17 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
                           _buildPendingBadge(
                             'Quantity Edited',
+                          ),
+                        ],
+
+                        if (productEdited) ...[
+                          const SizedBox(
+                            height:
+                            6,
+                          ),
+
+                          _buildPendingBadge(
+                            'Product Qty / Cost Allocation Edited',
                           ),
                         ],
 
@@ -4711,15 +5163,21 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                     child:
                     _buildInfoItem(
                       title:
-                      'Item Code',
+                      isIngredient
+                          ? 'Item Code'
+                          : 'Cost Allocation',
 
                       value:
-                      item.itemCode.isEmpty
+                      isIngredient
+                          ? (item.itemCode.isEmpty
                           ? '-'
-                          : item.itemCode,
+                          : item.itemCode)
+                          : _formatNumber(item.costAlloc),
 
                       icon:
-                      Icons.qr_code,
+                      isIngredient
+                          ? Icons.qr_code
+                          : Icons.account_balance_wallet_outlined,
                     ),
                   ),
                 ],
@@ -4727,7 +5185,8 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
               // ==================================================
               // PRODUCT CARD
-              // Tap the card itself to Edit Quantity.
+              // Ingredient tap: Edit Qty
+              // Product tap: Edit Plan Qty + Cost Allocation
               // ==================================================
 
               // ==================================================
@@ -5458,6 +5917,26 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     );
   }
 
+
+  // ============================================================
+  // PENDING PRODUCT UPDATE CHECK
+  // ============================================================
+
+  bool _hasPendingProductUpdate(
+      int materialDetailId,
+      ) {
+    return _pendingActions.any(
+          (action) =>
+      action['action'] ==
+          'UPDATE_PRODUCT' &&
+          _toInt(
+            action[
+            'material_detail_id'],
+          ) ==
+              materialDetailId,
+    );
+  }
+
   // ============================================================
   // SNACKBAR
   // ============================================================
@@ -5764,6 +6243,7 @@ class BatchMaterial {
 
   BatchMaterial copyWith({
     num? planQty,
+    num? costAlloc,
   }) {
     return BatchMaterial(
       materialDetailId:
@@ -5803,7 +6283,7 @@ class BatchMaterial {
       currentStock,
 
       costAlloc:
-      costAlloc,
+      costAlloc ?? this.costAlloc,
 
       releaseType:
       releaseType,
