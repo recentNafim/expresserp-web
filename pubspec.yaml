@@ -4,7 +4,7 @@ description: "A new Flutter project."
 publish_to: 'none'
 
 
-version: 1.2.48+110
+version: 1.2.50+112
 
 environment:
   sdk: ^3.8.1
@@ -50,7 +50,7 @@ dependencies:
   flutter_local_notifications: ^20.1.0
   firebase_notification_helper: ^0.0.3
   flutter_rust_bridge: 2.11.1
-  flutter_gpt_engine: ^0.0.9
+  flutter_gpt_engine: ^0.0.10
 
 dev_dependencies:
   flutter_test:
