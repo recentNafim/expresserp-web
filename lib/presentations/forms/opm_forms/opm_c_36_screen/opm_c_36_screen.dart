@@ -4616,6 +4616,20 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
           (sum, item) => sum + item.costAlloc.toDouble(),
     );
 
+    // Use the same 4-decimal value that is shown in the UI, so a tiny
+    // floating-point difference does not trigger a false warning.
+    final double displayedTotalCostAllocation =
+    double.parse(totalCostAllocation.toStringAsFixed(4));
+
+    final bool isTotalCostOverLimit =
+        displayedTotalCostAllocation > 1.0;
+
+    final bool isTotalCostUnderLimit =
+        displayedTotalCostAllocation < 1.0;
+
+    final bool hasTotalCostWarning =
+        isTotalCostOverLimit || isTotalCostUnderLimit;
+
     final List<BatchMaterial> filteredProducts =
     _products.where((item) {
       if (productQuery.isEmpty) {
@@ -4822,14 +4836,21 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                 ),
                 decoration:
                 BoxDecoration(
-                  color:
-                  _primaryColor.withOpacity(0.08),
+                  color: isTotalCostOverLimit
+                      ? Colors.red.shade50
+                      : isTotalCostUnderLimit
+                      ? Colors.amber.shade50
+                      : _primaryColor.withOpacity(0.08),
                   borderRadius:
                   BorderRadius.circular(10),
                   border:
                   Border.all(
-                    color:
-                    _primaryColor.withOpacity(0.28),
+                    color: isTotalCostOverLimit
+                        ? Colors.red.shade400
+                        : isTotalCostUnderLimit
+                        ? Colors.amber.shade600
+                        : _primaryColor.withOpacity(0.28),
+                    width: hasTotalCostWarning ? 1.4 : 1.0,
                   ),
                 ),
                 child:
@@ -4843,33 +4864,56 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
                     crossAxisAlignment:
                     CrossAxisAlignment.center,
                     children: [
-                      const Text(
-                        'Total Cost',
-                        maxLines: 1,
-                        overflow:
-                        TextOverflow.ellipsis,
-                        style:
-                        TextStyle(
-                          fontSize: 10.5,
-                          height: 1.0,
-                          fontWeight: FontWeight.w600,
-                          color: _primaryColor,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (hasTotalCostWarning) ...[
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 12,
+                              color: isTotalCostOverLimit
+                                  ? Colors.red.shade700
+                                  : Colors.amber.shade800,
+                            ),
+                            const SizedBox(width: 3),
+                          ],
+                          Text(
+                            'Total Cost',
+                            maxLines: 1,
+                            overflow:
+                            TextOverflow.ellipsis,
+                            style:
+                            TextStyle(
+                              fontSize: 10.5,
+                              height: 1.0,
+                              fontWeight: FontWeight.w600,
+                              color: isTotalCostOverLimit
+                                  ? Colors.red.shade700
+                                  : isTotalCostUnderLimit
+                                  ? Colors.amber.shade800
+                                  : _primaryColor,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(
                         height: 2,
                       ),
                       Text(
-                        totalCostAllocation.toStringAsFixed(4),
+                        displayedTotalCostAllocation.toStringAsFixed(4),
                         maxLines: 1,
                         overflow:
                         TextOverflow.ellipsis,
                         style:
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 14,
                           height: 1.0,
                           fontWeight: FontWeight.w800,
-                          color: _primaryColor,
+                          color: isTotalCostOverLimit
+                              ? Colors.red.shade700
+                              : isTotalCostUnderLimit
+                              ? Colors.amber.shade800
+                              : _primaryColor,
                         ),
                       ),
                     ],
