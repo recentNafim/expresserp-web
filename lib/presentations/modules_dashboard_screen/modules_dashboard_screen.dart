@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 // import 'dart:math' as math;
 //
@@ -34,6 +33,16 @@
 // const Color _dashModuleBg = Color(0xFFF1F7FF);
 // const Color _dashBorder = Color(0xFFD6E6F8);
 // const Color _dashTextDark = Color(0xFF0F172A);
+//
+// const String _aiAssistantRouteName = 'OPM-C-21-SCREEN';
+// const String _aiAssistantGifAsset =
+//     'assets/images/genie_hi_then_click.gif';
+//
+// bool _isTablet(BuildContext context) =>
+//     MediaQuery.sizeOf(context).shortestSide >= 600;
+//
+// bool _isLargeTablet(BuildContext context) =>
+//     MediaQuery.sizeOf(context).shortestSide >= 900;
 //
 // const LinearGradient _dashMainGradient = LinearGradient(
 //   begin: Alignment.topLeft,
@@ -613,10 +622,84 @@
 //     );
 //   }
 //
+//   Widget _buildAiFloatingButton() {
+//     final bool isTablet = _isTablet(context);
+//     final bool isLargeTablet = _isLargeTablet(context);
+//
+//     final double size = isLargeTablet
+//         ? 150
+//         : isTablet
+//         ? 140
+//         : 130;
+//
+//     // Keep the Genie slightly above the bottom navigation bar.
+//     final double moveUp = isLargeTablet
+//         ? 30
+//         : isTablet
+//         ? 26
+//         : 22;
+//
+//     return Transform.translate(
+//       // Move the FAB 40 px lower than its previous position.
+//       offset: Offset(0, 50 - moveUp),
+//       child: Semantics(
+//         button: true,
+//         label: 'Open AI Assistant',
+//         child: Tooltip(
+//           message: 'AI Assistant',
+//           child: GestureDetector(
+//             behavior: HitTestBehavior.opaque,
+//             onTap: () {
+//               context.pushNamed(
+//                 _aiAssistantRouteName,
+//                 extra: 'AI Assistant',
+//               );
+//             },
+//             child: SizedBox(
+//               width: size,
+//               height: size,
+//               child: Image.asset(
+//                 _aiAssistantGifAsset,
+//                 fit: BoxFit.contain,
+//                 gaplessPlayback: true,
+//                 filterQuality: FilterQuality.high,
+//                 errorBuilder: (context, error, stackTrace) {
+//                   debugPrint('AI assistant GIF load failed: $error');
+//
+//                   return Container(
+//                     width: size,
+//                     height: size,
+//                     decoration: BoxDecoration(
+//                       color: Colors.white,
+//                       shape: BoxShape.circle,
+//                       boxShadow: [
+//                         BoxShadow(
+//                           color: Colors.black.withOpacity(0.12),
+//                           blurRadius: 10,
+//                           offset: const Offset(0, 4),
+//                         ),
+//                       ],
+//                     ),
+//                     child: const Icon(
+//                       Icons.smart_toy_outlined,
+//                       color: _dashPrimary,
+//                     ),
+//                   );
+//                 },
+//               ),
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+//
 //   @override
 //   Widget build(BuildContext context) {
 //     return Scaffold(
 //       backgroundColor: _dashBg,
+//       floatingActionButton: _buildAiFloatingButton(),
+//       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
 //       body: Column(
 //         children: [
 //           Container(
@@ -1493,6 +1576,11 @@
 //   return double.tryParse(value.toString()) ?? 0.0;
 // }
 
+
+
+
+
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -1587,7 +1675,8 @@ class DashboardScreenBody extends StatefulWidget {
 
 class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   late UserInfoModel loggedUser;
-  late final String _baseUrl;
+  String _baseUrl = '';
+  String _companySignature = '';
 
   bool _goCompanySelectAfterLogout = false;
 
@@ -1601,13 +1690,70 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   void initState() {
     super.initState();
 
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    final LoggedUserState state =
+        context.read<LoggedUserInfoCubit>().state;
+
+    loggedUser = state.userInfoModel!;
     _baseUrl = _resolveDynamicBaseUrl();
+    _companySignature = _buildCompanySignature(state);
 
     debugPrint('Dashboard dynamic base URL: $_baseUrl');
 
+    _reloadCompanyDependentData();
+  }
+
+  String _buildCompanySignature(LoggedUserState state) {
+    final company = state.companyModel;
+
+    return '${company?.comName.trim().toLowerCase() ?? ''}|'
+        '${_removeTrailingSlashes(company?.baseUrl ?? '')}|'
+        '${state.userInfoModel?.userId ?? ''}';
+  }
+
+  Future<void> _handleGlobalUserOrCompanyChange(
+      LoggedUserState state,
+      ) async {
+    final String newSignature =
+    _buildCompanySignature(state);
+
+    if (newSignature == _companySignature) {
+      return;
+    }
+
+    _companySignature = newSignature;
+
+    final user = state.userInfoModel;
+    if (user != null) {
+      loggedUser = user;
+    }
+
+    final String newBaseUrl =
+    _resolveDynamicBaseUrl();
+
+    if (!mounted) return;
+
+    setState(() {
+      _baseUrl = newBaseUrl;
+      _cards = const [];
+      _dashboardError = null;
+      _isDashboardLoading = true;
+      _currentCarouselIndex = 0;
+    });
+
+    debugPrint(
+      'Dashboard company changed. New base URL: $_baseUrl',
+    );
+
+    await _reloadCompanyDependentData();
+  }
+
+  Future<void> _reloadCompanyDependentData() async {
+    if (!mounted) return;
+
     context.read<UserMenuBloc>().add(
-      UserMenuGet(userId: loggedUser.userId),
+      UserMenuGet(
+        userId: loggedUser.userId,
+      ),
     );
 
     context.read<UserOrgBloc>().add(
@@ -1617,7 +1763,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       ),
     );
 
-    _loadDashboard();
+    await _loadDashboard();
   }
 
 
@@ -1826,22 +1972,34 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   String _resolveDynamicBaseUrl() {
-    final loggedState = context.read<LoggedUserInfoCubit>().state;
+    final loggedState =
+        context.read<LoggedUserInfoCubit>().state;
+
     final String savedCompanyBaseUrl =
         loggedState.companyModel?.baseUrl.trim() ?? '';
 
-    try {
-      final String injectedBaseUrl = getService<AppConfig>().baseUrl.trim();
-
-      if (injectedBaseUrl.isNotEmpty) {
-        return _removeTrailingSlashes(injectedBaseUrl);
-      }
-    } catch (error) {
-      debugPrint('AppConfig base URL read failed: $error');
+    // Priority 1: global selected company.
+    // Company change হলে এটিই সবচেয়ে fresh source.
+    if (savedCompanyBaseUrl.isNotEmpty) {
+      return _removeTrailingSlashes(
+        savedCompanyBaseUrl,
+      );
     }
 
-    if (savedCompanyBaseUrl.isNotEmpty) {
-      return _removeTrailingSlashes(savedCompanyBaseUrl);
+    // Priority 2: injected AppConfig fallback.
+    try {
+      final String injectedBaseUrl =
+      getService<AppConfig>().baseUrl.trim();
+
+      if (injectedBaseUrl.isNotEmpty) {
+        return _removeTrailingSlashes(
+          injectedBaseUrl,
+        );
+      }
+    } catch (error) {
+      debugPrint(
+        'AppConfig base URL read failed: $error',
+      );
     }
 
     return '';
@@ -2190,196 +2348,207 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _dashBg,
-      floatingActionButton: _buildAiFloatingButton(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      body: Column(
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: _dashMainGradient,
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(20),
-                bottomRight: Radius.circular(20),
+    return BlocListener<
+        LoggedUserInfoCubit,
+        LoggedUserState>(
+      listenWhen: (previous, current) {
+        return _buildCompanySignature(previous) !=
+            _buildCompanySignature(current);
+      },
+      listener: (context, state) {
+        _handleGlobalUserOrCompanyChange(state);
+      },
+      child: Scaffold(
+        backgroundColor: _dashBg,
+        floatingActionButton: _buildAiFloatingButton(),
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        body: Column(
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: _dashMainGradient,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(20),
+                  bottomRight: Radius.circular(20),
+                ),
               ),
-            ),
-            padding: const EdgeInsets.all(8),
-            child: Column(
-              children: [
-                SizedBox(height: MediaQuery.of(context).viewPadding.top),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    GestureDetector(
-                      onTap: () {
-                        context.pushNamed(UserProfileScreen.routeName);
-                      },
-                      child: Container(
-                        height: 80,
-                        width: 80,
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: appTheme.white,
-                            width: 2,
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                children: [
+                  SizedBox(height: MediaQuery.of(context).viewPadding.top),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          context.pushNamed(UserProfileScreen.routeName);
+                        },
+                        child: Container(
+                          height: 80,
+                          width: 80,
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: appTheme.white,
+                              width: 2,
+                            ),
+                            image: DecorationImage(
+                              fit: BoxFit.fill,
+                              image: AssetImage(ImageConstant.malePlaceholder),
+                            ),
+                            shape: BoxShape.circle,
                           ),
-                          image: DecorationImage(
-                            fit: BoxFit.fill,
-                            image: AssetImage(ImageConstant.malePlaceholder),
-                          ),
-                          shape: BoxShape.circle,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
-                        builder: (context, state) {
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      state.userInfoModel?.userName ?? "",
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white,
-                                      ),
-                                    ),
-                                    Text(
-                                      "ID: ${state.userInfoModel?.userId ?? ""}",
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white,
-                                      ),
-                                    ),
-                                    Text(
-                                      "Company: ${state.companyModel?.comName ?? ""}",
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              BlocConsumer<LoginBloc, LoginState>(
-                                listener: (context, state) {
-                                  if (state is LoginInitial) {
-                                    if (!mounted) return;
-
-                                    final goCompany =
-                                        _goCompanySelectAfterLogout;
-                                    _goCompanySelectAfterLogout = false;
-
-                                    context.pushReplacementNamed(
-                                      goCompany
-                                          ? CompanySelectLoginScreen.routeName
-                                          : LoginScreen.routeName,
-                                    );
-                                  }
-                                },
-                                builder: (context, state) {
-                                  if (state is LoginLoading) {
-                                    return const SizedBox(
-                                      height: 36,
-                                      width: 36,
-                                      child: Padding(
-                                        padding: EdgeInsets.all(7),
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
+                          builder: (context, state) {
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        state.userInfoModel?.userName ?? "",
+                                        style: textTheme.bodyMedium!.copyWith(
+                                          color: appTheme.white,
                                         ),
                                       ),
-                                    );
-                                  }
-
-                                  return Builder(
-                                    builder: (buttonContext) {
-                                      return IconButton(
-                                        tooltip: "Options",
-                                        onPressed: () async {
-                                          await _showAccountOptionMenu(
-                                            buttonContext,
-                                          );
-                                        },
-                                        icon: Icon(
-                                          Icons.more_vert,
+                                      Text(
+                                        "ID: ${state.userInfoModel?.userId ?? ""}",
+                                        style: textTheme.bodyMedium!.copyWith(
                                           color: appTheme.white,
-                                          size: 32,
+                                        ),
+                                      ),
+                                      Text(
+                                        "Company: ${state.companyModel?.comName ?? ""}",
+                                        style: textTheme.bodyMedium!.copyWith(
+                                          color: appTheme.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                BlocConsumer<LoginBloc, LoginState>(
+                                  listener: (context, state) {
+                                    if (state is LoginInitial) {
+                                      if (!mounted) return;
+
+                                      final goCompany =
+                                          _goCompanySelectAfterLogout;
+                                      _goCompanySelectAfterLogout = false;
+
+                                      context.pushReplacementNamed(
+                                        goCompany
+                                            ? CompanySelectLoginScreen.routeName
+                                            : LoginScreen.routeName,
+                                      );
+                                    }
+                                  },
+                                  builder: (context, state) {
+                                    if (state is LoginLoading) {
+                                      return const SizedBox(
+                                        height: 36,
+                                        width: 36,
+                                        child: Padding(
+                                          padding: EdgeInsets.all(7),
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                       );
-                                    },
-                                  );
-                                },
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: BlocBuilder<UserMenuBloc, UserMenuState>(
-              builder: (context, state) {
-                final menuItems = state is UserMenuSuccess
-                    ? state.menuItems
-                    .where((e) => (e.moduleName ?? "").trim().isNotEmpty)
-                    .toList()
-                    : [];
+                                    }
 
-                return _buildMainBody(menuItems);
-              },
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        height: 30,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [
-              _dashPrimaryDark,
-              _dashPrimary,
-            ],
-          ),
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(8),
-            topRight: Radius.circular(8),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              "Version:",
-              style: textTheme.bodyMedium!.copyWith(
-                color: appTheme.white,
+                                    return Builder(
+                                      builder: (buttonContext) {
+                                        return IconButton(
+                                          tooltip: "Options",
+                                          onPressed: () async {
+                                            await _showAccountOptionMenu(
+                                              buttonContext,
+                                            );
+                                          },
+                                          icon: Icon(
+                                            Icons.more_vert,
+                                            color: appTheme.white,
+                                            size: 32,
+                                          ),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-            BlocBuilder<AppInfoCubitCubit, String?>(
-              builder: (context, state) {
-                if (state != null) {
-                  return Text(
-                    state,
-                    style: textTheme.bodyMedium!.copyWith(
-                      color: appTheme.white,
-                    ),
-                  );
-                }
+            Expanded(
+              child: BlocBuilder<UserMenuBloc, UserMenuState>(
+                builder: (context, state) {
+                  final menuItems = state is UserMenuSuccess
+                      ? state.menuItems
+                      .where((e) => (e.moduleName ?? "").trim().isNotEmpty)
+                      .toList()
+                      : [];
 
-                return const SizedBox.shrink();
-              },
+                  return _buildMainBody(menuItems);
+                },
+              ),
             ),
           ],
+        ),
+        bottomNavigationBar: Container(
+          height: 30,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                _dashPrimaryDark,
+                _dashPrimary,
+              ],
+            ),
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(8),
+              topRight: Radius.circular(8),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                "Version:",
+                style: textTheme.bodyMedium!.copyWith(
+                  color: appTheme.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              BlocBuilder<AppInfoCubitCubit, String?>(
+                builder: (context, state) {
+                  if (state != null) {
+                    return Text(
+                      state,
+                      style: textTheme.bodyMedium!.copyWith(
+                        color: appTheme.white,
+                      ),
+                    );
+                  }
+
+                  return const SizedBox.shrink();
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3069,3 +3238,4 @@ double _toDouble(dynamic value) {
 
   return double.tryParse(value.toString()) ?? 0.0;
 }
+

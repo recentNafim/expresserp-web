@@ -781,31 +781,56 @@ class _SysAdminC9ScreenBodyState
                           ],
                         ),
                         const SizedBox(height: 14),
+                        // TextFormField(
+                        //   controller: _userIdController,
+                        //   // keyboardType:
+                        //   // TextInputType.number,
+                        //   textInputAction:
+                        //   TextInputAction.search,
+                        //   inputFormatters: [
+                        //     FilteringTextInputFormatter
+                        //         .digitsOnly,
+                        //   ],
+                        //   decoration:
+                        //   const InputDecoration(
+                        //
+                        //     labelText: 'User ID',
+                        //     hintText: 'Enter User ID',
+                        //     prefixIcon: Icon(
+                        //       Icons.person_outline,
+                        //     ),
+                        //     border: OutlineInputBorder(),
+                        //   ),
+                        //   onChanged: (String value) {
+                        //     // অন্য user ID লিখলে previous list clear।
+                        //     if (_loadedUserId.isNotEmpty &&
+                        //         value.trim() !=
+                        //             _loadedUserId) {
+                        //       setState(() {
+                        //         _hasSearched = false;
+                        //         _loadedUserId = '';
+                        //         _loadedUserName = '';
+                        //         _orgAccessList = [];
+                        //       });
+                        //     }
+                        //   },
+                        //   onFieldSubmitted: (_) {
+                        //     _getUserOrgAccess();
+                        //   },
+                        // ),
+
                         TextFormField(
                           controller: _userIdController,
-                          // keyboardType:
-                          // TextInputType.number,
-                          textInputAction:
-                          TextInputAction.search,
-                          inputFormatters: [
-                            FilteringTextInputFormatter
-                                .digitsOnly,
-                          ],
-                          decoration:
-                          const InputDecoration(
-
+                          textInputAction: TextInputAction.search,
+                          decoration: const InputDecoration(
                             labelText: 'User ID',
                             hintText: 'Enter User ID',
-                            prefixIcon: Icon(
-                              Icons.person_outline,
-                            ),
+                            prefixIcon: Icon(Icons.person_outline),
                             border: OutlineInputBorder(),
                           ),
                           onChanged: (String value) {
-                            // অন্য user ID লিখলে previous list clear।
                             if (_loadedUserId.isNotEmpty &&
-                                value.trim() !=
-                                    _loadedUserId) {
+                                value.trim() != _loadedUserId) {
                               setState(() {
                                 _hasSearched = false;
                                 _loadedUserId = '';
@@ -818,6 +843,8 @@ class _SysAdminC9ScreenBodyState
                             _getUserOrgAccess();
                           },
                         ),
+
+
                         const SizedBox(height: 12),
                         SizedBox(
                           width: double.infinity,
