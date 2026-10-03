@@ -2007,6 +2007,102 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
     return result;
   }
 
+  // Future<void> _fetchReceiptNumberList(DepotModel organization) async {
+  //   if (!mounted) return;
+  //
+  //   setState(() {
+  //     _isLoadingReceiptNumbers = true;
+  //     _receiptNumberError = null;
+  //     _receiptNumberList = [];
+  //     _selectedReceiptNumber = null;
+  //     _receiptNumController.clear();
+  //     _clearLoadedGrnData();
+  //   });
+  //
+  //   try {
+  //     // Receipt dropdown API now uses the page's dynamic ORDS base URL.
+  //     final uri = Uri.parse(
+  //       "$_baseUrl/po/Multiple_Item_GRN_List2",
+  //     ).replace(
+  //       queryParameters: {
+  //         "p_organization_id": organization.organizationId.toString(),
+  //       },
+  //     );
+  //
+  //     debugPrint("==========================================");
+  //     debugPrint("✅ RECEIPT NUMBER LIST GET API");
+  //     debugPrint("✅ URL      => $uri");
+  //     debugPrint("✅ ORG ID   => ${organization.organizationId}");
+  //     debugPrint("✅ ORG CODE => ${organization.organizationCode}");
+  //     debugPrint("==========================================");
+  //
+  //     final response = await http.get(
+  //       uri,
+  //       headers: const {
+  //         "Accept": "application/json",
+  //       },
+  //     ).timeout(
+  //       const Duration(seconds: 30),
+  //     );
+  //
+  //     final body = utf8.decode(response.bodyBytes).trim();
+  //
+  //     debugPrint("RECEIPT LIST Status Code   => ${response.statusCode}");
+  //     debugPrint("RECEIPT LIST Response Body => $body");
+  //
+  //     if (response.statusCode < 200 || response.statusCode >= 300) {
+  //       throw Exception(
+  //         "Receipt Number API failed: HTTP ${response.statusCode}",
+  //       );
+  //     }
+  //
+  //     dynamic decodedResponse;
+  //     try {
+  //       decodedResponse = jsonDecode(body);
+  //     } catch (_) {
+  //       throw Exception("Invalid Receipt Number API JSON response");
+  //     }
+  //
+  //     final receiptNumbers = _extractReceiptNumbers(decodedResponse);
+  //
+  //     if (!mounted) return;
+  //
+  //     setState(() {
+  //       _receiptNumberList = receiptNumbers;
+  //
+  //       if (_receiptNumberList.length == 1) {
+  //         _selectedReceiptNumber = _receiptNumberList.first;
+  //         _receiptNumController.text = _selectedReceiptNumber!;
+  //       }
+  //
+  //       if (_receiptNumberList.isEmpty) {
+  //         _receiptNumberError =
+  //         "No Receipt Number found for ${organization.organizationCode}";
+  //       }
+  //     });
+  //   } catch (e, stackTrace) {
+  //     debugPrint("❌ Receipt Number List Error => $e");
+  //     debugPrint("$stackTrace");
+  //
+  //     if (!mounted) return;
+  //
+  //     setState(() {
+  //       _receiptNumberList = [];
+  //       _selectedReceiptNumber = null;
+  //       _receiptNumController.clear();
+  //       _receiptNumberError = e.toString().replaceFirst("Exception: ", "");
+  //     });
+  //   } finally {
+  //     if (!mounted) return;
+  //
+  //     setState(() {
+  //       _isLoadingReceiptNumbers = false;
+  //     });
+  //   }
+  // }
+
+
+
   Future<void> _fetchReceiptNumberList(DepotModel organization) async {
     if (!mounted) return;
 
@@ -2020,11 +2116,11 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
     });
 
     try {
-      // Receipt dropdown API now uses the page's dynamic ORDS base URL.
       final uri = Uri.parse(
         "$_baseUrl/po/Multiple_Item_GRN_List2",
       ).replace(
         queryParameters: {
+          "TYPE": "ACCEPT",
           "p_organization_id": organization.organizationId.toString(),
         },
       );
@@ -2032,6 +2128,7 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
       debugPrint("==========================================");
       debugPrint("✅ RECEIPT NUMBER LIST GET API");
       debugPrint("✅ URL      => $uri");
+      debugPrint("✅ TYPE     => ACCEPT");
       debugPrint("✅ ORG ID   => ${organization.organizationId}");
       debugPrint("✅ ORG CODE => ${organization.organizationCode}");
       debugPrint("==========================================");
@@ -2057,6 +2154,7 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
       }
 
       dynamic decodedResponse;
+
       try {
         decodedResponse = jsonDecode(body);
       } catch (_) {
@@ -2090,7 +2188,8 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
         _receiptNumberList = [];
         _selectedReceiptNumber = null;
         _receiptNumController.clear();
-        _receiptNumberError = e.toString().replaceFirst("Exception: ", "");
+        _receiptNumberError =
+            e.toString().replaceFirst("Exception: ", "");
       });
     } finally {
       if (!mounted) return;
@@ -2100,6 +2199,7 @@ class _POC9ScreenBodyState extends State<POC9ScreenBody> {
       });
     }
   }
+
 
   void _clearLoadedGrnData() {
     _clearReceivedQtyControllers();
