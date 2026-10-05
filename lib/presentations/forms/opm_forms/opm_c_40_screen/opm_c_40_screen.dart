@@ -1082,6 +1082,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         'p_attribute10': shift,
         'p_attribute11': hr,
         'p_attribute21': isPranCompany ? subline : 'null',
+        'TYPE': 'FPO',
       };
 
       final Uri url = _u(
