@@ -99,9 +99,9 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
   final Map<String, List<_LocatorOption>> _locatorCache =
   <String, List<_LocatorOption>>{};
 
-  static const String _demandIdListApiUrl =
-      'https://e102.ideolive.com:8020/ords/rpro/'
-      'invtran/Intransit_shipment_with_demand';
+  // Endpoint path only. Host/base URL comes dynamically from AppConfig.baseUrl.
+  static const String _demandApiPath =
+      '/ords/rpro/invtran/Intransit_shipment_with_demand';
   final FocusNode _goodQtyFocus = FocusNode();
 
   static final TextInputFormatter _qtyFormatter =
@@ -976,11 +976,12 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     });
 
     try {
-      final uri = Uri.parse(_demandIdListApiUrl).replace(
-        queryParameters: {
-          'fo_organization_id': fromOrgId.toString(),
+      final uri = _u(
+        _demandApiPath,
+        query: {
+          'fo_organization_id': fromOrgId,
           'p_type': 'DEMAND',
-          'to_organization_id': toOrgId.toString(),
+          'to_organization_id': toOrgId,
         },
       );
 
@@ -1140,11 +1141,12 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     });
 
     try {
-      final uri = Uri.parse(_demandIdListApiUrl).replace(
-        queryParameters: {
+      final uri = _u(
+        _demandApiPath,
+        query: {
           'p_type': 'SUBINVENTORY',
-          'organization_id': organizationId.toString(),
-          'inventory_item_id': inventoryItemId.toString(),
+          'organization_id': organizationId,
+          'inventory_item_id': inventoryItemId,
         },
       );
 
@@ -1462,11 +1464,12 @@ class _InvC22ScreenBodyState extends State<InvC22ScreenBody> {
     });
 
     try {
-      final uri = Uri.parse(_demandIdListApiUrl).replace(
-        queryParameters: {
+      final uri = _u(
+        _demandApiPath,
+        query: {
           'p_type': 'LOCATOR',
-          'inventory_item_id': row.inventoryItemId.toString(),
-          'organization_id': organizationId.toString(),
+          'inventory_item_id': row.inventoryItemId,
+          'organization_id': organizationId,
           'subinventory': subinventory,
         },
       );

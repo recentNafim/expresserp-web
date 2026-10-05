@@ -906,9 +906,7 @@ class _SysAdminC8ScreenBodyState
                           TextFormField(
                             controller:
                             _userIdController,
-                            keyboardType:
-                            TextInputType
-                                .number,
+
                             textInputAction:
                             TextInputAction
                                 .search,

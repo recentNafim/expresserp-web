@@ -1,3 +1,205 @@
+// import 'package:flutter/material.dart';
+// import 'package:flutter_bloc/flutter_bloc.dart';
+// import 'package:go_router/go_router.dart';
+// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+// import 'package:pran_rfl_erp/common_widgets/common_text_field_widget.dart';
+// import 'package:pran_rfl_erp/common_widgets/custom_snackBar_widget.dart';
+// import 'package:pran_rfl_erp/core/theme/app_theme.dart';
+// import 'package:pran_rfl_erp/core/utils/image_constant.dart';
+// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+// import 'package:pran_rfl_erp/presentations/modules_dashboard_screen/modules_dashboard_screen.dart';
+// import 'package:pran_rfl_erp/presentations/login_screeen/bloc/login_bloc.dart';
+//
+// class LoginScreen extends StatelessWidget {
+//   const LoginScreen({super.key});
+//   static const String routePath = "/login-screen";
+//   static const String routeName = "login-screen";
+//   @override
+//   Widget build(BuildContext context) {
+//     return BlocProvider(
+//       create: (context) => LoginBloc(getService()),
+//       child: const LoginScreenBody(),
+//     );
+//   }
+// }
+//
+// class LoginScreenBody extends StatefulWidget {
+//   const LoginScreenBody({super.key});
+//
+//   @override
+//   State<LoginScreenBody> createState() => _LoginScreenBodyState();
+// }
+//
+// class _LoginScreenBodyState extends State<LoginScreenBody> {
+//   TextEditingController staffIDTextController = TextEditingController();
+//   TextEditingController passwordTextController = TextEditingController();
+//   FocusNode staffIDFocusNode = FocusNode();
+//   FocusNode passwordFocusNode = FocusNode();
+//   GlobalKey<FormState> formKey = GlobalKey();
+//   @override
+//   void dispose() {
+//     staffIDTextController.dispose();
+//     passwordTextController.dispose();
+//
+//     passwordFocusNode.unfocus();
+//     staffIDFocusNode.unfocus();
+//     staffIDFocusNode.dispose();
+//     passwordFocusNode.dispose();
+//
+//     super.dispose();
+//   }
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return Scaffold(
+//       body: Container(
+//         decoration: BoxDecoration(
+//           gradient: LinearGradient(
+//             begin: Alignment.topCenter,
+//             end: Alignment.bottomCenter,
+//             stops: const [0.5, 0.5],
+//             colors: [
+//               appTheme.primary,
+//               appTheme.white,
+//             ],
+//           ),
+//         ),
+//         child: Column(
+//           mainAxisAlignment: MainAxisAlignment.center,
+//           children: [
+//             Padding(
+//               padding: const EdgeInsets.symmetric(horizontal: 15),
+//               child: Material(
+//                 elevation: 25,
+//                 borderRadius: BorderRadius.circular(10),
+//                 child: Container(
+//                   width: double.infinity,
+//                   padding: const EdgeInsets.symmetric(
+//                     horizontal: 15,
+//                     vertical: 15,
+//                   ),
+//                   decoration: BoxDecoration(
+//                       color: appTheme.white,
+//                       borderRadius: BorderRadius.circular(10)),
+//                   child: Column(
+//                     children: [
+//                       Image(
+//                         image: AssetImage(ImageConstant.companylogoImg),
+//                         height: 60,
+//                         width: 120,
+//                       ),
+//                       Text(
+//                         "Login",
+//                         style: textTheme.bodyMedium!.copyWith(
+//                           fontWeight: FontWeight.bold,
+//                         ),
+//                       ),
+//                       Divider(
+//                         indent: 10,
+//                         endIndent: 10,
+//                         color: appTheme.secondary,
+//                       ),
+//                       const SizedBox(
+//                         height: 25,
+//                       ),
+//                       Form(
+//                         key: formKey,
+//                         child: Column(
+//                           children: [
+//                             CommonTextFieldWidget(
+//                               focusNode: staffIDFocusNode,
+//                               controller: staffIDTextController,
+//                               keyboardType: TextInputType.text,
+//                               labelText: "Staff Id",
+//                               validator: (value) {
+//                                 if (value == null || value.isEmpty) {
+//                                   return "Please Enter Your Staff ID";
+//                                 }
+//                                 return null;
+//                               },
+//                             ),
+//                             const SizedBox(
+//                               height: 25,
+//                             ),
+//                             CommonTextFieldWidget(
+//                               focusNode: passwordFocusNode,
+//                               controller: passwordTextController,
+//                               keyboardType: TextInputType.text,
+//                               obscureText: true,
+//                               labelText: "HRIS Password",
+//                               validator: (value) {
+//                                 if (value == null || value.isEmpty) {
+//                                   return "Please Enter Your HRIS Password";
+//                                 }
+//                                 return null;
+//                               },
+//                             ),
+//                           ],
+//                         ),
+//                       ),
+//                       const SizedBox(
+//                         height: 25,
+//                       ),
+//                       BlocConsumer<LoginBloc, LoginState>(
+//                         listener: (context, state) {
+//                           if (state is LoginSuccess) {
+//                             context.pushReplacementNamed(
+//                                 ModulesDashboardScreen.routeName,
+//                                 extra: {
+//                                   // "menuItems": state.menuItems,
+//                                 });
+//                             context.read<LoggedUserInfoCubit>().setLoggedUser(
+//                                 userInfoModel: state.userInfoModel);
+//                           }
+//                           if (state is LoginError) {
+//                             ScaffoldMessenger.of(context).showSnackBar(
+//                               CustomSnackBar.errorSnackber(
+//                                 message: state.error.toString(),
+//                               ),
+//                             );
+//                           }
+//                         },
+//                         builder: (context, state) {
+//                           return ElevatedButton(
+//                             onPressed: () {
+//                               if (formKey.currentState!.validate()) {
+//                                 context.read<LoginBloc>().add(
+//                                       Login(
+//                                         staffId: staffIDTextController.text,
+//                                         // int.parse(
+//                                         //     staffIDTextController.text),
+//                                         password: passwordTextController.text,
+//                                       ),
+//                                     );
+//                               }
+//                             },
+//
+//                             child: Text(
+//                               state is LoginLoading ? "Logging..." : "Login",
+//                               textAlign: TextAlign.center,
+//                               style: textTheme.bodyMedium!.copyWith(
+//                                 color: appTheme.white,
+//                               ),
+//                             ),
+//                           );
+//                         },
+//                       )
+//                     ],
+//                   ),
+//                 ),
+//               ),
+//             )
+//           ],
+//         ),
+//       ),
+//     );
+//   }
+// }
+
+
+
+
+
 
 import 'dart:async';
 import 'dart:convert';
@@ -6,7 +208,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:video_player/video_player.dart';
 
 import 'package:pran_rfl_erp/app_data/models/company_model.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
@@ -85,52 +286,9 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
   final GlobalKey<FormState> formKey =
   GlobalKey<FormState>();
 
-  /// ------------------------------------------------------------
-  /// SLEEP / IDLE MODE
-  /// ------------------------------------------------------------
-  static const Duration _sleepAfter = Duration(seconds: 15);
-  Timer? _sleepTimer;
-  bool _isSleeping = false;
-
-  late final VideoPlayerController _sleepVideoController;
-  bool _isSleepVideoReady = false;
-
   @override
   void initState() {
     super.initState();
-
-    _sleepVideoController = VideoPlayerController.asset(
-      'assets/animations/production.mp4',
-    );
-
-    _sleepVideoController
-        .initialize()
-        .then((_) async {
-      if (!mounted) return;
-
-      await _sleepVideoController.setLooping(true);
-      await _sleepVideoController.setVolume(0);
-
-      if (!mounted) return;
-      setState(() {
-        _isSleepVideoReady = true;
-      });
-
-      if (_isSleeping) {
-        await _sleepVideoController.seekTo(Duration.zero);
-        await _sleepVideoController.play();
-      }
-    })
-        .catchError((error) {
-      debugPrint('Sleep video initialize error: $error');
-    });
-
-    staffIDTextController.addListener(_resetSleepTimer);
-    passwordTextController.addListener(_resetSleepTimer);
-    staffIDFocusNode.addListener(_resetSleepTimer);
-    passwordFocusNode.addListener(_resetSleepTimer);
-
-    _resetSleepTimer();
 
     WidgetsBinding.instance.addPostFrameCallback(
           (_) {
@@ -141,15 +299,6 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
 
   @override
   void dispose() {
-    _sleepTimer?.cancel();
-
-    staffIDTextController.removeListener(_resetSleepTimer);
-    passwordTextController.removeListener(_resetSleepTimer);
-    staffIDFocusNode.removeListener(_resetSleepTimer);
-    passwordFocusNode.removeListener(_resetSleepTimer);
-
-    unawaited(_sleepVideoController.dispose());
-
     staffIDTextController.dispose();
     passwordTextController.dispose();
 
@@ -163,122 +312,6 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
     }
 
     super.dispose();
-  }
-
-  /// ============================================================
-  /// SLEEP / IDLE MODE
-  /// ============================================================
-
-  void _resetSleepTimer() {
-    if (!mounted || _isSleeping) return;
-
-    _sleepTimer?.cancel();
-    _sleepTimer = Timer(_sleepAfter, _enterSleepMode);
-  }
-
-  Future<void> _enterSleepMode() async {
-    if (!mounted || _isSleeping) return;
-
-    FocusScope.of(context).unfocus();
-
-    setState(() {
-      _isSleeping = true;
-    });
-
-    if (_isSleepVideoReady) {
-      try {
-        await _sleepVideoController.seekTo(Duration.zero);
-        await _sleepVideoController.play();
-      } catch (error) {
-        debugPrint('Sleep video play error: $error');
-      }
-    }
-  }
-
-  Future<void> _wakeFromSleep() async {
-    if (!_isSleeping) {
-      _resetSleepTimer();
-      return;
-    }
-
-    try {
-      if (_isSleepVideoReady) {
-        await _sleepVideoController.pause();
-        await _sleepVideoController.seekTo(Duration.zero);
-      }
-    } catch (error) {
-      debugPrint('Sleep video pause error: $error');
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      _isSleeping = false;
-    });
-
-    _resetSleepTimer();
-  }
-
-  Widget _buildSleepOverlay() {
-    return Positioned.fill(
-      child: Material(
-        color: Colors.black,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _wakeFromSleep,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (_isSleepVideoReady &&
-                  _sleepVideoController.value.isInitialized)
-                FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: _sleepVideoController.value.size.width,
-                    height: _sleepVideoController.value.size.height,
-                    child: VideoPlayer(_sleepVideoController),
-                  ),
-                )
-              else
-                const Center(
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                  ),
-                ),
-
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 28,
-                child: SafeArea(
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.38),
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: const Text(
-                        'Tap anywhere to wake up',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   /// ============================================================
@@ -581,7 +614,6 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
   Future<void> _onCompanyChanged(
       String? companyName,
       ) async {
-    _resetSleepTimer();
     if (companyName == null ||
         companyName.trim().isEmpty) {
       return;
@@ -841,7 +873,6 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
   /// ============================================================
 
   Future<void> _submitLogin() async {
-    _resetSleepTimer();
     FocusScope.of(context).unfocus();
 
     if (!formKey.currentState!
@@ -1019,230 +1050,404 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
   /// ============================================================
 
   @override
-  Widget build(BuildContext context) {
-    final List<String> companyNameList = _companyList
-        .map((company) => company.companyName.trim())
+  Widget build(
+      BuildContext context,
+      ) {
+    final List<String>
+    companyNameList =
+    _companyList
+        .map(
+          (company) =>
+          company
+              .companyName
+              .trim(),
+    )
         .toList();
 
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final bool isTablet = screenWidth >= 600;
-
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _resetSleepTimer(),
-      onPointerMove: (_) => _resetSleepTimer(),
-      child: Stack(
-        children: [
-          Scaffold(
-            resizeToAvoidBottomInset: true,
-            body: Container(
-              width: double.infinity,
-              height: double.infinity,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: const [0.5, 0.5],
-                  colors: [
-                    appTheme.primary,
-                    appTheme.white,
-                  ],
-                ),
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin:
+            Alignment.topCenter,
+            end:
+            Alignment.bottomCenter,
+            stops: const [
+              0.5,
+              0.5,
+            ],
+            colors: [
+              appTheme.primary,
+              appTheme.white,
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child:
+          SingleChildScrollView(
+            padding:
+            const EdgeInsets
+                .symmetric(
+              horizontal: 15,
+              vertical: 25,
+            ),
+            child: ConstrainedBox(
+              constraints:
+              BoxConstraints(
+                minHeight:
+                MediaQuery.of(
+                  context,
+                )
+                    .size
+                    .height -
+                    80,
               ),
-              child: SafeArea(
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isTablet ? 28 : 15,
-                    vertical: 20,
+              child: Center(
+                child: Material(
+                  elevation: 25,
+                  borderRadius:
+                  BorderRadius
+                      .circular(
+                    12,
                   ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: MediaQuery.of(context).size.height -
-                          MediaQuery.of(context).padding.vertical -
-                          40,
+                  child: Container(
+                    width:
+                    double.infinity,
+                    constraints:
+                    const BoxConstraints(
+                      maxWidth: 500,
                     ),
-                    child: Center(
-                      child: Material(
-                        elevation: 25,
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          width: double.infinity,
-                          constraints: BoxConstraints(
-                            maxWidth: isTablet ? 520 : double.infinity,
+                    padding:
+                    const EdgeInsets
+                        .symmetric(
+                      horizontal: 18,
+                      vertical: 22,
+                    ),
+                    decoration:
+                    BoxDecoration(
+                      color:
+                      appTheme.white,
+                      borderRadius:
+                      BorderRadius
+                          .circular(
+                        12,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize:
+                      MainAxisSize
+                          .min,
+                      children: [
+                        /// Logo
+                        Image(
+                          image: AssetImage(
+                            ImageConstant
+                                .companylogoImg,
                           ),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isTablet ? 24 : 15,
-                            vertical: isTablet ? 24 : 15,
-                          ),
-                          decoration: BoxDecoration(
-                            color: appTheme.white,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Image(
-                                image: AssetImage(ImageConstant.companylogoImg),
-                                height: isTablet ? 72 : 60,
-                                width: isTablet ? 144 : 120,
-                                fit: BoxFit.contain,
-                              ),
-                              SizedBox(height: isTablet ? 8 : 4),
-                              Text(
-                                'Login',
-                                style: textTheme.bodyMedium!.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: isTablet ? 18 : null,
-                                ),
-                              ),
-                              Divider(
-                                height: isTablet ? 30 : 22,
-                                indent: 10,
-                                endIndent: 10,
-                                color: appTheme.secondary,
-                              ),
-                              SizedBox(height: isTablet ? 20 : 16),
+                          height: 65,
+                          width: 130,
+                          fit:
+                          BoxFit
+                              .contain,
+                        ),
 
-                              /// Company selector
-                              if (isCompanyLoading)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SizedBox(
-                                        width: isTablet ? 22 : 20,
-                                        height: isTablet ? 22 : 20,
-                                        child: const CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Text(
-                                        'Loading companies...',
-                                        style: TextStyle(
-                                          fontSize: isTablet ? 15 : 14,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else if (companyErrorMessage != null)
-                                _CompanyErrorWidget(
-                                  message: companyErrorMessage!,
-                                  onRetry: _loadCompanyList,
-                                )
-                              else
-                                DropdownButtonFormField<String>(
-                                  value: selectedCompany?.companyName,
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    labelText: 'Select Company',
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: isTablet ? 16 : 12,
-                                      vertical: isTablet ? 18 : 15,
-                                    ),
-                                  ),
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: Colors.black87,
-                                    fontSize: isTablet ? 16 : null,
-                                  ),
-                                  items: companyNameList
-                                      .map(
-                                        (companyName) => DropdownMenuItem<String>(
-                                      value: companyName,
-                                      child: Text(
-                                        companyName,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                      .toList(),
-                                  onChanged: isCompanyConfiguring
-                                      ? null
-                                      : (value) {
-                                    _onCompanyChanged(value);
-                                  },
-                                ),
+                        const SizedBox(
+                          height: 8,
+                        ),
 
-                              if (isCompanyConfiguring) ...[
-                                const SizedBox(height: 10),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    SizedBox(
-                                      height: isTablet ? 18 : 16,
-                                      width: isTablet ? 18 : 16,
-                                      child: const CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Connecting company...',
-                                      style: TextStyle(
-                                        fontSize: isTablet ? 14 : 13,
-                                      ),
-                                    ),
-                                  ],
+                        Text(
+                          'ExpressERP',
+                          textAlign:
+                          TextAlign
+                              .center,
+                          style: textTheme
+                              .bodyLarge!
+                              .copyWith(
+                            fontWeight:
+                            FontWeight
+                                .bold,
+                            color:
+                            appTheme
+                                .tertiary,
+                          ),
+                        ),
+
+                        const SizedBox(
+                          height: 3,
+                        ),
+
+                        Text(
+                          'Login',
+                          style: textTheme
+                              .bodyMedium!
+                              .copyWith(
+                            fontWeight:
+                            FontWeight
+                                .bold,
+                          ),
+                        ),
+
+                        Divider(
+                          height: 30,
+                          indent: 10,
+                          endIndent: 10,
+                          color:
+                          appTheme
+                              .secondary,
+                        ),
+
+                        /// ==============================
+                        /// COMPANY
+                        /// ==============================
+
+                        Align(
+                          alignment:
+                          Alignment
+                              .centerLeft,
+                          child: Text(
+                            'Company',
+                            style: textTheme
+                                .bodyMedium!
+                                .copyWith(
+                              fontWeight:
+                              FontWeight
+                                  .bold,
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(
+                          height: 8,
+                        ),
+
+                        if (isCompanyLoading)
+                          const Padding(
+                            padding:
+                            EdgeInsets
+                                .symmetric(
+                              vertical: 10,
+                            ),
+                            child:
+                            Row(
+                              mainAxisAlignment:
+                              MainAxisAlignment
+                                  .center,
+                              children: [
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child:
+                                  CircularProgressIndicator(
+                                    strokeWidth:
+                                    2,
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 12,
+                                ),
+                                Text(
+                                  'Loading companies...',
                                 ),
                               ],
-
-                              SizedBox(height: isTablet ? 28 : 25),
-
-                              Form(
-                                key: formKey,
-                                child: Column(
-                                  children: [
-                                    CommonTextFieldWidget(
-                                      focusNode: staffIDFocusNode,
-                                      controller: staffIDTextController,
-                                      keyboardType: TextInputType.text,
-                                      labelText: 'Staff Id',
-                                      validator: (value) {
-                                        if (value == null || value.trim().isEmpty) {
-                                          return 'Please Enter Your Staff ID';
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                    SizedBox(height: isTablet ? 25 : 25),
-                                    CommonTextFieldWidget(
-                                      focusNode: passwordFocusNode,
-                                      controller: passwordTextController,
-                                      keyboardType: TextInputType.text,
-                                      obscureText: true,
-                                      labelText: 'Password',
-                                      validator: (value) {
-                                        if (value == null || value.isEmpty) {
-                                          return 'Please Enter Your Password';
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                  ],
+                            ),
+                          )
+                        else if (companyErrorMessage !=
+                            null)
+                          _CompanyErrorWidget(
+                            message:
+                            companyErrorMessage!,
+                            onRetry:
+                            _loadCompanyList,
+                          )
+                        else
+                          DropdownButtonFormField<
+                              String>(
+                            value:
+                            selectedCompany
+                                ?.companyName,
+                            isExpanded:
+                            true,
+                            decoration:
+                            InputDecoration(
+                              labelText:
+                              'Select Company',
+                              border:
+                              OutlineInputBorder(
+                                borderRadius:
+                                BorderRadius
+                                    .circular(
+                                  8,
                                 ),
                               ),
+                              contentPadding:
+                              const EdgeInsets
+                                  .symmetric(
+                                horizontal:
+                                12,
+                                vertical:
+                                15,
+                              ),
+                            ),
+                            items:
+                            companyNameList
+                                .map(
+                                  (
+                                  String
+                                  companyName,
+                                  ) =>
+                                  DropdownMenuItem<
+                                      String>(
+                                    value:
+                                    companyName,
+                                    child:
+                                    Text(
+                                      companyName,
+                                      overflow:
+                                      TextOverflow
+                                          .ellipsis,
+                                    ),
+                                  ),
+                            )
+                                .toList(),
+                            onChanged:
+                            isCompanyConfiguring
+                                ? null
+                                : (
+                                value,
+                                ) {
+                              _onCompanyChanged(
+                                value,
+                              );
+                            },
+                          ),
 
-                              SizedBox(height: isTablet ? 28 : 25),
+                        if (isCompanyConfiguring) ...[
+                          const SizedBox(
+                            height: 10,
+                          ),
+                          const Row(
+                            mainAxisAlignment:
+                            MainAxisAlignment
+                                .center,
+                            children: [
+                              SizedBox(
+                                height:
+                                16,
+                                width:
+                                16,
+                                child:
+                                CircularProgressIndicator(
+                                  strokeWidth:
+                                  2,
+                                ),
+                              ),
+                              SizedBox(
+                                width: 8,
+                              ),
+                              Text(
+                                'Connecting company...',
+                              ),
+                            ],
+                          ),
+                        ],
 
-                              _buildLoginButton(),
+                        const SizedBox(
+                          height: 25,
+                        ),
+
+                        /// ==============================
+                        /// LOGIN FORM
+                        /// ==============================
+
+                        Form(
+                          key:
+                          formKey,
+                          child: Column(
+                            children: [
+                              CommonTextFieldWidget(
+                                focusNode:
+                                staffIDFocusNode,
+                                controller:
+                                staffIDTextController,
+                                keyboardType:
+                                TextInputType
+                                    .text,
+                                labelText:
+                                'Staff Id',
+                                validator:
+                                    (
+                                    value,
+                                    ) {
+                                  if (value ==
+                                      null ||
+                                      value
+                                          .trim()
+                                          .isEmpty) {
+                                    return 'Please Enter Your Staff ID';
+                                  }
+
+                                  return null;
+                                },
+                              ),
+
+                              const SizedBox(
+                                height: 20,
+                              ),
+
+                              CommonTextFieldWidget(
+                                focusNode:
+                                passwordFocusNode,
+                                controller:
+                                passwordTextController,
+                                keyboardType:
+                                TextInputType
+                                    .text,
+                                obscureText:
+                                true,
+                                labelText:
+                                'HRIS Password',
+                                validator:
+                                    (
+                                    value,
+                                    ) {
+                                  if (value ==
+                                      null ||
+                                      value
+                                          .isEmpty) {
+                                    return 'Please Enter Your HRIS Password';
+                                  }
+
+                                  return null;
+                                },
+                              ),
                             ],
                           ),
                         ),
-                      ),
+
+                        const SizedBox(
+                          height: 25,
+                        ),
+
+                        /// ==============================
+                        /// LOGIN BUTTON
+                        /// ==============================
+
+                        SizedBox(
+                          width:
+                          double.infinity,
+                          child:
+                          _buildLoginButton(),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          if (_isSleeping) _buildSleepOverlay(),
-        ],
+        ),
       ),
     );
   }
@@ -1545,4 +1750,3 @@ class CompanyListItem {
     );
   }
 }
-
