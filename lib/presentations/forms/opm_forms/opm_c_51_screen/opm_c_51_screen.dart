@@ -1007,6 +1007,8 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         'p_attribute10': shift,
         'p_attribute11': hr,
         'p_attribute21': isPranCompany ? subline : 'null',
+        'TYPE': 'GENERAL',
+
       };
 
       final Uri url = _u(
