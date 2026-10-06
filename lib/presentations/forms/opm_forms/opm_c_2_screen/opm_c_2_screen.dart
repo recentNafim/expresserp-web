@@ -199,7 +199,7 @@ class _ProductionScreenBodyState extends State<ProductionScreenBody> {
     context.read<UserQrPrintBloc>().add(
       GetUserQrPrintData(
         userid: loggedUser.userId,
-        orgid: value!.organizationId.toString(),
+        orgid: value!.organizationId.toString(), type: 'LOT_ENABLE',
       ),
     );
     context.read<VariableStateHandlerCubit<UserMachine>>().reset();
@@ -309,7 +309,7 @@ class _ProductionScreenBodyState extends State<ProductionScreenBody> {
           context.read<UserQrPrintBloc>().add(
             GetUserQrPrintData(
               userid: loggedUser.userId,
-              orgid: selectedOrg!.organizationId.toString(),
+              orgid: selectedOrg!.organizationId.toString(), type: 'LOT_ENABLE',
             ),
           );
         }
@@ -899,6 +899,7 @@ class _ProductionScreenBodyState extends State<ProductionScreenBody> {
                                     "userBatchQrData": userBatchQrData,
                                     "userQrPrintBlocCtx": context,
                                     "userOrg": userOrg,
+                                    "type": "LOT_ENABLE",
                                   },
                                 );
                               },

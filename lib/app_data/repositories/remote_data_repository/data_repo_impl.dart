@@ -563,10 +563,11 @@ class DataRepoImpl implements DataRepo {
   Future<List<UserBatchQrData>> getUserQrPrintData({
     required String userid,
     required String orgid,
+    required String type,
   }) async {
     var response = await httpService.postCall(
       endPoint: ApiEndPoints.getUserQrPrintData,
-      parameters: {"userid": userid, "orgid": orgid},
+      parameters: {"userid": userid, "orgid": orgid, "type": type},
     );
     var decodedRes = UserQrPrintResponse.fromJson(response);
     if (decodedRes.statusCode == 200) {

@@ -1791,7 +1791,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     context.read<UserQrPrintBloc>().add(
       GetUserQrPrintData(
         userid: loggedUser.userId,
-        orgid: value.organizationId?.toString() ?? "",
+        orgid: value.organizationId?.toString() ?? "", type: 'NO_LOT',
       ),
     );
 
@@ -2010,7 +2010,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
             context.read<UserQrPrintBloc>().add(
               GetUserQrPrintData(
                 userid: loggedUser.userId,
-                orgid: selectedOrg.organizationId?.toString() ?? "",
+                orgid: selectedOrg.organizationId?.toString() ?? "", type: 'NO_LOT',
               ),
             );
           }
@@ -2662,6 +2662,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
                                       "userBatchQrData": userBatchQrData,
                                       "userQrPrintBlocCtx": context,
                                       "userOrg": userOrg,
+                                      "type": 'NO_LOT',
                                     },
                                   );
 
@@ -2672,7 +2673,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
                                       GetUserQrPrintData(
                                         userid: loggedUser.userId,
                                         orgid: userOrg.organizationId
-                                            .toString(),
+                                            .toString(), type: 'NO_LOT',
                                       ),
                                     );
                                   }

@@ -194,7 +194,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
     context.read<UserQrPrintBloc>().add(
       GetUserQrPrintData(
         userid: loggedUser.userId,
-        orgid: value.organizationId?.toString() ?? "",
+        orgid: value.organizationId?.toString() ?? "", type: 'LOT_ENABLE',
       ),
     );
 
@@ -354,7 +354,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
             context.read<UserQrPrintBloc>().add(
               GetUserQrPrintData(
                 userid: loggedUser.userId,
-                orgid: selectedOrg.organizationId?.toString() ?? "",
+                orgid: selectedOrg.organizationId?.toString() ?? "", type: 'LOT_ENABLE',
               ),
             );
           }
@@ -963,6 +963,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                                       "userBatchQrData": userBatchQrData,
                                       "userQrPrintBlocCtx": context,
                                       "userOrg": userOrg,
+                                      "type": 'LOT_ENABLE',
                                     },
                                   );
 
@@ -973,7 +974,7 @@ class _OpmC28ScreenBodyState extends State<OpmC28ScreenBody> {
                                       GetUserQrPrintData(
                                         userid: loggedUser.userId,
                                         orgid: userOrg.organizationId
-                                            .toString(),
+                                            .toString(), type: 'LOT_ENABLE',
                                       ),
                                     );
                                   }

@@ -204,6 +204,7 @@ class AppNavigation {
             userBatchQrData: map["userBatchQrData"] as UserBatchQrData,
             userQrPrintBlocCtx: map["userQrPrintBlocCtx"] as BuildContext,
             userOrg: map["userOrg"] as UserOrg,
+            type: map["type"] as String,
           );
         },
       ),
