@@ -274,27 +274,32 @@ class PdfService {
   }
 
 
+
+
   static Future<Uint8List> createBatchQrPdfNoLot(
       UserBatchQrData userBatchQrData,
       ) async {
     // ==============================================================
-    // DYNAMIC BASE URL - SAME AS OLD BATCH QR
+    // DYNAMIC BASE URL
     // ==============================================================
 
     final AppConfig appConfig = getService<AppConfig>();
 
     final Uri configuredUri = Uri.parse(
-      appConfig.baseUrl.replaceAll(RegExp(r'/$'), ''),
+      appConfig.baseUrl.replaceAll(
+        RegExp(r'/$'),
+        '',
+      ),
     );
 
     final String serverBaseUrl =
         '${configuredUri.scheme}://${configuredUri.authority}';
 
     final String locationWiseStockReportUrl = Uri.parse(
-      '$serverBaseUrl/ords/r/rpro/smartqr/location-wise-stock-report2',
+      '$serverBaseUrl/ords/r/rpro/smartqr105/item-wise-stock-report',
     ).replace(
       queryParameters: {
-        'P86_JOB_ORDER': userBatchQrData.jobno ?? '',
+        'P459_ITEM_CODE': userBatchQrData.itemCode ?? '',
       },
     ).toString();
 
@@ -304,11 +309,8 @@ class PdfService {
     );
 
     debugPrint(
-      "++++++++++++ NO_LOT PDF creating : "
-          "${userBatchQrData.toJson()} ++++++++++++++++",
+      'NO_LOT PDF DATA => ${userBatchQrData.toJson()}',
     );
-
-    final pdf = pw.Document();
 
     // ==============================================================
     // PRODUCTION DATE
@@ -328,7 +330,7 @@ class PdfService {
         productionDate = DateTime.parse(
           productionDate,
         ).toFormatedString(
-          "dd/MM/yyyy",
+          'dd/MM/yyyy',
         );
       } catch (e) {
         debugPrint(
@@ -340,6 +342,7 @@ class PdfService {
     // ==============================================================
     // ORGANIZATION
     //
+    // Example:
     // W56 - HIP-PF-W56-138
     // ==============================================================
 
@@ -359,6 +362,7 @@ class PdfService {
     // ==============================================================
     // QUANTITY + UOM
     //
+    // Example:
     // 10 PKT
     // 24 PCS
     // ==============================================================
@@ -377,14 +381,37 @@ class PdfService {
     ).join(' ');
 
     // ==============================================================
-    // PDF PAGE
+    // QR JSON
+    //
+    // JSON URL-এর ঠিক আগে যাবে
     // ==============================================================
+
+    final String qrJson = jsonEncode({
+      'TRNID': userBatchQrData.trnid,
+      'ORG_CODE': userBatchQrData.organizationCode,
+      'ITEM_CODE': userBatchQrData.itemCode,
+      'QTY': userBatchQrData.goodQty,
+      'UOM': userBatchQrData.primaryUomCode,
+      'BATCHNO': userBatchQrData.batchNo,
+      'JOBNO': userBatchQrData.jobno,
+      'FPONO': userBatchQrData.fpono,
+    });
+
+    debugPrint(
+      'NO_LOT QR JSON => $qrJson',
+    );
+
+    // ==============================================================
+    // PDF
+    // ==============================================================
+
+    final pdf = pw.Document();
 
     pdf.addPage(
       pw.Page(
         orientation: pw.PageOrientation.landscape,
 
-        // ✅ Same page size as old Batch QR
+        // Same size as existing Batch QR
         pageFormat: PdfPageFormat.standard.copyWith(
           height: 5.6 * PdfPageFormat.cm,
           width: 10.41 * PdfPageFormat.cm,
@@ -412,10 +439,13 @@ class PdfService {
                   mainAxisAlignment:
                   pw.MainAxisAlignment.spaceBetween,
 
+                  crossAxisAlignment:
+                  pw.CrossAxisAlignment.center,
+
                   children: [
-                    // ==============================================
-                    // LEFT SIDE DETAILS
-                    // ==============================================
+                    // =================================================
+                    // LEFT SIDE
+                    // =================================================
 
                     pw.Expanded(
                       flex: 1,
@@ -451,20 +481,18 @@ class PdfService {
                           pw.CrossAxisAlignment.start,
 
                           children: [
-                            // ======================================
+                            // =========================================
                             // ITEM CODE + PRODUCT NAME
                             //
-                            // ITEMNAME already:
+                            // ITEMNAME already contains:
                             // 52110-Champion Chocolate...
-                            //
-                            // Exactly old design
-                            // ======================================
+                            // =========================================
 
                             buildQrDetails(
-                              lable: "ItemName",
+                              lable: 'ItemName',
                               value:
                               userBatchQrData.itemname ??
-                                  "",
+                                  '',
                             ),
 
                             pw.Divider(
@@ -474,10 +502,9 @@ class PdfService {
                               endIndent: 0,
                             ),
 
-                            // ======================================
-                            // ORG
-                            // Buyer-এর জায়গায়
-                            // ======================================
+                            // =========================================
+                            // ORGANIZATION
+                            // =========================================
 
                             pw.Row(
                               crossAxisAlignment:
@@ -485,7 +512,7 @@ class PdfService {
 
                               children: [
                                 pw.Text(
-                                  "Org: ",
+                                  'Org: ',
                                   textAlign:
                                   pw.TextAlign.left,
                                   style: pw.TextStyle(
@@ -520,35 +547,49 @@ class PdfService {
                               endIndent: 0,
                             ),
 
-                            // ======================================
-                            // BATCH NO + QUANTITY WITH UOM
-                            // ======================================
+                            // =========================================
+                            // BATCH NO + QUANTITY
+                            // SAME LINE
+                            //
+                            // Batch No: 748     Quantity: 10 PKT
+                            // =========================================
 
                             pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment.start,
+
                               children: [
                                 pw.Expanded(
-                                  child:
-                                  buildQrDetailsWLa(
-                                    lable:
-                                    "Batch No: ",
-                                    value:
-                                    userBatchQrData
-                                        .batchNo ??
-                                        "",
+                                  child: pw.Text(
+                                    'Batch No: '
+                                        '${userBatchQrData.batchNo ?? ""}',
+                                    textAlign:
+                                    pw.TextAlign.left,
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
                                   ),
                                 ),
 
                                 pw.SizedBox(
-                                  width: 7,
+                                  width: 8,
                                 ),
 
                                 pw.Expanded(
-                                  child:
-                                  buildQrDetailsWLa(
-                                    lable:
-                                    "Quantity: ",
-                                    value:
-                                    quantityWithUom,
+                                  child: pw.Text(
+                                    'Quantity: '
+                                        '$quantityWithUom',
+                                    textAlign:
+                                    pw.TextAlign.right,
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -561,9 +602,9 @@ class PdfService {
                               endIndent: 0,
                             ),
 
-                            // ======================================
+                            // =========================================
                             // PRODUCTION DATE
-                            // ======================================
+                            // =========================================
 
                             pw.Row(
                               crossAxisAlignment:
@@ -571,7 +612,7 @@ class PdfService {
 
                               children: [
                                 pw.Text(
-                                  "Production Date: ",
+                                  'Production Date: ',
                                   textAlign:
                                   pw.TextAlign.left,
                                   style: pw.TextStyle(
@@ -606,35 +647,47 @@ class PdfService {
                               endIndent: 0,
                             ),
 
-                            // ======================================
+                            // =========================================
                             // JO + FPO
-                            // ======================================
+                            // SAME LINE
+                            // =========================================
 
                             pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment.start,
+
                               children: [
                                 pw.Expanded(
-                                  child:
-                                  buildQrDetailsWLa(
-                                    lable: "JO: ",
-                                    value:
-                                    userBatchQrData
-                                        .jobno ??
-                                        "",
+                                  child: pw.Text(
+                                    'JO: '
+                                        '${userBatchQrData.jobno ?? ""}',
+                                    textAlign:
+                                    pw.TextAlign.left,
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
                                   ),
                                 ),
 
                                 pw.SizedBox(
-                                  width: 7,
+                                  width: 8,
                                 ),
 
                                 pw.Expanded(
-                                  child:
-                                  buildQrDetailsWLa(
-                                    lable: "FPO: ",
-                                    value:
-                                    userBatchQrData
-                                        .fpono ??
-                                        "",
+                                  child: pw.Text(
+                                    'FPO: '
+                                        '${userBatchQrData.fpono ?? ""}',
+                                    textAlign:
+                                    pw.TextAlign.right,
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -644,38 +697,49 @@ class PdfService {
                       ),
                     ),
 
-                    // ==============================================
-                    // SAME GAP AS OLD PDF
-                    // ==============================================
+                    // =================================================
+                    // GAP
+                    // =================================================
 
                     pw.SizedBox(
                       width: 7,
                     ),
 
-                    // ==============================================
-                    // QR - SAME SIZE/DESIGN AS OLD PDF
-                    // ==============================================
+                    // =================================================
+                    // QR CODE
+                    // =================================================
 
                     pw.BarcodeWidget(
                       color: PdfColors.black,
                       barcode: pw.Barcode.qrCode(),
 
-                      // ✅ old Batch QR unchanged
+                      // Same as existing Batch QR
                       width: 90,
                       height: 90,
 
+                      // ===============================================
+                      // ORDER:
+                      //
+                      // Existing plain texts
+                      //       ↓
+                      // JSON
+                      //       ↓
+                      // URL
+                      // ===============================================
+
                       data:
-                      "${userBatchQrData.itemname}\n"
-                          "${userBatchQrData.organizationCode}\n"
-                          "${userBatchQrData.organizationName}\n"
-                          "$productionDate\n"
-                          "${userBatchQrData.jobno}\n"
-                          "Good Qty:${userBatchQrData.goodQty}\n"
-                          "UOM:${userBatchQrData.primaryUomCode}\n"
-                          "Batch:${userBatchQrData.batchNo}\n"
-                          "FPO:${userBatchQrData.fpono}\n"
-                          "TRNID:${userBatchQrData.trnid}\n"
-                          "$locationWiseStockReportUrl",
+                      '${userBatchQrData.itemname}\n'
+                          '${userBatchQrData.organizationCode}\n'
+                          '${userBatchQrData.organizationName}\n'
+                          '$productionDate\n'
+                          '${userBatchQrData.jobno}\n'
+                          'Good Qty:${userBatchQrData.goodQty}\n'
+                          'UOM:${userBatchQrData.primaryUomCode}\n'
+                          'Batch:${userBatchQrData.batchNo}\n'
+                          'FPO:${userBatchQrData.fpono}\n'
+                          'TRNID:${userBatchQrData.trnid}\n'
+                          '$qrJson\n'
+                          '$locationWiseStockReportUrl',
                     ),
                   ],
                 ),
@@ -685,6 +749,10 @@ class PdfService {
         },
       ),
     );
+
+    // ==============================================================
+    // SAVE
+    // ==============================================================
 
     final Uint8List data =
     await pdf.save();
