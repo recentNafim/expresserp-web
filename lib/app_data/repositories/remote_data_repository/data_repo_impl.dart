@@ -567,11 +567,22 @@ class DataRepoImpl implements DataRepo {
   }) async {
     var response = await httpService.postCall(
       endPoint: ApiEndPoints.getUserQrPrintData,
-      parameters: {"userid": userid, "orgid": orgid, "type": type},
+      parameters: {
+        "TYPE": type,
+        "userid": userid,
+        "orgid": orgid,
+      },
+      // parameters: {"userid": userid, "orgid": orgid, "type": type},
     );
+
+    debugPrint("+++++++++++++getUserQrPrintData: $response++++++++++++++++");
+    debugPrint("+++++++++++++getUserQrPrintData: ${"userid="+ userid+ "\norgid="+ orgid+"\ntype="+type}++++++++++++++++");
+
+
     var decodedRes = UserQrPrintResponse.fromJson(response);
     if (decodedRes.statusCode == 200) {
       return decodedRes.userBatchData ?? [];
+
     }
     throw const ApiDataException("Unable To Get Data");
   }

@@ -274,6 +274,428 @@ class PdfService {
   }
 
 
+  static Future<Uint8List> createBatchQrPdfNoLot(
+      UserBatchQrData userBatchQrData,
+      ) async {
+    // ==============================================================
+    // DYNAMIC BASE URL - SAME AS OLD BATCH QR
+    // ==============================================================
+
+    final AppConfig appConfig = getService<AppConfig>();
+
+    final Uri configuredUri = Uri.parse(
+      appConfig.baseUrl.replaceAll(RegExp(r'/$'), ''),
+    );
+
+    final String serverBaseUrl =
+        '${configuredUri.scheme}://${configuredUri.authority}';
+
+    final String locationWiseStockReportUrl = Uri.parse(
+      '$serverBaseUrl/ords/r/rpro/smartqr/location-wise-stock-report2',
+    ).replace(
+      queryParameters: {
+        'P86_JOB_ORDER': userBatchQrData.jobno ?? '',
+      },
+    ).toString();
+
+    debugPrint(
+      'NO_LOT LOCATION WISE STOCK REPORT URL => '
+          '$locationWiseStockReportUrl',
+    );
+
+    debugPrint(
+      "++++++++++++ NO_LOT PDF creating : "
+          "${userBatchQrData.toJson()} ++++++++++++++++",
+    );
+
+    final pdf = pw.Document();
+
+    // ==============================================================
+    // PRODUCTION DATE
+    //
+    // API:
+    // 2026-09-28T17:34:04Z
+    //
+    // PDF:
+    // 28/09/2026
+    // ==============================================================
+
+    String productionDate =
+        userBatchQrData.createdDate?.trim() ?? '';
+
+    if (productionDate.isNotEmpty) {
+      try {
+        productionDate = DateTime.parse(
+          productionDate,
+        ).toFormatedString(
+          "dd/MM/yyyy",
+        );
+      } catch (e) {
+        debugPrint(
+          'NO_LOT production date parse error: $e',
+        );
+      }
+    }
+
+    // ==============================================================
+    // ORGANIZATION
+    //
+    // W56 - HIP-PF-W56-138
+    // ==============================================================
+
+    final String organizationCode =
+        userBatchQrData.organizationCode?.trim() ?? '';
+
+    final String organizationName =
+        userBatchQrData.organizationName?.trim() ?? '';
+
+    final String organization = [
+      organizationCode,
+      organizationName,
+    ].where(
+          (value) => value.isNotEmpty,
+    ).join(' - ');
+
+    // ==============================================================
+    // QUANTITY + UOM
+    //
+    // 10 PKT
+    // 24 PCS
+    // ==============================================================
+
+    final String quantity =
+        userBatchQrData.goodQty?.toString() ?? '';
+
+    final String uom =
+        userBatchQrData.primaryUomCode?.trim() ?? '';
+
+    final String quantityWithUom = [
+      quantity,
+      uom,
+    ].where(
+          (value) => value.isNotEmpty,
+    ).join(' ');
+
+    // ==============================================================
+    // PDF PAGE
+    // ==============================================================
+
+    pdf.addPage(
+      pw.Page(
+        orientation: pw.PageOrientation.landscape,
+
+        // ✅ Same page size as old Batch QR
+        pageFormat: PdfPageFormat.standard.copyWith(
+          height: 5.6 * PdfPageFormat.cm,
+          width: 10.41 * PdfPageFormat.cm,
+          marginBottom: 0.05 * PdfPageFormat.cm,
+          marginLeft: 0.05 * PdfPageFormat.cm,
+          marginRight: 0.05 * PdfPageFormat.cm,
+          marginTop: 0.05 * PdfPageFormat.cm,
+        ),
+
+        build: (pw.Context context) {
+          return pw.Container(
+            padding: const pw.EdgeInsets.only(
+              right: 9,
+              left: 9,
+              top: 3,
+              bottom: 3,
+            ),
+
+            child: pw.Column(
+              mainAxisAlignment:
+              pw.MainAxisAlignment.start,
+
+              children: [
+                pw.Row(
+                  mainAxisAlignment:
+                  pw.MainAxisAlignment.spaceBetween,
+
+                  children: [
+                    // ==============================================
+                    // LEFT SIDE DETAILS
+                    // ==============================================
+
+                    pw.Expanded(
+                      flex: 1,
+
+                      child: pw.Container(
+                        padding:
+                        const pw.EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 5,
+                        ),
+
+                        decoration:
+                        const pw.BoxDecoration(
+                          border: pw.Border(
+                            left: pw.BorderSide(
+                              color: PdfColors.grey,
+                            ),
+                            right: pw.BorderSide(
+                              color: PdfColors.grey,
+                            ),
+                            top: pw.BorderSide(
+                              color: PdfColors.grey,
+                            ),
+                            bottom: pw.BorderSide(
+                              color: PdfColors.grey,
+                            ),
+                          ),
+                          color: PdfColors.white,
+                        ),
+
+                        child: pw.Column(
+                          crossAxisAlignment:
+                          pw.CrossAxisAlignment.start,
+
+                          children: [
+                            // ======================================
+                            // ITEM CODE + PRODUCT NAME
+                            //
+                            // ITEMNAME already:
+                            // 52110-Champion Chocolate...
+                            //
+                            // Exactly old design
+                            // ======================================
+
+                            buildQrDetails(
+                              lable: "ItemName",
+                              value:
+                              userBatchQrData.itemname ??
+                                  "",
+                            ),
+
+                            pw.Divider(
+                              color: PdfColors.black,
+                              height: 5,
+                              indent: 0,
+                              endIndent: 0,
+                            ),
+
+                            // ======================================
+                            // ORG
+                            // Buyer-এর জায়গায়
+                            // ======================================
+
+                            pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment.start,
+
+                              children: [
+                                pw.Text(
+                                  "Org: ",
+                                  textAlign:
+                                  pw.TextAlign.left,
+                                  style: pw.TextStyle(
+                                    fontSize: 8,
+                                    fontWeight:
+                                    pw.FontWeight.bold,
+                                    color:
+                                    PdfColors.black,
+                                  ),
+                                ),
+
+                                pw.Expanded(
+                                  child: pw.Text(
+                                    organization,
+                                    textAlign:
+                                    pw.TextAlign.left,
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            pw.Divider(
+                              color: PdfColors.black,
+                              height: 5,
+                              indent: 0,
+                              endIndent: 0,
+                            ),
+
+                            // ======================================
+                            // BATCH NO + QUANTITY WITH UOM
+                            // ======================================
+
+                            pw.Row(
+                              children: [
+                                pw.Expanded(
+                                  child:
+                                  buildQrDetailsWLa(
+                                    lable:
+                                    "Batch No: ",
+                                    value:
+                                    userBatchQrData
+                                        .batchNo ??
+                                        "",
+                                  ),
+                                ),
+
+                                pw.SizedBox(
+                                  width: 7,
+                                ),
+
+                                pw.Expanded(
+                                  child:
+                                  buildQrDetailsWLa(
+                                    lable:
+                                    "Quantity: ",
+                                    value:
+                                    quantityWithUom,
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            pw.Divider(
+                              color: PdfColors.black,
+                              height: 5,
+                              indent: 0,
+                              endIndent: 0,
+                            ),
+
+                            // ======================================
+                            // PRODUCTION DATE
+                            // ======================================
+
+                            pw.Row(
+                              crossAxisAlignment:
+                              pw.CrossAxisAlignment.start,
+
+                              children: [
+                                pw.Text(
+                                  "Production Date: ",
+                                  textAlign:
+                                  pw.TextAlign.left,
+                                  style: pw.TextStyle(
+                                    fontSize: 8,
+                                    fontWeight:
+                                    pw.FontWeight.bold,
+                                    color:
+                                    PdfColors.black,
+                                  ),
+                                ),
+
+                                pw.Expanded(
+                                  child: pw.Text(
+                                    productionDate,
+                                    textAlign:
+                                    pw.TextAlign.left,
+                                    style:
+                                    const pw.TextStyle(
+                                      fontSize: 8,
+                                      color:
+                                      PdfColors.black,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            pw.Divider(
+                              color: PdfColors.black,
+                              height: 5,
+                              indent: 0,
+                              endIndent: 0,
+                            ),
+
+                            // ======================================
+                            // JO + FPO
+                            // ======================================
+
+                            pw.Row(
+                              children: [
+                                pw.Expanded(
+                                  child:
+                                  buildQrDetailsWLa(
+                                    lable: "JO: ",
+                                    value:
+                                    userBatchQrData
+                                        .jobno ??
+                                        "",
+                                  ),
+                                ),
+
+                                pw.SizedBox(
+                                  width: 7,
+                                ),
+
+                                pw.Expanded(
+                                  child:
+                                  buildQrDetailsWLa(
+                                    lable: "FPO: ",
+                                    value:
+                                    userBatchQrData
+                                        .fpono ??
+                                        "",
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    // ==============================================
+                    // SAME GAP AS OLD PDF
+                    // ==============================================
+
+                    pw.SizedBox(
+                      width: 7,
+                    ),
+
+                    // ==============================================
+                    // QR - SAME SIZE/DESIGN AS OLD PDF
+                    // ==============================================
+
+                    pw.BarcodeWidget(
+                      color: PdfColors.black,
+                      barcode: pw.Barcode.qrCode(),
+
+                      // ✅ old Batch QR unchanged
+                      width: 90,
+                      height: 90,
+
+                      data:
+                      "${userBatchQrData.itemname}\n"
+                          "${userBatchQrData.organizationCode}\n"
+                          "${userBatchQrData.organizationName}\n"
+                          "$productionDate\n"
+                          "${userBatchQrData.jobno}\n"
+                          "Good Qty:${userBatchQrData.goodQty}\n"
+                          "UOM:${userBatchQrData.primaryUomCode}\n"
+                          "Batch:${userBatchQrData.batchNo}\n"
+                          "FPO:${userBatchQrData.fpono}\n"
+                          "TRNID:${userBatchQrData.trnid}\n"
+                          "$locationWiseStockReportUrl",
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    final Uint8List data =
+    await pdf.save();
+
+    return data;
+  }
+
+
+
+
+
   static Future<Uint8List> createGrnQrPdf(
       GrnQr grnQrData, {
         String poNo = "",
