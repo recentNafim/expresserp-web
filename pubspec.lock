@@ -1685,6 +1685,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.6.1"
+  xprinter_flutter:
+    dependency: "direct main"
+    description:
+      name: xprinter_flutter
+      sha256: d039d02dd9bf791f3a2d5d9abd24e986b0ce9f51b361f27fd42d8ace817bd2e2
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.2"
   yaml:
     dependency: transitive
     description:
