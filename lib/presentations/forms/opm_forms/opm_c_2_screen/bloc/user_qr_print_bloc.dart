@@ -9,8 +9,9 @@ sealed class UserQrPrintEvent {}
 final class GetUserQrPrintData extends UserQrPrintEvent {
   final String userid;
   final String orgid;
+  final String type;
 
-  GetUserQrPrintData({required this.userid, required this.orgid});
+  GetUserQrPrintData({required this.userid, required this.orgid, required this.type});
 }
 
 @immutable
@@ -39,7 +40,7 @@ class UserQrPrintBloc extends Bloc<UserQrPrintEvent, UserQrPrintState> {
       emit(UserQrPrintLoading());
       try {
         var response = await _dataService.getUserQrPrintData(
-            userid: event.userid, orgid: event.orgid);
+            userid: event.userid, orgid: event.orgid, type: event.type);
         emit(UserQrPrintSuccess(userBatchQrDataList: response));
       } catch (e) {
         emit(UserQrPrintError(error: e));

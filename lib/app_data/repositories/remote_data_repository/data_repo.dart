@@ -199,6 +199,7 @@ abstract class DataRepo {
   Future<List<UserBatchQrData>> getUserQrPrintData({
     required String userid,
     required String orgid,
+    required String type,
   });
 
   Future<void> updateProdQrPrintStatus({required String trnlotno});
