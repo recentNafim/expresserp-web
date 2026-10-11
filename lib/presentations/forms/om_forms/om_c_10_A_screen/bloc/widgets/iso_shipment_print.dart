@@ -1,729 +1,3 @@
-// //
-// // import 'dart:convert';
-// // import 'dart:typed_data';
-// // import 'package:flutter/material.dart';
-// // import 'package:intl/intl.dart';
-// // import 'package:pdf/pdf.dart';
-// // import 'package:pdf/widgets.dart' as pw;
-// // import 'package:printing/printing.dart';
-// //
-// // /// ---------------------------
-// // /// MODELS
-// // /// ---------------------------
-// // class ShipmentItem {
-// //   final int sl;
-// //   final String name;
-// //   final num qty;
-// //   final String uom;
-// //
-// //   ShipmentItem({
-// //     required this.sl,
-// //     required this.name,
-// //     required this.qty,
-// //     required this.uom,
-// //   });
-// // }
-// //
-// // class ShipmentReport {
-// //   final String printedId;
-// //   final DateTime printedOn;
-// //   final String org;
-// //   final String customer;
-// //   final String delNo;
-// //   final DateTime delDate;
-// //   final String copyText;
-// //   final List<ShipmentItem> items;
-// //
-// //   // ✅ Trip Info
-// //   final String? tripNo;
-// //   final String? tripName;
-// //   final String? driverId;
-// //
-// //   ShipmentReport({
-// //     required this.printedId,
-// //     required this.printedOn,
-// //     required this.org,
-// //     required this.customer,
-// //     required this.delNo,
-// //     required this.delDate,
-// //     required this.copyText,
-// //     required this.items,
-// //     this.tripNo,
-// //     this.tripName,
-// //     this.driverId,
-// //   });
-// // }
-// //
-// // enum PrintTarget { a4, pos80 }
-// //
-// // /// ---------------------------
-// // /// Trip helpers
-// // /// ---------------------------
-// // String _tStr(String? v) => (v ?? "").toString().trim();
-// //
-// // String _tripText(ShipmentReport r) {
-// //   final no = _tStr(r.tripNo);
-// //   final name = _tStr(r.tripName);
-// //
-// //   if (no.isEmpty && name.isEmpty) return "";
-// //   if (no.isNotEmpty && name.isNotEmpty) {
-// //     // avoid duplicate like same value
-// //     if (no == name) return no;
-// //     return name;
-// //   }
-// //   return no.isNotEmpty ? no : name;
-// // }
-// //
-// // String _driverText(ShipmentReport r) => _tStr(r.driverId);
-// //
-// // /// ---------------------------
-// // /// QR DATA BUILDER (JSON)  ✅ Trip added
-// // /// ---------------------------
-// // String buildShipmentQrData(ShipmentReport r) {
-// //   final map = <String, dynamic>{
-// //     "printedOn": DateFormat("yyyy-MM-dd HH:mm:ss").format(r.printedOn),
-// //     "org": r.org,
-// //     "customer": r.customer,
-// //     "delNo": r.delNo,
-// //     "delDate": DateFormat("yyyy-MM-dd HH:mm:ss").format(r.delDate),
-// //     "copyText": r.copyText,
-// //   };
-// //
-// //   final trip = _tripText(r);
-// //   final driver = _driverText(r);
-// //
-// //   if (trip.isNotEmpty) map["trip"] = trip;
-// //   if (driver.isNotEmpty) map["driverId"] = driver;
-// //
-// //   return jsonEncode(map);
-// // }
-// //
-// // /// ---------------------------
-// // /// Helpers: wrap line count (approx but tight)
-// // /// ---------------------------
-// // int _wrapLineCount(String text, int maxCharsPerLine) {
-// //   final parts = text
-// //       .replaceAll('\r', '')
-// //       .split('\n')
-// //       .map((e) => e.trim())
-// //       .where((e) => e.isNotEmpty)
-// //       .toList();
-// //
-// //   if (parts.isEmpty) return 1;
-// //
-// //   int totalLines = 0;
-// //
-// //   for (final p in parts) {
-// //     final words = p.split(RegExp(r'\s+'));
-// //     int cur = 0;
-// //     int lines = 0;
-// //
-// //     for (final w in words) {
-// //       final wl = w.length;
-// //       if (cur == 0) {
-// //         cur = wl;
-// //       } else if (cur + 1 + wl <= maxCharsPerLine) {
-// //         cur += 1 + wl;
-// //       } else {
-// //         lines++;
-// //         cur = wl;
-// //       }
-// //     }
-// //     if (cur > 0) lines++;
-// //     totalLines += lines == 0 ? 1 : lines;
-// //   }
-// //
-// //   return totalLines == 0 ? 1 : totalLines;
-// // }
-// //
-// // /// ---------------------------
-// // /// POS custom pageFormat (SAFE WIDTH + TIGHT HEIGHT) ✅ Trip height added
-// // /// ---------------------------
-// // PdfPageFormat _pos80FormatFor(ShipmentReport report) {
-// //   // ✅ Most 80mm printers printable width ~72-76mm.
-// //   // Using 70mm avoids right-side clipping.
-// //   final width = 70 * PdfPageFormat.mm;
-// //
-// //   // ✅ Slightly bigger margin => safer
-// //   const margin = 8.0;
-// //
-// //   // Font sizes used in POS build
-// //   const titleSize = 10.0;
-// //   const bodySize = 8.0;
-// //   const totalsSize = 9.0;
-// //
-// //   // line heights (tight)
-// //   final titleLH = titleSize * 1.25;
-// //   final bodyLH = bodySize * 1.25;
-// //   final totalsLH = totalsSize * 1.25;
-// //
-// //   // printable width
-// //   final printableWidth = width - (margin * 2);
-// //
-// //   // character width approximation for Helvetica
-// //   double charW(double fontSize) => fontSize * 0.55;
-// //
-// //   final bodyCharsPerLine =
-// //   (printableWidth / charW(bodySize)).floor().clamp(16, 75);
-// //
-// //   // ✅ item row column widths (must match POS build below)
-// //   const slW = 14.0;
-// //   const qtyW = 36.0;
-// //   const uomW = 22.0;
-// //   final nameColW = (printableWidth - slW - qtyW - uomW).clamp(55.0, 9999.0);
-// //
-// //   final nameCharsPerLine =
-// //   (nameColW / charW(bodySize)).floor().clamp(10, 75);
-// //
-// //   // customer wrapped lines
-// //   final customerLines = _wrapLineCount(report.customer, bodyCharsPerLine);
-// //
-// //   // ✅ trip & driver wrapped lines (because we print them)
-// //   final tripLine = "Trip: ${_tripText(report).isEmpty ? '-' : _tripText(report)}";
-// //   final driverLine =
-// //       "Driver: ${_driverText(report).isEmpty ? '-' : _driverText(report)}";
-// //
-// //   final tripLines = _wrapLineCount(tripLine, bodyCharsPerLine);
-// //   final driverLines = _wrapLineCount(driverLine, bodyCharsPerLine);
-// //
-// //   // items wrapped lines
-// //   double itemsHeight = 0;
-// //   for (final it in report.items) {
-// //     final nameLines = _wrapLineCount(it.name, nameCharsPerLine);
-// //     itemsHeight += (bodyLH * nameLines) + 4;
-// //   }
-// //
-// //   // Now compute total content height (tight)
-// //   double h = 0;
-// //
-// //   // title + divider + small gaps
-// //   h += titleLH;
-// //   h += 4;
-// //   h += 3;
-// //
-// //   // printed/org lines
-// //   h += bodyLH * 2;
-// //
-// //   // customer label + wrapped customer
-// //   h += 2;
-// //   h += bodyLH; // "To ORG:" label
-// //   h += bodyLH * customerLines;
-// //
-// //   // ✅ trip + driver lines (after To ORG)
-// //   h += 2;
-// //   h += bodyLH * tripLines;
-// //   h += bodyLH * driverLines;
-// //
-// //   // del no / date / copy
-// //   h += 4;
-// //   h += bodyLH * 3;
-// //
-// //   // divider
-// //   h += 3;
-// //
-// //   // header row + divider
-// //   h += bodyLH;
-// //   h += 3;
-// //
-// //   // items
-// //   h += itemsHeight;
-// //
-// //   // divider + totals
-// //   h += 3;
-// //   h += totalsLH * 2;
-// //
-// //   // QR block space (tight)
-// //   h += 4;
-// //   h += 30 * PdfPageFormat.mm; // QR size estimate
-// //   h += 6;
-// //
-// //   // gap + signature row + bottom gap
-// //   h += 8;
-// //   h += bodyLH;
-// //   h += 6;
-// //
-// //   // add margins top+bottom
-// //   h += margin * 2;
-// //
-// //   // clamp
-// //   h = h.clamp(160 * PdfPageFormat.mm, 1200 * PdfPageFormat.mm);
-// //
-// //   return PdfPageFormat(width, h, marginAll: 0);
-// // }
-// //
-// // /// ---------------------------
-// // /// PDF BUILDER (A4 + POS80 + QR) ✅ Trip printed in A4 & POS
-// // /// ---------------------------
-// // Future<Uint8List> buildIsoShipmentPdf(
-// //     ShipmentReport report, {
-// //       required PrintTarget target,
-// //     }) async {
-// //   final doc = pw.Document();
-// //
-// //   pw.TextStyle t(double size, {bool bold = false}) => pw.TextStyle(
-// //     fontSize: size,
-// //     font: bold ? pw.Font.helveticaBold() : pw.Font.helvetica(),
-// //   );
-// //
-// //   num totalQty = 0;
-// //   for (final it in report.items) {
-// //     totalQty += it.qty;
-// //   }
-// //
-// //   final printedFmt =
-// //   DateFormat("dd/MM/yy 'at' hh:mm:ss a").format(report.printedOn);
-// //   final delDateFmt =
-// //   DateFormat("dd-MMM-yyyy HH:mm:ss").format(report.delDate).toUpperCase();
-// //
-// //   final qrData = buildShipmentQrData(report);
-// //
-// //   final tripTxt = _tripText(report);
-// //   final driverTxt = _driverText(report);
-// //
-// //   if (target == PrintTarget.a4) {
-// //     /// ---------------- A4 ----------------
-// //     doc.addPage(
-// //       pw.MultiPage(
-// //         pageFormat: PdfPageFormat.a4,
-// //         margin: const pw.EdgeInsets.all(18),
-// //         footer: (ctx) => pw.Align(
-// //           alignment: pw.Alignment.center,
-// //           child: pw.Text(
-// //             "page ${ctx.pageNumber} of ${ctx.pagesCount}",
-// //             style: t(9),
-// //           ),
-// //         ),
-// //         build: (ctx) => [
-// //           pw.Row(
-// //             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-// //             children: [
-// //               pw.Text(report.printedId, style: t(10, bold: true)),
-// //               pw.Text("Printed On $printedFmt", style: t(10)),
-// //             ],
-// //           ),
-// //           pw.SizedBox(height: 6),
-// //           pw.Center(
-// //             child: pw.Text("Intransit Shipment Print", style: t(12, bold: true)),
-// //           ),
-// //           pw.SizedBox(height: 10),
-// //
-// //           pw.Text("From ORG : ${report.org}", style: t(10)),
-// //           pw.SizedBox(height: 4),
-// //           pw.Text("To ORG : ${report.customer}", style: t(10)),
-// //
-// //           // ✅ Trip info (A4)
-// //           pw.SizedBox(height: 6),
-// //           pw.Text("Trip : ${tripTxt.isEmpty ? '-' : tripTxt}", style: t(10)),
-// //           // pw.SizedBox(height: 4),
-// //           // pw.Text("Driver : ${driverTxt.isEmpty ? '-' : driverTxt}", style: t(10)),
-// //
-// //           pw.SizedBox(height: 10),
-// //           pw.Table(
-// //             columnWidths: const {
-// //               0: pw.FixedColumnWidth(60),
-// //               1: pw.FixedColumnWidth(10),
-// //               2: pw.FlexColumnWidth(),
-// //             },
-// //             children: [
-// //               pw.TableRow(children: [
-// //                 pw.Text("Shipment No", style: t(10)),
-// //                 pw.Text(":", style: t(10)),
-// //                 pw.Text(report.delNo, style: t(10)),
-// //               ]),
-// //               pw.TableRow(children: [
-// //                 pw.Padding(
-// //                   padding: const pw.EdgeInsets.only(top: 2),
-// //                   child: pw.Text("Shipment Date", style: t(10)),
-// //                 ),
-// //                 pw.Padding(
-// //                   padding: const pw.EdgeInsets.only(top: 2),
-// //                   child: pw.Text(":", style: t(10)),
-// //                 ),
-// //                 pw.Padding(
-// //                   padding: const pw.EdgeInsets.only(top: 2),
-// //                   child: pw.Text(delDateFmt, style: t(10)),
-// //                 ),
-// //               ]),
-// //             ],
-// //           ),
-// //           pw.SizedBox(height: 6),
-// //           pw.Text("Copy : ${report.copyText}", style: t(10)),
-// //           pw.SizedBox(height: 10),
-// //           pw.Table(
-// //             border: pw.TableBorder.symmetric(
-// //               inside: const pw.BorderSide(width: 0.5),
-// //               outside: const pw.BorderSide(width: 0.8),
-// //             ),
-// //             columnWidths: const {
-// //               0: pw.FixedColumnWidth(25),
-// //               1: pw.FlexColumnWidth(),
-// //               2: pw.FixedColumnWidth(55),
-// //               3: pw.FixedColumnWidth(45),
-// //             },
-// //             children: [
-// //               pw.TableRow(
-// //                 decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-// //                 children: [
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Text("SL", style: t(10, bold: true)),
-// //                   ),
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Text("ITEM_NAME", style: t(10, bold: true)),
-// //                   ),
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Align(
-// //                       alignment: pw.Alignment.centerRight,
-// //                       child: pw.Text("QTY ", style: t(10, bold: true)),
-// //                     ),
-// //                   ),
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Text("UOM", style: t(10, bold: true)),
-// //                   ),
-// //                 ],
-// //               ),
-// //               ...report.items.map((it) {
-// //                 return pw.TableRow(children: [
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Text("${it.sl}", style: t(10)),
-// //                   ),
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Text(it.name, style: t(10)),
-// //                   ),
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Align(
-// //                       alignment: pw.Alignment.centerRight,
-// //                       child: pw.Text("${it.qty} ", style: t(10)),
-// //                     ),
-// //                   ),
-// //                   pw.Padding(
-// //                     padding: const pw.EdgeInsets.all(4),
-// //                     child: pw.Text(it.uom, style: t(10)),
-// //                   ),
-// //                 ]);
-// //               }),
-// //             ],
-// //           ),
-// //           pw.SizedBox(height: 6),
-// //           pw.Text(
-// //             "T.Qty: $totalQty",
-// //             style: t(10),
-// //           ),
-// //           pw.SizedBox(height: 18),
-// //           pw.Row(
-// //             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-// //             children: [
-// //               pw.Text("Check By", style: t(10)),
-// //               pw.Text("Approve By", style: t(10)),
-// //             ],
-// //           ),
-// //
-// //           // ✅ QR at the very end (A4)
-// //           pw.SizedBox(height: 16),
-// //           pw.Center(
-// //             child: pw.BarcodeWidget(
-// //               barcode: pw.Barcode.qrCode(),
-// //               data: qrData,
-// //               width: 38 * PdfPageFormat.mm,
-// //               height: 38 * PdfPageFormat.mm,
-// //             ),
-// //           ),
-// //           pw.SizedBox(height: 6),
-// //           pw.Center(child: pw.Text("Scan QR", style: t(9))),
-// //         ],
-// //       ),
-// //     );
-// //
-// //     return doc.save();
-// //   }
-// //
-// //   /// ---------------- POS (SAFE WIDTH + QR) ----------------
-// //   final posFormat = _pos80FormatFor(report);
-// //
-// //   doc.addPage(
-// //     pw.MultiPage(
-// //       pageFormat: posFormat,
-// //       margin: const pw.EdgeInsets.all(8),
-// //       build: (ctx) => [
-// //         pw.Center(
-// //           child: pw.Text("Intransit Shipment Print", style: t(10, bold: true)),
-// //         ),
-// //         pw.SizedBox(height: 4),
-// //         pw.Divider(thickness: 0.7),
-// //
-// //         pw.Text("Printed: $printedFmt", style: t(8)),
-// //         pw.Text("From ORG: ${report.org}", style: t(8)),
-// //         pw.SizedBox(height: 2),
-// //
-// //         pw.Text("To ORG:", style: t(8, bold: true)),
-// //         pw.Text(report.customer, style: t(8)),
-// //
-// //         // ✅ Trip info (POS)
-// //         pw.SizedBox(height: 2),
-// //         pw.Text("Trip: ${tripTxt.isEmpty ? '-' : tripTxt}", style: t(8)),
-// //         // pw.Text("Driver: ${driverTxt.isEmpty ? '-' : driverTxt}", style: t(8)),
-// //
-// //         pw.SizedBox(height: 4),
-// //         pw.Text("Shipment No: ${report.delNo}", style: t(8)),
-// //         pw.Text("Shipment Date  : $delDateFmt", style: t(8)),
-// //         pw.Text("Copy  : ${report.copyText}", style: t(8)),
-// //         pw.Divider(thickness: 0.7),
-// //
-// //         // Header row (must match widths used in format calc)
-// //         pw.Row(
-// //           children: [
-// //             pw.SizedBox(
-// //                 width: 14, child: pw.Text("SL", style: t(8, bold: true))),
-// //             pw.Expanded(child: pw.Text("ITEM", style: t(8, bold: true))),
-// //             pw.SizedBox(
-// //               width: 36,
-// //               child: pw.Align(
-// //                 alignment: pw.Alignment.centerRight,
-// //                 child: pw.Text("QTY ", style: t(8, bold: true)),
-// //               ),
-// //             ),
-// //             pw.SizedBox(
-// //                 width: 22, child: pw.Text("UOM", style: t(8, bold: true))),
-// //           ],
-// //         ),
-// //         pw.SizedBox(height: 2),
-// //         pw.Divider(thickness: 0.5),
-// //
-// //         // Items
-// //         ...report.items.map((it) {
-// //           return pw.Padding(
-// //             padding: const pw.EdgeInsets.only(bottom: 4),
-// //             child: pw.Row(
-// //               crossAxisAlignment: pw.CrossAxisAlignment.start,
-// //               children: [
-// //                 pw.SizedBox(width: 14, child: pw.Text("${it.sl}", style: t(8))),
-// //                 pw.Expanded(
-// //                   child: pw.Text(it.name, style: t(8), softWrap: true),
-// //                 ),
-// //                 pw.SizedBox(
-// //                   width: 36,
-// //                   child: pw.Align(
-// //                     alignment: pw.Alignment.topRight,
-// //                     child: pw.Text("${it.qty} ", style: t(8)),
-// //                   ),
-// //                 ),
-// //                 pw.SizedBox(width: 22, child: pw.Text(it.uom, style: t(8))),
-// //               ],
-// //             ),
-// //           );
-// //         }),
-// //
-// //         pw.Divider(thickness: 0.7),
-// //         pw.Text("Total Qty: $totalQty", style: t(9, bold: true)),
-// //         pw.SizedBox(height: 6),
-// //
-// //         // ✅ QR at the very end (POS)
-// //         pw.Center(
-// //           child: pw.BarcodeWidget(
-// //             barcode: pw.Barcode.qrCode(),
-// //             data: qrData,
-// //             width: 28 * PdfPageFormat.mm,
-// //             height: 28 * PdfPageFormat.mm,
-// //           ),
-// //         ),
-// //         pw.SizedBox(height: 4),
-// //         pw.Center(child: pw.Text("Scan QR", style: t(7))),
-// //
-// //         pw.SizedBox(height: 8),
-// //         pw.Row(
-// //           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-// //           children: [
-// //             pw.Text("Check By", style: t(8)),
-// //             pw.Text("Approve By", style: t(8)),
-// //           ],
-// //         ),
-// //       ],
-// //     ),
-// //   );
-// //
-// //   return doc.save();
-// // }
-// //
-// // /// ---------------------------
-// // /// PAGE: A4/POS selector + Preview + Print/Share
-// // /// ---------------------------
-// //
-// //
-// //
-// //
-// //
-// //
-// //
-// //
-// // class IsoShipmentPdfPage extends StatefulWidget {
-// //   const IsoShipmentPdfPage({
-// //     super.key,
-// //     required this.report,
-// //     this.initialTarget = PrintTarget.a4,
-// //   });
-// //
-// //   final ShipmentReport report;
-// //   final PrintTarget initialTarget;
-// //
-// //   @override
-// //   State<IsoShipmentPdfPage> createState() => _IsoShipmentPdfPageState();
-// // }
-// //
-// // class _IsoShipmentPdfPageState extends State<IsoShipmentPdfPage> {
-// //   late PrintTarget _target;
-// //   late Future<Uint8List> _pdfFuture;
-// //
-// //   @override
-// //   void initState() {
-// //     super.initState();
-// //     _target = widget.initialTarget;
-// //     _pdfFuture = _generatePdf();
-// //   }
-// //
-// //   Future<Uint8List> _generatePdf() async {
-// //     try {
-// //       debugPrint("PDF generate start => target=$_target");
-// //       debugPrint("PDF items count => ${widget.report.items.length}");
-// //       debugPrint("PDF delNo => ${widget.report.delNo}");
-// //       debugPrint("PDF org => ${widget.report.org}");
-// //       debugPrint("PDF customer => ${widget.report.customer}");
-// //
-// //       final bytes = await buildIsoShipmentPdf(
-// //         widget.report,
-// //         target: _target,
-// //       );
-// //
-// //       debugPrint("PDF generate success => bytes=${bytes.length}");
-// //       return bytes;
-// //     } catch (e, st) {
-// //       debugPrint("PDF generate error => $e");
-// //       debugPrint("$st");
-// //       rethrow;
-// //     }
-// //   }
-// //
-// //   void _reloadPdf() {
-// //     setState(() {
-// //       _pdfFuture = _generatePdf();
-// //     });
-// //   }
-// //
-// //   String get _targetLabel =>
-// //       _target == PrintTarget.a4 ? "A4" : "POS (Safe Width + QR)";
-// //
-// //   @override
-// //   Widget build(BuildContext context) {
-// //     return Scaffold(
-// //       appBar: AppBar(
-// //         title: Text("IoT Shipment PDF - $_targetLabel"),
-// //         actions: [
-// //           PopupMenuButton<PrintTarget>(
-// //             tooltip: "Select Print Type",
-// //             icon: const Icon(Icons.tune),
-// //             onSelected: (v) {
-// //               setState(() {
-// //                 _target = v;
-// //                 _pdfFuture = _generatePdf();
-// //               });
-// //             },
-// //             itemBuilder: (ctx) => const [
-// //               PopupMenuItem(
-// //                 value: PrintTarget.a4,
-// //                 child: Text("A4 Page"),
-// //               ),
-// //               PopupMenuItem(
-// //                 value: PrintTarget.pos80,
-// //                 child: Text("POS 80mm (Safe Width + QR)"),
-// //               ),
-// //             ],
-// //           ),
-// //           IconButton(
-// //             tooltip: "Reload",
-// //             icon: const Icon(Icons.refresh),
-// //             onPressed: _reloadPdf,
-// //           ),
-// //         ],
-// //       ),
-// //       body: FutureBuilder<Uint8List>(
-// //         future: _pdfFuture,
-// //         builder: (context, snapshot) {
-// //           if (snapshot.connectionState == ConnectionState.waiting) {
-// //             return const Center(
-// //               child: CircularProgressIndicator(),
-// //             );
-// //           }
-// //
-// //           if (snapshot.hasError) {
-// //             return Center(
-// //               child: Padding(
-// //                 padding: const EdgeInsets.all(16),
-// //                 child: Text(
-// //                   "PDF generate failed:\n${snapshot.error}",
-// //                   textAlign: TextAlign.center,
-// //                   style: const TextStyle(
-// //                     color: Colors.red,
-// //                     fontSize: 14,
-// //                     fontWeight: FontWeight.w600,
-// //                   ),
-// //                 ),
-// //               ),
-// //             );
-// //           }
-// //
-// //           final bytes = snapshot.data!;
-// //           return PdfPreview(
-// //             build: (format) async => bytes,
-// //             canChangePageFormat: _target == PrintTarget.a4,
-// //             canChangeOrientation: false,
-// //             allowPrinting: true,
-// //             allowSharing: true,
-// //             onPrinted: (context) {
-// //               debugPrint("PDF printed");
-// //             },
-// //             onShared: (context) {
-// //               debugPrint("PDF shared");
-// //             },
-// //             actions: [
-// //               PdfPreviewAction(
-// //                 icon: const Icon(Icons.print),
-// //                 onPressed: (context, build, pageFormat) async {
-// //                   await Printing.layoutPdf(
-// //                     onLayout: (_) async => bytes,
-// //                   );
-// //                 },
-// //               ),
-// //               PdfPreviewAction(
-// //                 icon: const Icon(Icons.share),
-// //                 onPressed: (context, build, pageFormat) async {
-// //                   await Printing.sharePdf(
-// //                     bytes: bytes,
-// //                     filename: _target == PrintTarget.a4
-// //                         ? "iso_shipment_a4_qr.pdf"
-// //                         : "iso_shipment_pos80_qr.pdf",
-// //                   );
-// //                 },
-// //               ),
-// //             ],
-// //           );
-// //         },
-// //       ),
-// //     );
-// //   }
-// // }
-//
-//
-//
-//
-//
-//
-//
-//
 //
 // import 'dart:convert';
 // import 'dart:typed_data';
@@ -783,7 +57,43 @@
 //   });
 // }
 //
-// enum PrintTarget { a4, pos80 }
+// // Original print modes stay unchanged. The two new modes only hide the
+// // product list; total quantity, shipment details, QR and signatures remain.
+// enum PrintTarget { a4, pos80, a4NoProducts, pos80NoProducts }
+//
+// extension PrintTargetLayout on PrintTarget {
+//   bool get isA4 =>
+//       this == PrintTarget.a4 || this == PrintTarget.a4NoProducts;
+//
+//   bool get includeProducts =>
+//       this == PrintTarget.a4 || this == PrintTarget.pos80;
+//
+//   String get label {
+//     switch (this) {
+//       case PrintTarget.a4:
+//         return 'A4';
+//       case PrintTarget.pos80:
+//         return 'POS 80mm';
+//       case PrintTarget.a4NoProducts:
+//         return 'A4 (No Product List)';
+//       case PrintTarget.pos80NoProducts:
+//         return 'POS 80mm (No Product List)';
+//     }
+//   }
+//
+//   String get fileSuffix {
+//     switch (this) {
+//       case PrintTarget.a4:
+//         return 'a4';
+//       case PrintTarget.pos80:
+//         return 'pos80';
+//       case PrintTarget.a4NoProducts:
+//         return 'a4_no_products';
+//       case PrintTarget.pos80NoProducts:
+//         return 'pos80_no_products';
+//     }
+//   }
+// }
 //
 // /// ---------------------------
 // /// Trip helpers
@@ -868,7 +178,10 @@
 // /// ---------------------------
 // /// POS custom pageFormat (SAFE WIDTH + TIGHT HEIGHT) ✅ Trip height added
 // /// ---------------------------
-// PdfPageFormat _pos80FormatFor(ShipmentReport report) {
+// PdfPageFormat _pos80FormatFor(
+//     ShipmentReport report, {
+//       required bool includeProducts,
+//     }) {
 //   // ✅ Most 80mm printers printable width ~72-76mm.
 //   // Using 70mm avoids right-side clipping.
 //   final width = 70 * PdfPageFormat.mm;
@@ -915,11 +228,13 @@
 //   final tripLines = _wrapLineCount(tripLine, bodyCharsPerLine);
 //   final driverLines = _wrapLineCount(driverLine, bodyCharsPerLine);
 //
-//   // items wrapped lines
+//   // Only the full-detail POS print needs space for the product rows.
 //   double itemsHeight = 0;
-//   for (final it in report.items) {
-//     final nameLines = _wrapLineCount(it.name, nameCharsPerLine);
-//     itemsHeight += (bodyLH * nameLines) + 4;
+//   if (includeProducts) {
+//     for (final it in report.items) {
+//       final nameLines = _wrapLineCount(it.name, nameCharsPerLine);
+//       itemsHeight += (bodyLH * nameLines) + 4;
+//     }
 //   }
 //
 //   // Now compute total content height (tight)
@@ -950,12 +265,12 @@
 //   // divider
 //   h += 3;
 //
-//   // header row + divider
-//   h += bodyLH;
-//   h += 3;
-//
-//   // items
-//   h += itemsHeight;
+//   if (includeProducts) {
+//     // Table header, separator and item rows.
+//     h += bodyLH;
+//     h += 3;
+//     h += itemsHeight;
+//   }
 //
 //   // divider + totals
 //   h += 3;
@@ -975,7 +290,10 @@
 //   h += margin * 2;
 //
 //   // clamp
-//   h = h.clamp(160 * PdfPageFormat.mm, 1200 * PdfPageFormat.mm);
+//   h = h.clamp(
+//     (includeProducts ? 160 : 105) * PdfPageFormat.mm,
+//     1200 * PdfPageFormat.mm,
+//   );
 //
 //   return PdfPageFormat(width, h, marginAll: 0);
 // }
@@ -988,6 +306,7 @@
 //       required PrintTarget target,
 //     }) async {
 //   final doc = pw.Document();
+//   final includeProducts = target.includeProducts;
 //
 //   pw.TextStyle t(double size, {bool bold = false}) => pw.TextStyle(
 //     fontSize: size,
@@ -1009,7 +328,7 @@
 //   final tripTxt = _tripText(report);
 //   final driverTxt = _driverText(report);
 //
-//   if (target == PrintTarget.a4) {
+//   if (target.isA4) {
 //     /// ---------------- A4 ----------------
 //     doc.addPage(
 //       pw.MultiPage(
@@ -1077,68 +396,72 @@
 //           ),
 //           pw.SizedBox(height: 6),
 //           pw.Text("Copy : ${report.copyText}", style: t(10)),
-//           pw.SizedBox(height: 10),
-//           pw.Table(
-//             border: pw.TableBorder.symmetric(
-//               inside: const pw.BorderSide(width: 0.5),
-//               outside: const pw.BorderSide(width: 0.8),
-//             ),
-//             columnWidths: const {
-//               0: pw.FixedColumnWidth(25),
-//               1: pw.FlexColumnWidth(),
-//               2: pw.FixedColumnWidth(55),
-//               3: pw.FixedColumnWidth(45),
-//             },
-//             children: [
-//               pw.TableRow(
-//                 decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-//                 children: [
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Text("SL", style: t(10, bold: true)),
-//                   ),
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Text("ITEM_NAME", style: t(10, bold: true)),
-//                   ),
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Align(
-//                       alignment: pw.Alignment.centerRight,
-//                       child: pw.Text("QTY ", style: t(10, bold: true)),
-//                     ),
-//                   ),
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Text("UOM", style: t(10, bold: true)),
-//                   ),
-//                 ],
+//           // Hide the complete product table (including its header) in
+//           // the no-product-list print mode.
+//           if (includeProducts) ...[
+//             pw.SizedBox(height: 10),
+//             pw.Table(
+//               border: pw.TableBorder.symmetric(
+//                 inside: const pw.BorderSide(width: 0.5),
+//                 outside: const pw.BorderSide(width: 0.8),
 //               ),
-//               ...report.items.map((it) {
-//                 return pw.TableRow(children: [
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Text("${it.sl}", style: t(10)),
-//                   ),
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Text(it.name, style: t(10)),
-//                   ),
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Align(
-//                       alignment: pw.Alignment.centerRight,
-//                       child: pw.Text("${it.qty} ", style: t(10)),
+//               columnWidths: const {
+//                 0: pw.FixedColumnWidth(25),
+//                 1: pw.FlexColumnWidth(),
+//                 2: pw.FixedColumnWidth(55),
+//                 3: pw.FixedColumnWidth(45),
+//               },
+//               children: [
+//                 pw.TableRow(
+//                   decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+//                   children: [
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Text("SL", style: t(10, bold: true)),
 //                     ),
-//                   ),
-//                   pw.Padding(
-//                     padding: const pw.EdgeInsets.all(4),
-//                     child: pw.Text(it.uom, style: t(10)),
-//                   ),
-//                 ]);
-//               }),
-//             ],
-//           ),
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Text("ITEM_NAME", style: t(10, bold: true)),
+//                     ),
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Align(
+//                         alignment: pw.Alignment.centerRight,
+//                         child: pw.Text("QTY ", style: t(10, bold: true)),
+//                       ),
+//                     ),
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Text("UOM", style: t(10, bold: true)),
+//                     ),
+//                   ],
+//                 ),
+//                 ...report.items.map((it) {
+//                   return pw.TableRow(children: [
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Text("${it.sl}", style: t(10)),
+//                     ),
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Text(it.name, style: t(10)),
+//                     ),
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Align(
+//                         alignment: pw.Alignment.centerRight,
+//                         child: pw.Text("${it.qty} ", style: t(10)),
+//                       ),
+//                     ),
+//                     pw.Padding(
+//                       padding: const pw.EdgeInsets.all(4),
+//                       child: pw.Text(it.uom, style: t(10)),
+//                     ),
+//                   ]);
+//                 }),
+//               ],
+//             ),
+//           ],
 //           pw.SizedBox(height: 6),
 //           pw.Text(
 //             "T.Qty: $totalQty",
@@ -1173,7 +496,10 @@
 //   }
 //
 //   /// ---------------- POS (SAFE WIDTH + QR) ----------------
-//   final posFormat = _pos80FormatFor(report);
+//   final posFormat = _pos80FormatFor(
+//     report,
+//     includeProducts: includeProducts,
+//   );
 //
 //   doc.addPage(
 //     pw.MultiPage(
@@ -1202,51 +528,54 @@
 //         pw.Text("Shipment No: ${report.delNo}", style: t(8)),
 //         pw.Text("Shipment Date  : $delDateFmt", style: t(8)),
 //         pw.Text("Copy  : ${report.copyText}", style: t(8)),
-//         pw.Divider(thickness: 0.7),
+//         // The item section is optional; total quantity below is retained.
+//         if (includeProducts) ...[
+//           pw.Divider(thickness: 0.7),
 //
-//         // Header row (must match widths used in format calc)
-//         pw.Row(
-//           children: [
-//             pw.SizedBox(
-//                 width: 14, child: pw.Text("SL", style: t(8, bold: true))),
-//             pw.Expanded(child: pw.Text("ITEM", style: t(8, bold: true))),
-//             pw.SizedBox(
-//               width: 36,
-//               child: pw.Align(
-//                 alignment: pw.Alignment.centerRight,
-//                 child: pw.Text("QTY ", style: t(8, bold: true)),
+//           // Header row (must match widths used in format calc)
+//           pw.Row(
+//             children: [
+//               pw.SizedBox(
+//                   width: 14, child: pw.Text("SL", style: t(8, bold: true))),
+//               pw.Expanded(child: pw.Text("ITEM", style: t(8, bold: true))),
+//               pw.SizedBox(
+//                 width: 36,
+//                 child: pw.Align(
+//                   alignment: pw.Alignment.centerRight,
+//                   child: pw.Text("QTY ", style: t(8, bold: true)),
+//                 ),
 //               ),
-//             ),
-//             pw.SizedBox(
-//                 width: 22, child: pw.Text("UOM", style: t(8, bold: true))),
-//           ],
-//         ),
-//         pw.SizedBox(height: 2),
-//         pw.Divider(thickness: 0.5),
+//               pw.SizedBox(
+//                   width: 22, child: pw.Text("UOM", style: t(8, bold: true))),
+//             ],
+//           ),
+//           pw.SizedBox(height: 2),
+//           pw.Divider(thickness: 0.5),
 //
-//         // Items
-//         ...report.items.map((it) {
-//           return pw.Padding(
-//             padding: const pw.EdgeInsets.only(bottom: 4),
-//             child: pw.Row(
-//               crossAxisAlignment: pw.CrossAxisAlignment.start,
-//               children: [
-//                 pw.SizedBox(width: 14, child: pw.Text("${it.sl}", style: t(8))),
-//                 pw.Expanded(
-//                   child: pw.Text(it.name, style: t(8), softWrap: true),
-//                 ),
-//                 pw.SizedBox(
-//                   width: 36,
-//                   child: pw.Align(
-//                     alignment: pw.Alignment.topRight,
-//                     child: pw.Text("${it.qty} ", style: t(8)),
+//           // Items
+//           ...report.items.map((it) {
+//             return pw.Padding(
+//               padding: const pw.EdgeInsets.only(bottom: 4),
+//               child: pw.Row(
+//                 crossAxisAlignment: pw.CrossAxisAlignment.start,
+//                 children: [
+//                   pw.SizedBox(width: 14, child: pw.Text("${it.sl}", style: t(8))),
+//                   pw.Expanded(
+//                     child: pw.Text(it.name, style: t(8), softWrap: true),
 //                   ),
-//                 ),
-//                 pw.SizedBox(width: 22, child: pw.Text(it.uom, style: t(8))),
-//               ],
-//             ),
-//           );
-//         }),
+//                   pw.SizedBox(
+//                     width: 36,
+//                     child: pw.Align(
+//                       alignment: pw.Alignment.topRight,
+//                       child: pw.Text("${it.qty} ", style: t(8)),
+//                     ),
+//                   ),
+//                   pw.SizedBox(width: 22, child: pw.Text(it.uom, style: t(8))),
+//                 ],
+//               ),
+//             );
+//           }),
+//         ],
 //
 //         pw.Divider(thickness: 0.7),
 //         pw.Text("Total Qty: $totalQty", style: t(9, bold: true)),
@@ -2095,10 +1424,7 @@
 //     });
 //   }
 //
-//   String get _targetLabel =>
-//       _target == PrintTarget.a4
-//           ? "A4"
-//           : "POS 80mm";
+//   String get _targetLabel => _target.label;
 //
 //   Future<Uint8List> _buildBytes(
 //       ShipmentReport report,
@@ -2136,6 +1462,15 @@
 //               PopupMenuItem(
 //                 value: PrintTarget.pos80,
 //                 child: Text("POS 80mm"),
+//               ),
+//               PopupMenuDivider(),
+//               PopupMenuItem(
+//                 value: PrintTarget.a4NoProducts,
+//                 child: Text("A4 Page (Without Product List)"),
+//               ),
+//               PopupMenuItem(
+//                 value: PrintTarget.pos80NoProducts,
+//                 child: Text("POS 80mm (Without Product List)"),
 //               ),
 //             ],
 //           ),
@@ -2249,7 +1584,7 @@
 //               return _buildBytes(report);
 //             },
 //             canChangePageFormat:
-//             _target == PrintTarget.a4,
+//             _target.isA4,
 //             canChangeOrientation: false,
 //             allowPrinting: true,
 //             allowSharing: true,
@@ -2313,11 +1648,7 @@
 //                   await Printing.sharePdf(
 //                     bytes: bytes,
 //                     filename:
-//                     _target ==
-//                         PrintTarget
-//                             .a4
-//                         ? "intransit_shipment_${report.delNo}_a4.pdf"
-//                         : "intransit_shipment_${report.delNo}_pos80.pdf",
+//                     "intransit_shipment_${report.delNo}_${_target.fileSuffix}.pdf",
 //                   );
 //                 },
 //               ),
@@ -2328,17 +1659,23 @@
 //     );
 //   }
 // }
+//
+
+
 
 
 
 
 import 'dart:convert';
+import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:xprinter_flutter/xprinter_flutter.dart';
 import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
@@ -2390,9 +1727,15 @@ class ShipmentReport {
   });
 }
 
-// Original print modes stay unchanged. The two new modes only hide the
-// product list; total quantity, shipment details, QR and signatures remain.
-enum PrintTarget { a4, pos80, a4NoProducts, pos80NoProducts }
+// Existing A4/POS modes are unchanged. This adds a dedicated 75x100mm
+// Bluetooth XPrinter sticker without the item-list table.
+enum PrintTarget {
+  a4,
+  pos80,
+  a4NoProducts,
+  pos80NoProducts,
+  xprinter75x100NoProducts,
+}
 
 extension PrintTargetLayout on PrintTarget {
   bool get isA4 =>
@@ -2400,6 +1743,9 @@ extension PrintTargetLayout on PrintTarget {
 
   bool get includeProducts =>
       this == PrintTarget.a4 || this == PrintTarget.pos80;
+
+  bool get isXprinterLabel =>
+      this == PrintTarget.xprinter75x100NoProducts;
 
   String get label {
     switch (this) {
@@ -2411,6 +1757,8 @@ extension PrintTargetLayout on PrintTarget {
         return 'A4 (No Product List)';
       case PrintTarget.pos80NoProducts:
         return 'POS 80mm (No Product List)';
+      case PrintTarget.xprinter75x100NoProducts:
+        return 'XPrinter Label 75x100 (No Item Table)';
     }
   }
 
@@ -2424,6 +1772,8 @@ extension PrintTargetLayout on PrintTarget {
         return 'a4_no_products';
       case PrintTarget.pos80NoProducts:
         return 'pos80_no_products';
+      case PrintTarget.xprinter75x100NoProducts:
+        return 'xprinter_75x100_no_items';
     }
   }
 }
@@ -2660,6 +2010,90 @@ Future<Uint8List> buildIsoShipmentPdf(
 
   final tripTxt = _tripText(report);
   final driverTxt = _driverText(report);
+
+  // 75x100mm label for XP-365B (portrait). Do not build the item table.
+  // Unlike the POS receipt, this has exactly one physical sticker page.
+  if (target.isXprinterLabel) {
+    pw.Widget labelLine(String name, String value, {bool bold = false}) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 2),
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.SizedBox(
+              width: 70,
+              child: pw.Text(name, style: t(8, bold: bold)),
+            ),
+            pw.Expanded(
+              child: pw.Text(
+                value,
+                style: t(8, bold: bold),
+                maxLines: 2,
+                softWrap: true,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat(
+          75 * PdfPageFormat.mm,
+          100 * PdfPageFormat.mm,
+          marginAll: 0,
+        ),
+        margin: const pw.EdgeInsets.all(7),
+        build: (_) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Center(
+              child: pw.Text(
+                'INTRANSIT SHIPMENT',
+                style: t(11, bold: true),
+              ),
+            ),
+            pw.SizedBox(height: 2),
+            pw.Divider(thickness: 0.7),
+            pw.SizedBox(height: 2),
+            pw.Text('Printed On: $printedFmt', style: t(7.5)),
+            pw.SizedBox(height: 4),
+            labelLine('From ORG:', report.org),
+            labelLine('To ORG:', report.customer),
+            labelLine('Trip:', tripTxt.isEmpty ? '-' : tripTxt),
+            if (driverTxt.isNotEmpty) labelLine('Driver:', driverTxt),
+            pw.SizedBox(height: 2),
+            labelLine('Shipment No:', report.delNo, bold: true),
+            labelLine('Shipment Date:', delDateFmt),
+            labelLine('Copy:', report.copyText),
+            pw.Divider(thickness: 0.7),
+            pw.Text('Total Qty: $totalQty', style: t(10, bold: true)),
+            pw.Spacer(),
+            pw.Center(
+              child: pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: qrData,
+                width: 29 * PdfPageFormat.mm,
+                height: 29 * PdfPageFormat.mm,
+              ),
+            ),
+            pw.SizedBox(height: 3),
+            pw.Center(child: pw.Text('Scan QR', style: t(8))),
+            pw.Spacer(),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('Check By', style: t(8)),
+                pw.Text('Approve By', style: t(8)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return doc.save();
+  }
 
   if (target.isA4) {
     /// ---------------- A4 ----------------
@@ -2941,6 +2375,85 @@ Future<Uint8List> buildIsoShipmentPdf(
   return doc.save();
 }
 
+
+/// Converts page-1 RGBA pixels into a full 75x100mm TSPL BITMAP label.
+/// This XP-365B preset uses 203 DPI, inverted bitmap bits, and 180-degree
+/// output correction; it deliberately does NOT overwrite the printer's
+/// stored label/gap/offset settings (which previously triggered ERROR).
+/// Run from Isolate.run() to keep ~480,000 pixel operations off Flutter UI.
+Uint8List _shipmentRgbaToXp365bTspl(
+    Uint8List rgba,
+    int sourceWidth,
+    int sourceHeight,
+    ) {
+  const destWidth = 600; // 75mm at the tested printer's 203 DPI setting
+  const destHeight = 800; // 100mm at 203 DPI
+  const bytesPerLine = destWidth ~/ 8; // 75 bytes
+
+  if (sourceWidth <= 0 || sourceHeight <= 0 ||
+      rgba.length < sourceWidth * sourceHeight * 4) {
+    throw ArgumentError('Invalid PDF raster: expected RGBA pixels.');
+  }
+
+  final bitmap = Uint8List(bytesPerLine * destHeight);
+  bitmap.fillRange(0, bitmap.length, 0xFF);
+
+  final normalScale = math.min(
+    destWidth / sourceWidth,
+    destHeight / sourceHeight,
+  );
+  final rotatedScale = math.min(
+    destWidth / sourceHeight,
+    destHeight / sourceWidth,
+  );
+  final rotate90 = rotatedScale > normalScale;
+  final width = rotate90 ? sourceHeight : sourceWidth;
+  final height = rotate90 ? sourceWidth : sourceHeight;
+  final scale = rotate90 ? rotatedScale : normalScale;
+  final printedWidth = (width * scale).round().clamp(1, destWidth).toInt();
+  final printedHeight = (height * scale).round().clamp(1, destHeight).toInt();
+  final startX = (destWidth - printedWidth) ~/ 2;
+  final startY = (destHeight - printedHeight) ~/ 2;
+
+  for (var y = 0; y < printedHeight; y++) {
+    for (var x = 0; x < printedWidth; x++) {
+      final int srcX;
+      final int srcY;
+      if (rotate90) {
+        srcX = ((y * sourceWidth) ~/ printedHeight)
+            .clamp(0, sourceWidth - 1).toInt();
+        srcY = sourceHeight - 1 -
+            ((x * sourceHeight) ~/ printedWidth)
+                .clamp(0, sourceHeight - 1).toInt();
+      } else {
+        srcX = ((x * sourceWidth) ~/ printedWidth)
+            .clamp(0, sourceWidth - 1).toInt();
+        srcY = ((y * sourceHeight) ~/ printedHeight)
+            .clamp(0, sourceHeight - 1).toInt();
+      }
+      final offset = (srcY * sourceWidth + srcX) * 4;
+      final a = rgba[offset + 3];
+      if (a <= 20) continue;
+      final luminosity =
+          (rgba[offset] * 299 + rgba[offset + 1] * 587 +
+              rgba[offset + 2] * 114) ~/ 1000;
+      if (luminosity >= 185) continue;
+
+      // Known-good 180-degree hardware orientation correction.
+      final dstX = destWidth - 1 - (startX + x);
+      final dstY = destHeight - 1 - (startY + y);
+      final byteIndex = dstY * bytesPerLine + (dstX ~/ 8);
+      bitmap[byteIndex] &= 0xFF ^ (0x80 >> (dstX % 8));
+    }
+  }
+
+  final builder = BytesBuilder(copy: false);
+  builder.add(ascii.encode('CLS\r\nBITMAP 0,0,75,800,0,'));
+  builder.add(bitmap);
+  builder.add(ascii.encode('\r\nPRINT 1,1\r\n'));
+  return builder.takeBytes();
+}
+
 /// ---------------------------
 /// API HELPERS
 /// ---------------------------
@@ -3142,6 +2655,17 @@ String _apiJoinCodeName(
 /// ---------------------------
 /// PAGE: API -> ShipmentReport -> A4/POS Preview
 /// ---------------------------
+// Compatibility wrapper: INV-C-20 navigates to IsoShipmentPdfPage20.
+// Both names open the same printing page and new XPrinter format.
+class IsoShipmentPdfPage20 extends IsoShipmentPdfPage {
+  const IsoShipmentPdfPage20({
+    super.key,
+    required super.userId,
+    required super.shipmentNo,
+    super.initialTarget = PrintTarget.a4,
+  });
+}
+
 class IsoShipmentPdfPage extends StatefulWidget {
   const IsoShipmentPdfPage({
     super.key,
@@ -3174,6 +2698,11 @@ class _IsoShipmentPdfPageState
   late final String _baseUrl;
 
   late Future<ShipmentReport> _reportFuture;
+
+  final XPrinterFlutter _xprinter = XPrinterFlutter.instance;
+  bool _isXprinterBusy = false;
+  String? _selectedPrinterAddress;
+  String? _selectedPrinterName;
 
   // Prevent duplicate print-status POST calls for the same PDF page.
   bool _isUpdatingPrintStatus = false;
@@ -3757,6 +3286,167 @@ class _IsoShipmentPdfPageState
     });
   }
 
+  /// Connect to a paired Bluetooth printer (no system print dialog).
+  Future<bool> _ensureXPrinterConnected({bool changePrinter = false}) async {
+    if (!changePrinter && await _xprinter.isConnected()) return true;
+
+    final allowed = await _xprinter.requestBluetoothPermissions();
+    if (!allowed) {
+      throw StateError('Bluetooth permission denied.');
+    }
+
+    final printers = await _xprinter.getBondedBluetoothDevices();
+    if (printers.isEmpty) {
+      throw StateError(
+        'No paired Bluetooth printer. Pair XP-365B in Android Settings first.',
+      );
+    }
+
+    XPrinterDevice? chosen;
+    if (!changePrinter) {
+      for (final device in printers) {
+        if (device.address == _selectedPrinterAddress) {
+          chosen = device;
+          break;
+        }
+      }
+    }
+
+    if (!changePrinter && chosen == null && printers.length == 1) {
+      chosen = printers.first;
+    }
+    if (chosen == null) {
+      if (!mounted) return false;
+      chosen = await showModalBottomSheet<XPrinterDevice>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(
+                title: Text('Choose Bluetooth Printer'),
+                subtitle: Text('Select your XPrinter to print the label'),
+              ),
+              ...printers.map(
+                    (device) => ListTile(
+                  leading: const Icon(Icons.print),
+                  title: Text(device.name),
+                  subtitle: Text(device.address),
+                  onTap: () => Navigator.of(sheetContext).pop(device),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (chosen == null) return false;
+    await _xprinter.connectBluetooth(chosen.address);
+    final connected = await _xprinter.isConnected();
+    if (!connected) {
+      throw StateError('Unable to connect to ${chosen.name}.');
+    }
+    _selectedPrinterAddress = chosen.address;
+    _selectedPrinterName = chosen.name;
+    if (mounted) setState(() {});
+    return true;
+  }
+
+  Future<void> _changeXPrinter() async {
+    if (_isXprinterBusy) return;
+    setState(() => _isXprinterBusy = true);
+    try {
+      await _ensureXPrinterConnected(changePrinter: true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Printer selection failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isXprinterBusy = false);
+    }
+  }
+
+  Future<void> _directPrintXPrinterLabel(ShipmentReport report) async {
+    if (_isXprinterBusy) return;
+    setState(() => _isXprinterBusy = true);
+
+    try {
+      final connected = await _ensureXPrinterConnected();
+      if (!connected || !mounted) return;
+
+      final pdf = await buildIsoShipmentPdf(
+        report,
+        target: PrintTarget.xprinter75x100NoProducts,
+      );
+      // Only page 1 is needed: the PDF is a single 75x100mm label.
+      final page = await Printing.raster(
+        pdf,
+        pages: const [0],
+        dpi: 203,
+      ).first;
+
+      final rgbaPixels = page.pixels;
+      final pixelWidth = page.width;
+      final pixelHeight = page.height;
+      final tspl = await Isolate.run(
+            () => _shipmentRgbaToXp365bTspl(
+          rgbaPixels,
+          pixelWidth,
+          pixelHeight,
+        ),
+      );
+
+      // The Future confirms a successful transport write only; hardware
+      // paper-out / actual physical print completion is not acknowledged.
+      await _xprinter.printRaw(tspl);
+      if (!mounted) return;
+
+      // Avoid incorrectly marking a shipment as printed if the printer
+      // accepted bytes but stopped with a media / paper error.
+      final printedOkay = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('XPrinter Label Sent'),
+          content: const Text(
+            'Was the 75x100mm sticker printed correctly? '
+                'Select Yes to update the shipment print status.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('No, Keep Pending'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Yes, Printed'),
+            ),
+          ],
+        ),
+      );
+
+      if (printedOkay == true && mounted) {
+        await _updatePrintStatusAfterSuccess(shipmentNo: report.delNo);
+      }
+    } catch (e, st) {
+      debugPrint('XPrinter direct print failed: $e\n$st');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('XPrinter printing failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isXprinterBusy = false);
+    }
+  }
+
   String get _targetLabel => _target.label;
 
   Future<Uint8List> _buildBytes(
@@ -3804,6 +3494,11 @@ class _IsoShipmentPdfPageState
               PopupMenuItem(
                 value: PrintTarget.pos80NoProducts,
                 child: Text("POS 80mm (Without Product List)"),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem(
+                value: PrintTarget.xprinter75x100NoProducts,
+                child: Text('XPrinter Label 75x100 (No Item Table)'),
               ),
             ],
           ),
@@ -3909,81 +3604,120 @@ class _IsoShipmentPdfPageState
             );
           }
 
-          return PdfPreview(
-            key: ValueKey(
-              "${report.delNo}_${_target.name}",
-            ),
-            build: (format) async {
-              return _buildBytes(report);
-            },
-            canChangePageFormat:
-            _target.isA4,
-            canChangeOrientation: false,
-            allowPrinting: true,
-            allowSharing: true,
-            onPrinted: (previewContext) async {
-              debugPrint(
-                "✅ PDF printed: ${report.delNo}",
-              );
+          return Column(
+            children: [
+              if (_target.isXprinterLabel)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _isXprinterBusy
+                              ? null
+                              : () => _directPrintXPrinterLabel(report),
+                          icon: _isXprinterBusy
+                              ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                              : const Icon(Icons.print),
+                          label: Text(_isXprinterBusy
+                              ? 'Sending to XPrinter...'
+                              : 'Direct Print XPrinter 75x100'),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: _selectedPrinterName == null
+                            ? 'Select Bluetooth printer'
+                            : 'Printer: $_selectedPrinterName',
+                        icon: const Icon(Icons.bluetooth_searching),
+                        onPressed: _isXprinterBusy ? null : _changeXPrinter,
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: PdfPreview(
+                  key: ValueKey(
+                    "${report.delNo}_${_target.name}",
+                  ),
+                  build: (format) async {
+                    return _buildBytes(report);
+                  },
+                  canChangePageFormat:
+                  _target.isA4,
+                  canChangeOrientation: false,
+                  allowPrinting: true,
+                  allowSharing: true,
+                  onPrinted: (previewContext) async {
+                    debugPrint(
+                      "✅ PDF printed: ${report.delNo}",
+                    );
 
-              await _updatePrintStatusAfterSuccess(
-                shipmentNo: report.delNo,
-              );
-            },
-            onShared: (context) {
-              debugPrint(
-                "✅ PDF shared: ${report.delNo}",
-              );
-            },
-            actions: [
-              PdfPreviewAction(
-                icon:
-                const Icon(Icons.print),
-                onPressed: (
-                    context,
-                    build,
-                    pageFormat,
-                    ) async {
-                  final bytes =
-                  await _buildBytes(
-                    report,
-                  );
-
-                  final bool printSuccess =
-                  await Printing.layoutPdf(
-                    onLayout: (_) async => bytes,
-                  );
-
-                  debugPrint(
-                    "🖨️ CUSTOM PRINT RESULT => $printSuccess",
-                  );
-
-                  if (printSuccess) {
                     await _updatePrintStatusAfterSuccess(
                       shipmentNo: report.delNo,
                     );
-                  }
-                },
-              ),
-              PdfPreviewAction(
-                icon:
-                const Icon(Icons.share),
-                onPressed: (
-                    context,
-                    build,
-                    pageFormat,
-                    ) async {
-                  final bytes =
-                  await _buildBytes(
-                    report,
-                  );
+                  },
+                  onShared: (context) {
+                    debugPrint(
+                      "✅ PDF shared: ${report.delNo}",
+                    );
+                  },
+                  actions: [
+                    PdfPreviewAction(
+                      icon:
+                      const Icon(Icons.print),
+                      onPressed: (
+                          context,
+                          build,
+                          pageFormat,
+                          ) async {
+                        final bytes =
+                        await _buildBytes(
+                          report,
+                        );
 
-                  await Printing.sharePdf(
-                    bytes: bytes,
-                    filename:
-                    "intransit_shipment_${report.delNo}_${_target.fileSuffix}.pdf",
-                  );
-                },
+                        final bool printSuccess =
+                        await Printing.layoutPdf(
+                          onLayout: (_) async => bytes,
+                        );
+
+                        debugPrint(
+                          "🖨️ CUSTOM PRINT RESULT => $printSuccess",
+                        );
+
+                        if (printSuccess) {
+                          await _updatePrintStatusAfterSuccess(
+                            shipmentNo: report.delNo,
+                          );
+                        }
+                      },
+                    ),
+                    PdfPreviewAction(
+                      icon:
+                      const Icon(Icons.share),
+                      onPressed: (
+                          context,
+                          build,
+                          pageFormat,
+                          ) async {
+                        final bytes =
+                        await _buildBytes(
+                          report,
+                        );
+
+                        await Printing.sharePdf(
+                          bytes: bytes,
+                          filename:
+                          "intransit_shipment_${report.delNo}_${_target.fileSuffix}.pdf",
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ],
           );
