@@ -473,48 +473,87 @@
 //
 //   List<_QuickLinkItem> _getQuickLinks() {
 //     return const [
-//       _QuickLinkItem(
-//         title: 'New Production',
-//         routeName: 'OPM-C-28-SCREEN',
-//         icon: Icons.factory_outlined,
-//         color: Color(0xFF2563EB),
-//       ),
+//       // 1) Firm Plan
 //       _QuickLinkItem(
 //         title: 'Firm Plan',
 //         routeName: 'OPM-C-40-SCREEN',
 //         icon: Icons.precision_manufacturing_outlined,
 //         color: Color(0xFF0EA5E9),
 //       ),
+//
+//       // 2) Convert FPO to Batch
 //       _QuickLinkItem(
-//         title: 'Convert FPO To Batch',
+//         title: 'Convert FPO to Batch',
 //         routeName: 'OPM-C-42-SCREEN',
 //         icon: Icons.settings_suggest_outlined,
 //         color: Color(0xFF0891B2),
 //       ),
+//
+//       // 3) Create Batch (General)
 //       _QuickLinkItem(
-//         title: 'GRN Receive(Multiple)',
+//         title: 'Create Batch (General)',
+//         routeName: 'OPM-C-51-SCREEN',
+//         icon: Icons.add_box_outlined,
+//         color: Color(0xFF2563EB),
+//       ),
+//
+//       // 4) Batch Ingredient Change
+//       _QuickLinkItem(
+//         title: 'Batch Ingredient Change',
+//         routeName: 'OPM-C-36-SCREEN',
+//         icon: Icons.science_outlined,
+//         color: Color(0xFF7C3AED),
+//       ),
+//
+//       // 5) Batch Release
+//       _QuickLinkItem(
+//         title: 'Batch Release',
+//         routeName: 'OPM-C-46-SCREEN',
+//         icon: Icons.play_circle_outline_rounded,
+//         color: Color(0xFF16A34A),
+//       ),
+//
+//       // 6) New Production(No Lot)
+//       _QuickLinkItem(
+//         title: 'New Production(No Lot)',
+//         routeName: 'OPM-C-49-SCREEN',
+//         icon: Icons.factory_outlined,
+//         color: Color(0xFF2563EB),
+//       ),
+//
+//       // 7) Batch Complete
+//       _QuickLinkItem(
+//         title: 'Batch Complete',
+//         routeName: 'OPM-C-9-SCREEN',
+//         icon: Icons.task_alt_outlined,
+//         color: Color(0xFF059669),
+//       ),
+//
+//       // 8) Batch Close
+//       _QuickLinkItem(
+//         title: 'Batch Close',
+//         routeName: 'OPM-C-10-SCREEN',
+//         icon: Icons.lock_outline_rounded,
+//         color: Color(0xFFDC2626),
+//       ),
+//
+//       // 9) GRN Receive (Multiple)
+//       _QuickLinkItem(
+//         title: 'GRN Receive (Multiple)',
 //         routeName: 'PO-C-8-SCREEN',
 //         icon: Icons.receipt_long_outlined,
 //         color: Color(0xFF7C3AED),
 //       ),
+//
+//       // 10) GRN Accept (Multiple)
 //       _QuickLinkItem(
-//         title: 'GRN Accept(Multiple)',
+//         title: 'GRN Accept (Multiple)',
 //         routeName: 'PO-C-9-SCREEN',
 //         icon: Icons.shopping_bag_outlined,
 //         color: Color(0xFF9333EA),
 //       ),
-//       // _QuickLinkItem(
-//       //   title: 'PO C-2',
-//       //   routeName: 'PO-C-2-SCREEN',
-//       //   icon: Icons.description_outlined,
-//       //   color: Color(0xFF16A34A),
-//       // ),
-//       _QuickLinkItem(
-//         title: 'GRN Delivery(Multiple)',
-//         routeName: 'PO-C-10-SCREEN',
-//         icon: Icons.inventory_2_outlined,
-//         color: Color(0xFFF97316),
-//       ),
+//
+//       // 11) GRN Delivery Multiple(No Lot)
 //       _QuickLinkItem(
 //         title: 'GRN Delivery Multiple(No Lot)',
 //         routeName: 'PO-C-11-SCREEN',
@@ -525,66 +564,117 @@
 //   }
 //
 //
+//   // Each group lays out all its cards at once. There is no independent
+//   // horizontal or vertical scrolling inside Quick Links.
+//   Widget _buildQuickLinkGroup({
+//     required String title,
+//     required IconData sectionIcon,
+//     required List<_QuickLinkItem> items,
+//     required double availableWidth,
+//     required double horizontalPadding,
+//   }) {
+//     final bool isTablet = _isTablet(context);
+//     // Tight gaps between square cards, with a little room for their shadows.
+//     final double spacing = isTablet ? 8 : 6;
+//     final double contentWidth = availableWidth - (horizontalPadding * 2);
+//
+//     // Smaller squares, NOT bigger ones: phones use 3 cards per row
+//     // instead of 2. Increase columns on wide screens to keep cards compact.
+//     final int columns = availableWidth >= 1200
+//         ? 9
+//         : availableWidth >= 900
+//         ? 7
+//         : availableWidth >= 650
+//         ? 5
+//         : availableWidth >= 460
+//         ? 4
+//         : 3;
+//     final double itemWidth =
+//         (contentWidth - (spacing * (columns - 1))) / columns;
+//     final double itemHeight = itemWidth; // True 1:1, smaller square cards.
+//
+//     return Padding(
+//       padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+//       child: Column(
+//         crossAxisAlignment: CrossAxisAlignment.start,
+//         children: [
+//           Row(
+//             children: [
+//               Icon(sectionIcon, color: _dashPrimary, size: isTablet ? 21 : 19),
+//               const SizedBox(width: 8),
+//               Text(
+//                 title,
+//                 style: textTheme.titleSmall?.copyWith(
+//                   color: _dashTextDark,
+//                   fontSize: isTablet ? 16 : 14,
+//                   fontWeight: FontWeight.w800,
+//                 ),
+//               ),
+//             ],
+//           ),
+//           SizedBox(height: isTablet ? 10 : 8),
+//           Wrap(
+//             spacing: spacing,
+//             runSpacing: spacing,
+//             children: [
+//               for (final item in items)
+//                 SizedBox(
+//                   width: itemWidth,
+//                   height: itemHeight,
+//                   child: _QuickLinkCard(
+//                     title: item.title,
+//                     icon: item.icon,
+//                     color: item.color,
+//                     onTap: () {
+//                       context.pushNamed(item.routeName, extra: item.title);
+//                     },
+//                   ),
+//                 ),
+//             ],
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+//
 //   Widget _buildQuickLinks() {
 //     final bool isTablet = _isTablet(context);
 //     final bool isLargeTablet = _isLargeTablet(context);
 //     final List<_QuickLinkItem> quickLinks = _getQuickLinks();
 //
+//     // Keep the original menu order, route names, icons and colors.
+//     const productionRoutes = <String>{
+//       'OPM-C-40-SCREEN', // Firm Plan
+//       'OPM-C-42-SCREEN', // Convert FPO to Batch
+//       'OPM-C-51-SCREEN', // Create Batch (General)
+//       'OPM-C-36-SCREEN', // Batch Ingredient Change
+//       'OPM-C-46-SCREEN', // Batch Release
+//       'OPM-C-49-SCREEN', // New Production (No Lot)
+//       'OPM-C-9-SCREEN',  // Batch Complete
+//       'OPM-C-10-SCREEN', // Batch Close
+//     };
+//
+//     final productionLinks = quickLinks
+//         .where((item) => productionRoutes.contains(item.routeName))
+//         .toList();
+//     final otherLinks = quickLinks
+//         .where((item) => !productionRoutes.contains(item.routeName))
+//         .toList();
+//
 //     return LayoutBuilder(
 //       builder: (context, constraints) {
 //         final double width = constraints.maxWidth;
-//
-//         // Keep these values aligned with _buildModuleGrid so that the
-//         // Quick Link card height is exactly the same as an All Modules
-//         // card width on every screen size.
-//         final int moduleCrossAxisCount = width >= 1200
-//             ? 6
-//             : width >= 950
-//             ? 5
-//             : width >= 650
-//             ? 4
-//             : 3;
-//
+//         // Reduce blank space at the left and right of Quick Links.
 //         final double horizontalPadding = width >= 950
-//             ? 28
+//             ? 14
 //             : width >= 650
-//             ? 20
-//             : 12;
-//
-//         final double moduleSpacing = width >= 650 ? 16 : 10;
-//
-//         final double moduleCardWidth =
-//             (width -
-//                 (horizontalPadding * 2) -
-//                 (moduleSpacing * (moduleCrossAxisCount - 1))) /
-//                 moduleCrossAxisCount;
-//
-//         // Reduce the previous Quick Link card height by 100px.
-//         // Increase the previous Quick Link card height by 50px.
-//         // Equivalent to module card width - 50px, with a safe minimum.
-//         final double cardHeight = math.max(150.0, moduleCardWidth - 50.0);
-//
-//         // Keep Quick Links wider than their height so long names remain
-//         // readable while still showing more cards on screen.
-//         final double cardWidth = (moduleCardWidth * 1.48)
-//             .clamp(
-//           isLargeTablet
-//               ? 205.0
-//               : isTablet
-//               ? 185.0
-//               : 150.0,
-//           isLargeTablet
-//               ? 245.0
-//               : isTablet
-//               ? 225.0
-//               : 185.0,
-//         )
-//             .toDouble();
+//             ? 10
+//             : 6;
 //
 //         return Padding(
 //           padding: EdgeInsets.only(
-//             top: isTablet ? 18 : 14,
-//             bottom: isTablet ? 20 : 16,
+//             top: isTablet ? 14 : 10,
+//             bottom: isTablet ? 14 : 10,
 //           ),
 //           child: Column(
 //             crossAxisAlignment: CrossAxisAlignment.start,
@@ -622,45 +712,21 @@
 //                   ],
 //                 ),
 //               ),
-//               SizedBox(height: isTablet ? 14 : 10),
-//
-//               // Extra viewport space keeps the card shadow visible while
-//               // the actual card height stays equal to moduleCardWidth.
-//               SizedBox(
-//                 height: cardHeight + 8,
-//                 child: ListView.separated(
-//                   scrollDirection: Axis.horizontal,
-//                   physics: const BouncingScrollPhysics(),
-//                   padding: EdgeInsets.fromLTRB(
-//                     horizontalPadding,
-//                     0,
-//                     horizontalPadding,
-//                     8,
-//                   ),
-//                   itemCount: quickLinks.length,
-//                   separatorBuilder: (_, __) => SizedBox(
-//                     width: isTablet ? 12 : 10,
-//                   ),
-//                   itemBuilder: (context, index) {
-//                     final _QuickLinkItem item = quickLinks[index];
-//
-//                     return SizedBox(
-//                       width: cardWidth,
-//                       height: cardHeight,
-//                       child: _QuickLinkCard(
-//                         title: item.title,
-//                         icon: item.icon,
-//                         color: item.color,
-//                         onTap: () {
-//                           context.pushNamed(
-//                             item.routeName,
-//                             extra: item.title,
-//                           );
-//                         },
-//                       ),
-//                     );
-//                   },
-//                 ),
+//               SizedBox(height: isTablet ? 14 : 12),
+//               _buildQuickLinkGroup(
+//                 title: 'Production',
+//                 sectionIcon: Icons.factory_outlined,
+//                 items: productionLinks,
+//                 availableWidth: width,
+//                 horizontalPadding: horizontalPadding,
+//               ),
+//               SizedBox(height: isTablet ? 18 : 14),
+//               _buildQuickLinkGroup(
+//                 title: 'PO',
+//                 sectionIcon: Icons.grid_view_rounded,
+//                 items: otherLinks,
+//                 availableWidth: width,
+//                 horizontalPadding: horizontalPadding,
 //               ),
 //             ],
 //           ),
@@ -1200,129 +1266,97 @@
 //   @override
 //   Widget build(BuildContext context) {
 //     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
+//     final double radius = isTablet ? 13 : 11;
 //
-//     final double radius = isLargeTablet
-//         ? 20
-//         : isTablet
-//         ? 18
-//         : 16;
+//     return LayoutBuilder(
+//       builder: (context, constraints) {
+//         final double width = constraints.maxWidth;
+//         // Compact 1:1 card: the title keeps one uniform font size
+//         // across every Quick Link on the same screen.
+//         final double iconBoxSize = width < 105
+//             ? 32
+//             : width < 115
+//             ? 36
+//             : width < 140
+//             ? 40
+//             : 44;
+//         final double titleFontSize = width < 105 ? 14 : 16;
 //
-//     final double iconBoxSize = isLargeTablet
-//         ? 58
-//         : isTablet
-//         ? 54
-//         : 48;
-//
-//     final double iconSize = isLargeTablet
-//         ? 31
-//         : isTablet
-//         ? 29
-//         : 26;
-//
-//     return Material(
-//       color: Colors.transparent,
-//       borderRadius: BorderRadius.circular(radius),
-//       child: InkWell(
-//         onTap: onTap,
-//         borderRadius: BorderRadius.circular(radius),
-//         child: Ink(
-//           decoration: BoxDecoration(
-//             gradient: LinearGradient(
-//               begin: Alignment.topLeft,
-//               end: Alignment.bottomRight,
-//               colors: [
-//                 color.withOpacity(0.16),
-//                 Colors.white,
-//                 Colors.white,
-//               ],
-//               stops: const [0.0, 0.58, 1.0],
-//             ),
+//         return Tooltip(
+//           message: title,
+//           child: Material(
+//             color: Colors.transparent,
 //             borderRadius: BorderRadius.circular(radius),
-//             border: Border.all(
-//               color: color.withOpacity(0.26),
-//               width: isTablet ? 1.3 : 1.1,
-//             ),
-//             boxShadow: [
-//               BoxShadow(
-//                 color: color.withOpacity(0.13),
-//                 blurRadius: isTablet ? 14 : 10,
-//                 offset: Offset(0, isTablet ? 5 : 4),
-//               ),
-//             ],
-//           ),
-//           child: Padding(
-//             padding: EdgeInsets.symmetric(
-//               horizontal: isLargeTablet
-//                   ? 15
-//                   : isTablet
-//                   ? 13
-//                   : 11,
-//               vertical: isTablet ? 10 : 8,
-//             ),
-//             child: Row(
-//               children: [
-//                 Container(
-//                   height: iconBoxSize,
-//                   width: iconBoxSize,
-//                   decoration: BoxDecoration(
-//                     color: color,
-//                     borderRadius: BorderRadius.circular(isTablet ? 15 : 13),
-//                     boxShadow: [
-//                       BoxShadow(
-//                         color: color.withOpacity(0.28),
-//                         blurRadius: isTablet ? 9 : 7,
-//                         offset: const Offset(0, 3),
+//             child: InkWell(
+//               onTap: onTap,
+//               borderRadius: BorderRadius.circular(radius),
+//               child: Ink(
+//                 decoration: BoxDecoration(
+//                   gradient: LinearGradient(
+//                     begin: Alignment.topLeft,
+//                     end: Alignment.bottomRight,
+//                     colors: [
+//                       color.withOpacity(0.16),
+//                       Colors.white,
+//                       Colors.white,
+//                     ],
+//                     stops: const [0.0, 0.58, 1.0],
+//                   ),
+//                   borderRadius: BorderRadius.circular(radius),
+//                   border: Border.all(
+//                     color: color.withOpacity(0.26),
+//                     width: isTablet ? 1.3 : 1.1,
+//                   ),
+//                   boxShadow: [
+//                     BoxShadow(
+//                       color: color.withOpacity(0.13),
+//                       blurRadius: isTablet ? 14 : 10,
+//                       offset: Offset(0, isTablet ? 5 : 4),
+//                     ),
+//                   ],
+//                 ),
+//                 child: Padding(
+//                   padding: const EdgeInsets.all(3),
+//                   child: Column(
+//                     mainAxisAlignment: MainAxisAlignment.center,
+//                     children: [
+//                       Container(
+//                         height: iconBoxSize,
+//                         width: iconBoxSize,
+//                         decoration: BoxDecoration(
+//                           color: color,
+//                           borderRadius: BorderRadius.circular(10),
+//                         ),
+//                         child: Icon(
+//                           icon,
+//                           color: Colors.white,
+//                           size: iconBoxSize - 7,
+//                         ),
+//                       ),
+//                       const SizedBox(height: 2),
+//                       Flexible(
+//                         child: Text(
+//                           title.replaceAll('(No Lot)', '\n(No Lot)'),
+//                           textAlign: TextAlign.center,
+//                           softWrap: true,
+//                           maxLines: 4,
+//                           overflow: TextOverflow.ellipsis,
+//                           style: textTheme.bodyMedium?.copyWith(
+//                             fontSize: titleFontSize,
+//                             fontWeight: FontWeight.w800,
+//                             color: _dashTextDark,
+//                             height: 1.0,
+//                           ),
+//                         ),
 //                       ),
 //                     ],
 //                   ),
-//                   child: Icon(
-//                     icon,
-//                     color: Colors.white,
-//                     size: iconSize,
-//                   ),
 //                 ),
-//                 SizedBox(width: isTablet ? 12 : 10),
-//                 Expanded(
-//                   child: Text(
-//                     title,
-//                     maxLines: 2,
-//                     overflow: TextOverflow.ellipsis,
-//                     softWrap: true,
-//                     style: textTheme.bodyMedium?.copyWith(
-//                       // Keep every Quick Link title exactly the same size.
-//                       // Do not wrap this Text with FittedBox/scaleDown,
-//                       // otherwise longer titles will appear smaller.
-//                       fontSize: 18,
-//                       fontWeight: FontWeight.w800,
-//                       color: _dashTextDark,
-//                       height: 1.15,
-//                       letterSpacing: 0.05,
-//                     ),
-//                   ),
-//                 ),
-//                 SizedBox(width: isTablet ? 8 : 6),
-//                 Container(
-//                   height: isTablet ? 34 : 30,
-//                   width: isTablet ? 34 : 30,
-//                   decoration: BoxDecoration(
-//                     color: Colors.white.withOpacity(0.94),
-//                     shape: BoxShape.circle,
-//                     border: Border.all(
-//                       color: color.withOpacity(0.18),
-//                     ),
-//                   ),
-//                   child: Icon(
-//                     Icons.arrow_forward_rounded,
-//                     color: color,
-//                     size: isTablet ? 19 : 17,
-//                   ),
-//                 ),
-//               ],
+//               ),
 //             ),
 //           ),
-//         ),
-//       ),
+//         );
+//       },
 //     );
 //   }
 // }
@@ -2155,6 +2189,8 @@
 //
 //   return double.tryParse(value.toString()) ?? 0.0;
 // }
+//
+//
 
 
 
@@ -2166,6 +2202,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:pran_rfl_erp/app_data/models/user_menu_item_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
@@ -2712,15 +2749,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
         color: Color(0xFF9333EA),
       ),
 
-      // 11) GRN Delivery (Multiple)
-      _QuickLinkItem(
-        title: 'GRN Delivery (Multiple)',
-        routeName: 'PO-C-10-SCREEN',
-        icon: Icons.inventory_2_outlined,
-        color: Color(0xFFF97316),
-      ),
-
-      // 12) GRN Delivery Multiple(No Lot)
+      // 11) GRN Delivery Multiple(No Lot)
       _QuickLinkItem(
         title: 'GRN Delivery Multiple(No Lot)',
         routeName: 'PO-C-11-SCREEN',
@@ -2731,66 +2760,144 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
 
-  Widget _buildQuickLinks() {
+  // The same permission source used by ModuleScreen: a screen is available
+  // only when its linkAddrs appears inside the signed-in user's child menus.
+  Set<String> _getPermittedScreenRoutes(List<UserMenuItem> userMenuItems) {
+    final permittedRoutes = <String>{};
+
+    for (final module in userMenuItems) {
+      for (final parentMenu in module.userPmenuItems ?? <UserPmenuItem>[]) {
+        for (final childMenu in parentMenu.userCmenuItems ?? <UserCmenuItem>[]) {
+          final route = childMenu.linkAddrs?.trim().toUpperCase();
+          if (route != null && route.isNotEmpty) {
+            permittedRoutes.add(route);
+          }
+        }
+      }
+    }
+
+    return permittedRoutes;
+  }
+
+  // Each group lays out all its cards at once. There is no independent
+  // horizontal or vertical scrolling inside Quick Links.
+  Widget _buildQuickLinkGroup({
+    required String title,
+    required IconData sectionIcon,
+    required List<_QuickLinkItem> items,
+    required double availableWidth,
+    required double horizontalPadding,
+  }) {
+    final bool isTablet = _isTablet(context);
+    // Tight gaps between square cards, with a little room for their shadows.
+    final double spacing = isTablet ? 8 : 6;
+    final double contentWidth = availableWidth - (horizontalPadding * 2);
+
+    // Smaller squares, NOT bigger ones: phones use 3 cards per row
+    // instead of 2. Increase columns on wide screens to keep cards compact.
+    final int columns = availableWidth >= 1200
+        ? 9
+        : availableWidth >= 900
+        ? 7
+        : availableWidth >= 650
+        ? 5
+        : availableWidth >= 460
+        ? 4
+        : 3;
+    final double itemWidth =
+        (contentWidth - (spacing * (columns - 1))) / columns;
+    final double itemHeight = itemWidth; // True 1:1, smaller square cards.
+
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(sectionIcon, color: _dashPrimary, size: isTablet ? 21 : 19),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: textTheme.titleSmall?.copyWith(
+                  color: _dashTextDark,
+                  fontSize: isTablet ? 16 : 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: isTablet ? 10 : 8),
+          Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              for (final item in items)
+                SizedBox(
+                  width: itemWidth,
+                  height: itemHeight,
+                  child: _QuickLinkCard(
+                    title: item.title,
+                    icon: item.icon,
+                    color: item.color,
+                    onTap: () {
+                      context.pushNamed(item.routeName, extra: item.title);
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickLinks(List<UserMenuItem> userMenuItems) {
+    final permittedRoutes = _getPermittedScreenRoutes(userMenuItems);
+    final List<_QuickLinkItem> quickLinks = _getQuickLinks()
+        .where((link) =>
+        permittedRoutes.contains(link.routeName.trim().toUpperCase()))
+        .toList();
+
+    // Never display a shortcut before permissions load or when none are granted.
+    if (quickLinks.isEmpty) return const SizedBox.shrink();
+
     final bool isTablet = _isTablet(context);
     final bool isLargeTablet = _isLargeTablet(context);
-    final List<_QuickLinkItem> quickLinks = _getQuickLinks();
+
+    // Keep the original menu order, route names, icons and colors.
+    const productionRoutes = <String>{
+      'OPM-C-40-SCREEN', // Firm Plan
+      'OPM-C-42-SCREEN', // Convert FPO to Batch
+      'OPM-C-51-SCREEN', // Create Batch (General)
+      'OPM-C-36-SCREEN', // Batch Ingredient Change
+      'OPM-C-46-SCREEN', // Batch Release
+      'OPM-C-49-SCREEN', // New Production (No Lot)
+      'OPM-C-9-SCREEN',  // Batch Complete
+      'OPM-C-10-SCREEN', // Batch Close
+    };
+
+    final productionLinks = quickLinks
+        .where((item) => productionRoutes.contains(item.routeName))
+        .toList();
+    final otherLinks = quickLinks
+        .where((item) => !productionRoutes.contains(item.routeName))
+        .toList();
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final double width = constraints.maxWidth;
-
-        // Keep these values aligned with _buildModuleGrid so that the
-        // Quick Link card height is exactly the same as an All Modules
-        // card width on every screen size.
-        final int moduleCrossAxisCount = width >= 1200
-            ? 6
-            : width >= 950
-            ? 5
-            : width >= 650
-            ? 4
-            : 3;
-
+        // Reduce blank space at the left and right of Quick Links.
         final double horizontalPadding = width >= 950
-            ? 28
+            ? 14
             : width >= 650
-            ? 20
-            : 12;
-
-        final double moduleSpacing = width >= 650 ? 16 : 10;
-
-        final double moduleCardWidth =
-            (width -
-                (horizontalPadding * 2) -
-                (moduleSpacing * (moduleCrossAxisCount - 1))) /
-                moduleCrossAxisCount;
-
-        // Reduce the previous Quick Link card height by 100px.
-        // Increase the previous Quick Link card height by 50px.
-        // Equivalent to module card width - 50px, with a safe minimum.
-        final double cardHeight = math.max(150.0, moduleCardWidth - 50.0);
-
-        // Keep Quick Links wider than their height so long names remain
-        // readable while still showing more cards on screen.
-        final double cardWidth = (moduleCardWidth * 1.48)
-            .clamp(
-          isLargeTablet
-              ? 205.0
-              : isTablet
-              ? 185.0
-              : 150.0,
-          isLargeTablet
-              ? 245.0
-              : isTablet
-              ? 225.0
-              : 185.0,
-        )
-            .toDouble();
+            ? 10
+            : 6;
 
         return Padding(
           padding: EdgeInsets.only(
-            top: isTablet ? 18 : 14,
-            bottom: isTablet ? 20 : 16,
+            top: isTablet ? 14 : 10,
+            bottom: isTablet ? 14 : 10,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2828,46 +2935,25 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                   ],
                 ),
               ),
-              SizedBox(height: isTablet ? 14 : 10),
-
-              // Extra viewport space keeps the card shadow visible while
-              // the actual card height stays equal to moduleCardWidth.
-              SizedBox(
-                height: cardHeight + 8,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    0,
-                    horizontalPadding,
-                    8,
-                  ),
-                  itemCount: quickLinks.length,
-                  separatorBuilder: (_, __) => SizedBox(
-                    width: isTablet ? 12 : 10,
-                  ),
-                  itemBuilder: (context, index) {
-                    final _QuickLinkItem item = quickLinks[index];
-
-                    return SizedBox(
-                      width: cardWidth,
-                      height: cardHeight,
-                      child: _QuickLinkCard(
-                        title: item.title,
-                        icon: item.icon,
-                        color: item.color,
-                        onTap: () {
-                          context.pushNamed(
-                            item.routeName,
-                            extra: item.title,
-                          );
-                        },
-                      ),
-                    );
-                  },
+              SizedBox(height: isTablet ? 14 : 12),
+              if (productionLinks.isNotEmpty)
+                _buildQuickLinkGroup(
+                  title: 'Production',
+                  sectionIcon: Icons.factory_outlined,
+                  items: productionLinks,
+                  availableWidth: width,
+                  horizontalPadding: horizontalPadding,
                 ),
-              ),
+              if (productionLinks.isNotEmpty && otherLinks.isNotEmpty)
+                SizedBox(height: isTablet ? 18 : 14),
+              if (otherLinks.isNotEmpty)
+                _buildQuickLinkGroup(
+                  title: 'PO',
+                  sectionIcon: Icons.grid_view_rounded,
+                  items: otherLinks,
+                  availableWidth: width,
+                  horizontalPadding: horizontalPadding,
+                ),
             ],
           ),
         );
@@ -2920,7 +3006,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
 
-  Widget _buildModuleGrid(List<dynamic> menuItems) {
+  Widget _buildModuleGrid(List<UserMenuItem> menuItems) {
     final bool isTablet = _isTablet(context);
 
     if (menuItems.isEmpty) {
@@ -3013,7 +3099,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
 
-  Widget _buildMainBody(List<dynamic> menuItems) {
+  Widget _buildMainBody(List<UserMenuItem> menuItems) {
     final bool showDashboardArea =
         _isDashboardLoading || _dashboardError != null || _cards.isNotEmpty;
 
@@ -3030,7 +3116,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           ],
 
           // Quick Links above All Modules.
-          _buildQuickLinks(),
+          _buildQuickLinks(menuItems),
 
           // All Modules.
           _buildAllModulesTitle(),
@@ -3304,13 +3390,11 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           Expanded(
             child: BlocBuilder<UserMenuBloc, UserMenuState>(
               builder: (context, state) {
-                final menuItems = state is UserMenuSuccess
+                final List<UserMenuItem> menuItems = state is UserMenuSuccess
                     ? state.menuItems
-                    .where(
-                      (e) => (e.moduleName ?? "").trim().isNotEmpty,
-                )
+                    .where((e) => (e.moduleName ?? '').trim().isNotEmpty)
                     .toList()
-                    : [];
+                    : <UserMenuItem>[];
 
                 return _buildMainBody(menuItems);
               },
@@ -3406,109 +3490,97 @@ class _QuickLinkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
+    final double radius = isTablet ? 13 : 11;
 
-    final double radius = isLargeTablet
-        ? 20
-        : isTablet
-        ? 18
-        : 16;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
+        // Compact 1:1 card: the title keeps one uniform font size
+        // across every Quick Link on the same screen.
+        final double iconBoxSize = width < 105
+            ? 32
+            : width < 115
+            ? 36
+            : width < 140
+            ? 40
+            : 44;
+        final double titleFontSize = width < 105 ? 14 : 16;
 
-    final double iconBoxSize = isLargeTablet
-        ? 58
-        : isTablet
-        ? 54
-        : 48;
-
-    final double iconSize = isLargeTablet
-        ? 31
-        : isTablet
-        ? 29
-        : 26;
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(radius),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(radius),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                color.withOpacity(0.16),
-                Colors.white,
-                Colors.white,
-              ],
-              stops: const [0.0, 0.58, 1.0],
-            ),
+        return Tooltip(
+          message: title,
+          child: Material(
+            color: Colors.transparent,
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-              color: color.withOpacity(0.26),
-              width: isTablet ? 1.3 : 1.1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: color.withOpacity(0.13),
-                blurRadius: isTablet ? 14 : 10,
-                offset: Offset(0, isTablet ? 5 : 4),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isLargeTablet
-                  ? 15
-                  : isTablet
-                  ? 13
-                  : 11,
-              vertical: isTablet ? 10 : 8,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  height: iconBoxSize,
-                  width: iconBoxSize,
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(isTablet ? 15 : 13),
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withOpacity(0.28),
-                        blurRadius: isTablet ? 9 : 7,
-                        offset: const Offset(0, 3),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(radius),
+              child: Ink(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      color.withOpacity(0.16),
+                      Colors.white,
+                      Colors.white,
+                    ],
+                    stops: const [0.0, 0.58, 1.0],
+                  ),
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(
+                    color: color.withOpacity(0.26),
+                    width: isTablet ? 1.3 : 1.1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: color.withOpacity(0.13),
+                      blurRadius: isTablet ? 14 : 10,
+                      offset: Offset(0, isTablet ? 5 : 4),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        height: iconBoxSize,
+                        width: iconBoxSize,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          icon,
+                          color: Colors.white,
+                          size: iconBoxSize - 7,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Flexible(
+                        child: Text(
+                          title.replaceAll('(No Lot)', '\n(No Lot)'),
+                          textAlign: TextAlign.center,
+                          softWrap: true,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontSize: titleFontSize,
+                            fontWeight: FontWeight.w800,
+                            color: _dashTextDark,
+                            height: 1.0,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  child: Icon(
-                    icon,
-                    color: Colors.white,
-                    size: iconSize,
-                  ),
                 ),
-                SizedBox(width: isTablet ? 12 : 10),
-                Expanded(
-                  child: Text(
-                    title,
-                    softWrap: true,
-                    style: textTheme.bodyMedium?.copyWith(
-                      // Keep every Quick Link title exactly the same size.
-                      // Long titles wrap instead of showing "...".
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: _dashTextDark,
-                      height: 1.15,
-                      letterSpacing: 0.05,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -4341,4 +4413,3 @@ double _toDouble(dynamic value) {
 
   return double.tryParse(value.toString()) ?? 0.0;
 }
-
