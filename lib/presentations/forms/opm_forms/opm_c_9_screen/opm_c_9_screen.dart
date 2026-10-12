@@ -7,30 +7,49 @@ import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/core/theme/app_theme.dart';
 import 'package:pran_rfl_erp/core/utils/enums.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
+import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_10_screen/opm_c_10_screen.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_9_screen/bloc/batch_comp_list_bloc.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_9_screen/widgets/complete_widget.dart';
 
 class OpmC9Screen extends StatelessWidget {
-  const OpmC9Screen({super.key, required this.fromName});
+  const OpmC9Screen({
+    super.key,
+    required this.fromName,
+    this.initialBatchNo,
+  });
+
   static const String routeName = "OPM-C-9-SCREEN";
   static const String routePath = "/opm_c_9_screen";
+
   final String fromName;
+  final String? initialBatchNo;
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (context) => BatchCompListBloc(getService()), //list
+          create: (context) => BatchCompListBloc(getService()),
         ),
       ],
-      child: OpmC9ScreenBody(fromName: fromName),
+      child: OpmC9ScreenBody(
+        fromName: fromName,
+        initialBatchNo: initialBatchNo,
+      ),
     );
   }
 }
 
 class OpmC9ScreenBody extends StatefulWidget {
-  const OpmC9ScreenBody({super.key, required this.fromName});
+  const OpmC9ScreenBody({
+    super.key,
+    required this.fromName,
+    this.initialBatchNo,
+  });
+
   final String fromName;
+  final String? initialBatchNo;
+
   @override
   State<OpmC9ScreenBody> createState() => _OpmC9ScreenBodyState();
 }
@@ -40,17 +59,53 @@ class _OpmC9ScreenBodyState extends State<OpmC9ScreenBody>
   late TabController _tabController;
   late UserInfoModel loggedUser;
 
+  // Prevent multiple navigation requests for the same successful completion.
+  bool _isOpeningBatchClose = false;
+
   @override
   void initState() {
+    super.initState();
     _tabController = TabController(initialIndex: 2, length: 3, vsync: this);
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-    super.initState();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  // Called ONLY from the successful BatchCompActBloc result in CompleteWidget.
+  Future<void> _openBatchCloseAfterComplete(String completedBatchNo) async {
+    if (!mounted || _isOpeningBatchClose) return;
+    _isOpeningBatchClose = true;
+
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => OpmC10Screen(
+            fromName: widget.fromName,
+            initialBatchNo: completedBatchNo.trim().isEmpty
+                ? null
+                : completedBatchNo.trim(),
+          ),
+        ),
+      );
+    } finally {
+      _isOpeningBatchClose = false;
+      if (mounted) {
+        // Refresh after returning from Batch Close.
+        context.read<BatchCompListBloc>().add(
+          GetBatchCompData(userId: loggedUser.userId),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: CommonAppBar(appBartitle: 'opm9'+widget.fromName),
+      appBar: CommonAppBar(appBartitle: 'opm9${widget.fromName}'),
       body: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15),
         child: Column(
@@ -90,7 +145,10 @@ class _OpmC9ScreenBodyState extends State<OpmC9ScreenBody>
                 children: [
                   Container(color: appTheme.green),
                   Container(color: appTheme.primary),
-                  const CompleteTab(),
+                  CompleteTab(
+                    initialBatchNo: widget.initialBatchNo,
+                    onBatchCompleted: _openBatchCloseAfterComplete,
+                  ),
                 ],
               ),
             ),
@@ -101,60 +159,16 @@ class _OpmC9ScreenBodyState extends State<OpmC9ScreenBody>
   }
 }
 
-// class CompleteTab extends StatefulWidget {
-//   const CompleteTab({super.key});
-//
-//   @override
-//   State<CompleteTab> createState() => _CompleteTabState();
-// }
-//
-// class _CompleteTabState extends State<CompleteTab> {
-//   late UserInfoModel loggedUser;
-//   @override
-//   void initState() {
-//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-//     context.read<BatchCompListBloc>().add(
-//       GetBatchCompData(userId: loggedUser.userId),
-//     );
-//     super.initState();
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Column(
-//       children: [
-//         const SizedBox(height: 15),
-//         Expanded(
-//           child: BlocBuilder<BatchCompListBloc, BatchCompListState>(
-//             builder: (context, state) {
-//               if (state.fetchStatus == RequestStatus.loading) {
-//                 return const Center(child: CircularProgressIndicator());
-//               }
-//               if (state.fetchStatus == RequestStatus.success) {
-//                 return ListView.separated(
-//                   itemBuilder: (context, index) {
-//                     var data = state.batchCompData[index];
-//                     return CompleteWidget(data: data);
-//                   },
-//                   separatorBuilder: (context, index) =>
-//                       const SizedBox(height: 10),
-//                   itemCount: state.batchCompData.length,
-//                 );
-//               }
-//               return Container();
-//             },
-//           ),
-//         ),
-//       ],
-//     );
-//   }
-// }
-
-
-
-
 class CompleteTab extends StatefulWidget {
-  const CompleteTab({super.key});
+  const CompleteTab({
+    super.key,
+    this.initialBatchNo,
+    this.onBatchCompleted,
+  });
+
+  final String? initialBatchNo;
+  // Called with the actual Batch No from the successfully completed row.
+  final Future<void> Function(String batchNo)? onBatchCompleted;
 
   @override
   State<CompleteTab> createState() => _CompleteTabState();
@@ -168,11 +182,15 @@ class _CompleteTabState extends State<CompleteTab> {
 
   @override
   void initState() {
+    super.initState();
+    final String incomingBatchNo = (widget.initialBatchNo ?? '').trim();
+    _searchController.text = incomingBatchNo;
+    _searchText = incomingBatchNo;
+
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
     context.read<BatchCompListBloc>().add(
       GetBatchCompData(userId: loggedUser.userId),
     );
-    super.initState();
   }
 
   @override
@@ -245,11 +263,8 @@ class _CompleteTabState extends State<CompleteTab> {
     return Column(
       children: [
         const SizedBox(height: 15),
-
         _buildSearchField(),
-
         const SizedBox(height: 10),
-
         Expanded(
           child: BlocBuilder<BatchCompListBloc, BatchCompListState>(
             builder: (context, state) {
@@ -261,15 +276,16 @@ class _CompleteTabState extends State<CompleteTab> {
                 final filteredList = _getFilteredList(state.batchCompData);
 
                 if (filteredList.isEmpty) {
-                  return const Center(
-                    child: Text("No data found"),
-                  );
+                  return const Center(child: Text("No data found"));
                 }
 
                 return ListView.separated(
                   itemBuilder: (context, index) {
-                    var data = filteredList[index];
-                    return CompleteWidget(data: data);
+                    final data = filteredList[index];
+                    return CompleteWidget(
+                      data: data,
+                      onCompleted: widget.onBatchCompleted,
+                    );
                   },
                   separatorBuilder: (context, index) =>
                   const SizedBox(height: 10),
@@ -278,9 +294,7 @@ class _CompleteTabState extends State<CompleteTab> {
               }
 
               if (state.fetchStatus == RequestStatus.failure) {
-                return Center(
-                  child: Text(state.error.toString()),
-                );
+                return Center(child: Text(state.error.toString()));
               }
 
               return Container();

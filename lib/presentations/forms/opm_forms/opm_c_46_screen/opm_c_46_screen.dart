@@ -1962,8 +1962,6 @@
 //   }
 // }
 
-
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1978,23 +1976,36 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_49_screen/opm_c_49_screen.dart';
 
 class OpmC46Screen extends StatelessWidget {
-  const OpmC46Screen({super.key, required this.fromName});
+  const OpmC46Screen({
+    super.key,
+    required this.fromName,
+    this.initialBatchNo,
+  });
 
   static const String routeName = "OPM-C-46-SCREEN";
   static const String routePath = "/OPM-C-46-SCREEN";
 
   final String fromName;
+  // Optional: Dashboard and other existing routes can still pass only fromName.
+  final String? initialBatchNo;
 
   @override
   Widget build(BuildContext context) {
-    return _OpmC46Body(fromName: fromName);
+    return _OpmC46Body(
+      fromName: fromName,
+      initialBatchNo: initialBatchNo,
+    );
   }
 }
 
 class _OpmC46Body extends StatefulWidget {
-  const _OpmC46Body({required this.fromName});
+  const _OpmC46Body({
+    required this.fromName,
+    this.initialBatchNo,
+  });
 
   final String fromName;
+  final String? initialBatchNo;
 
   @override
   State<_OpmC46Body> createState() => _OpmC46BodyState();
@@ -2027,6 +2038,10 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
 
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
 
+    // Set the initial search before fetching pending batches. The existing
+    // _getPendingBatchList() applies this query to the API response list.
+    // Dashboard opens this screen without initialBatchNo: search stays empty.
+    _searchController.text = widget.initialBatchNo?.trim() ?? '';
     _searchController.addListener(_onSearchChanged);
 
     _getPendingBatchList();
@@ -2351,7 +2366,17 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
       // The destination owns all of its required BlocProviders.
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => OpmC49Screen(fromName: widget.fromName),
+          builder: (_) => OpmC49Screen(
+            fromName: widget.fromName,
+            initialOrganizationId: data.organizationId,
+            initialOrganizationCode: data.organizationCode,
+            initialBatchNo: (() {
+              final releasedNo = responseData['batch_no']?.toString().trim() ?? '';
+              return releasedNo.isNotEmpty && releasedNo != '-'
+                  ? releasedNo
+                  : data.batchNo;
+            })(),
+          ),
         ),
       );
 
@@ -2920,4 +2945,5 @@ class PendingBatchModel {
     return "$day-$month-$year $hour:$minute";
   }
 }
+
 
