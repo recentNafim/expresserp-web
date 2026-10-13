@@ -38,6 +38,12 @@
 // const String _aiAssistantGifAsset =
 //     'assets/images/genie_hi_then_click.gif';
 //
+// bool _isTablet(BuildContext context) =>
+//     MediaQuery.sizeOf(context).shortestSide >= 600;
+//
+// bool _isLargeTablet(BuildContext context) =>
+//     MediaQuery.sizeOf(context).shortestSide >= 900;
+//
 // const LinearGradient _dashMainGradient = LinearGradient(
 //   begin: Alignment.topLeft,
 //   end: Alignment.bottomRight,
@@ -55,12 +61,6 @@
 //     _dashSecondary,
 //   ],
 // );
-//
-// bool _isTablet(BuildContext context) =>
-//     MediaQuery.sizeOf(context).shortestSide >= 600;
-//
-// bool _isLargeTablet(BuildContext context) =>
-//     MediaQuery.sizeOf(context).shortestSide >= 900;
 //
 // class ModulesDashboardScreen extends StatelessWidget {
 //   const ModulesDashboardScreen({super.key});
@@ -126,18 +126,26 @@
 //     _loadDashboard();
 //   }
 //
-//   Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
-//     final RenderBox button = buttonContext.findRenderObject() as RenderBox;
+//
+//   Future<void> _showAccountOptionMenu(
+//       BuildContext buttonContext,
+//       ) async {
+//     final RenderBox button =
+//     buttonContext.findRenderObject() as RenderBox;
 //
 //     final RenderBox overlay =
-//     Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+//     Overlay.of(buttonContext)
+//         .context
+//         .findRenderObject() as RenderBox;
 //
-//     final Offset buttonPosition = button.localToGlobal(
+//     final Offset buttonPosition =
+//     button.localToGlobal(
 //       Offset.zero,
 //       ancestor: overlay,
 //     );
 //
-//     final String? selected = await showMenu<String>(
+//     final String? selected =
+//     await showMenu<String>(
 //       context: buttonContext,
 //       color: appTheme.white,
 //       shape: RoundedRectangleBorder(
@@ -172,18 +180,19 @@
 //             ],
 //           ),
 //         ),
+//
 //         PopupMenuItem<String>(
-//           value: "switch",
+//           value: "notification",
 //           child: Row(
 //             children: [
 //               const Icon(
-//                 Icons.swap_horiz,
+//                 Icons.notifications,
 //                 color: _dashPrimary,
 //                 size: 22,
 //               ),
 //               const SizedBox(width: 10),
 //               Text(
-//                 "Switch",
+//                 "Notifications",
 //                 style: textTheme.bodyMedium!.copyWith(
 //                   fontWeight: FontWeight.bold,
 //                 ),
@@ -194,18 +203,110 @@
 //       ],
 //     );
 //
-//     if (!mounted || selected == null) return;
+//     if (!mounted || selected == null) {
+//       return;
+//     }
 //
-//     await Future<void>.delayed(const Duration(milliseconds: 80));
+//     await Future<void>.delayed(
+//       const Duration(milliseconds: 80),
+//     );
 //
 //     if (!mounted) return;
 //
 //     if (selected == "logout") {
-//       await _logout(switchCompany: false);
-//     } else if (selected == "switch") {
-//       await _logout(switchCompany: true);
+//       await _logout(
+//         switchCompany: false,
+//       );
+//     } else if (selected == "notification") {
+//       context.pushNamed(
+//         CompanySelectLoginScreen.routeName,
+//       );
 //     }
 //   }
+//
+//   // Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
+//   //   final RenderBox button = buttonContext.findRenderObject() as RenderBox;
+//   //
+//   //   final RenderBox overlay =
+//   //   Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+//   //
+//   //   final Offset buttonPosition = button.localToGlobal(
+//   //     Offset.zero,
+//   //     ancestor: overlay,
+//   //   );
+//   //
+//   //   final String? selected = await showMenu<String>(
+//   //     context: buttonContext,
+//   //     color: appTheme.white,
+//   //     shape: RoundedRectangleBorder(
+//   //       borderRadius: BorderRadius.circular(12),
+//   //     ),
+//   //     position: RelativeRect.fromRect(
+//   //       Rect.fromLTWH(
+//   //         buttonPosition.dx,
+//   //         buttonPosition.dy + button.size.height,
+//   //         button.size.width,
+//   //         button.size.height,
+//   //       ),
+//   //       Offset.zero & overlay.size,
+//   //     ),
+//   //     items: [
+//   //       PopupMenuItem<String>(
+//   //         value: "logout",
+//   //         child: Row(
+//   //           children: [
+//   //             const Icon(
+//   //               Icons.logout,
+//   //               color: _dashPrimary,
+//   //               size: 20,
+//   //             ),
+//   //             const SizedBox(width: 10),
+//   //             Text(
+//   //               "Logout",
+//   //               style: textTheme.bodyMedium!.copyWith(
+//   //                 fontWeight: FontWeight.bold,
+//   //               ),
+//   //             ),
+//   //           ],
+//   //         ),
+//   //       ),
+//   //       PopupMenuItem<String>(
+//   //         value: "Switch",
+//   //         child: Row(
+//   //           children: [
+//   //             const Icon(
+//   //               Icons.notifications,
+//   //               color: _dashPrimary,
+//   //               size: 22,
+//   //             ),
+//   //             const SizedBox(width: 10),
+//   //             Text(
+//   //               "Notifications",
+//   //               style: textTheme.bodyMedium!.copyWith(
+//   //                 fontWeight: FontWeight.bold,
+//   //               ),
+//   //             ),
+//   //           ],
+//   //         ),
+//   //       ),
+//   //     ],
+//   //   );
+//   //
+//   //   if (!mounted || selected == null) return;
+//   //
+//   //   await Future<void>.delayed(const Duration(milliseconds: 80));
+//   //
+//   //   if (!mounted) return;
+//   //
+//   //   if (selected == "logout") {
+//   //     await _logout(switchCompany: false);
+//   //   } else if (selected == "switch") {
+//   //     // await _logout(switchCompany: true);
+//   //     context.pushNamed(
+//   //        CompanySelectLoginScreen.routeName
+//   //     );
+//   //   }
+//   // }
 //
 //   Future<void> _logout({required bool switchCompany}) async {
 //     _goCompanySelectAfterLogout = switchCompany;
@@ -353,34 +454,22 @@
 //   }
 //
 //   Widget _buildDashboardSection() {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
-//     final double placeholderHeight = isLargeTablet
-//         ? 235
-//         : isTablet
-//         ? 220
-//         : 185;
-//
 //     if (_isDashboardLoading) {
-//       return SizedBox(
-//         height: placeholderHeight,
-//         child: const Center(child: CircularProgressIndicator()),
+//       return const SizedBox(
+//         height: 185,
+//         child: Center(child: CircularProgressIndicator()),
 //       );
 //     }
 //
 //     if (_dashboardError != null) {
 //       return SizedBox(
-//         height: placeholderHeight,
+//         height: 185,
 //         child: Padding(
-//           padding: EdgeInsets.all(isTablet ? 20 : 16),
+//           padding: const EdgeInsets.all(16),
 //           child: Center(
 //             child: Text(
 //               _dashboardError!,
 //               textAlign: TextAlign.center,
-//               style: textTheme.bodyMedium?.copyWith(
-//                 fontSize: isTablet ? 15 : null,
-//               ),
 //             ),
 //           ),
 //         ),
@@ -391,18 +480,9 @@
 //       return const SizedBox.shrink();
 //     }
 //
-//     final screenHeight = MediaQuery.sizeOf(context).height;
-//     final double carouselHeight = isLargeTablet
-//         ? 235
-//         : isTablet
-//         ? 220
-//         : (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
-//
-//     final double viewportFraction = isLargeTablet
-//         ? 0.86
-//         : isTablet
-//         ? 0.92
-//         : 1.0;
+//     final screenHeight = MediaQuery.of(context).size.height;
+//     final double carouselHeight =
+//     (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
 //
 //     return Column(
 //       mainAxisSize: MainAxisSize.min,
@@ -425,9 +505,9 @@
 //           },
 //           options: CarouselOptions(
 //             height: carouselHeight,
-//             viewportFraction: viewportFraction,
-//             padEnds: isTablet,
-//             enlargeCenterPage: isTablet && _cards.length > 1,
+//             viewportFraction: 1.0,
+//             padEnds: false,
+//             enlargeCenterPage: false,
 //             autoPlay: _cards.length > 1,
 //             autoPlayInterval: const Duration(seconds: 4),
 //             autoPlayAnimationDuration: const Duration(milliseconds: 700),
@@ -440,7 +520,7 @@
 //             },
 //           ),
 //         ),
-//         SizedBox(height: isTablet ? 12 : 8),
+//         const SizedBox(height: 8),
 //         if (_cards.length > 1)
 //           Row(
 //             mainAxisAlignment: MainAxisAlignment.center,
@@ -451,11 +531,9 @@
 //
 //                 return AnimatedContainer(
 //                   duration: const Duration(milliseconds: 250),
-//                   margin: EdgeInsets.symmetric(horizontal: isTablet ? 5 : 4),
-//                   height: isTablet ? 8 : 7,
-//                   width: isActive
-//                       ? (isTablet ? 26 : 20)
-//                       : (isTablet ? 8 : 7),
+//                   margin: const EdgeInsets.symmetric(horizontal: 4),
+//                   height: 7,
+//                   width: isActive ? 20 : 7,
 //                   decoration: BoxDecoration(
 //                     color: isActive
 //                         ? _dashPrimary
@@ -470,401 +548,52 @@
 //     );
 //   }
 //
-//
-//   List<_QuickLinkItem> _getQuickLinks() {
-//     return const [
-//       // 1) Firm Plan
-//       _QuickLinkItem(
-//         title: 'Firm Plan',
-//         routeName: 'OPM-C-40-SCREEN',
-//         icon: Icons.precision_manufacturing_outlined,
-//         color: Color(0xFF0EA5E9),
-//       ),
-//
-//       // 2) Convert FPO to Batch
-//       _QuickLinkItem(
-//         title: 'Convert FPO to Batch',
-//         routeName: 'OPM-C-42-SCREEN',
-//         icon: Icons.settings_suggest_outlined,
-//         color: Color(0xFF0891B2),
-//       ),
-//
-//       // 3) Create Batch (General)
-//       _QuickLinkItem(
-//         title: 'Create Batch (General)',
-//         routeName: 'OPM-C-51-SCREEN',
-//         icon: Icons.add_box_outlined,
-//         color: Color(0xFF2563EB),
-//       ),
-//
-//       // 4) Batch Ingredient Change
-//       _QuickLinkItem(
-//         title: 'Batch Ingredient Change',
-//         routeName: 'OPM-C-36-SCREEN',
-//         icon: Icons.science_outlined,
-//         color: Color(0xFF7C3AED),
-//       ),
-//
-//       // 5) Batch Release
-//       _QuickLinkItem(
-//         title: 'Batch Release',
-//         routeName: 'OPM-C-46-SCREEN',
-//         icon: Icons.play_circle_outline_rounded,
-//         color: Color(0xFF16A34A),
-//       ),
-//
-//       // 6) New Production(No Lot)
-//       _QuickLinkItem(
-//         title: 'New Production(No Lot)',
-//         routeName: 'OPM-C-49-SCREEN',
-//         icon: Icons.factory_outlined,
-//         color: Color(0xFF2563EB),
-//       ),
-//
-//       // 7) Batch Complete
-//       _QuickLinkItem(
-//         title: 'Batch Complete',
-//         routeName: 'OPM-C-9-SCREEN',
-//         icon: Icons.task_alt_outlined,
-//         color: Color(0xFF059669),
-//       ),
-//
-//       // 8) Batch Close
-//       _QuickLinkItem(
-//         title: 'Batch Close',
-//         routeName: 'OPM-C-10-SCREEN',
-//         icon: Icons.lock_outline_rounded,
-//         color: Color(0xFFDC2626),
-//       ),
-//
-//       // 9) GRN Receive (Multiple)
-//       _QuickLinkItem(
-//         title: 'GRN Receive (Multiple)',
-//         routeName: 'PO-C-8-SCREEN',
-//         icon: Icons.receipt_long_outlined,
-//         color: Color(0xFF7C3AED),
-//       ),
-//
-//       // 10) GRN Accept (Multiple)
-//       _QuickLinkItem(
-//         title: 'GRN Accept (Multiple)',
-//         routeName: 'PO-C-9-SCREEN',
-//         icon: Icons.shopping_bag_outlined,
-//         color: Color(0xFF9333EA),
-//       ),
-//
-//       // 11) GRN Delivery Multiple(No Lot)
-//       _QuickLinkItem(
-//         title: 'GRN Delivery Multiple(No Lot)',
-//         routeName: 'PO-C-11-SCREEN',
-//         icon: Icons.local_shipping_outlined,
-//         color: Color(0xFFDC2626),
-//       ),
-//     ];
-//   }
-//
-//
-//   // Each group lays out all its cards at once. There is no independent
-//   // horizontal or vertical scrolling inside Quick Links.
-//   Widget _buildQuickLinkGroup({
-//     required String title,
-//     required IconData sectionIcon,
-//     required List<_QuickLinkItem> items,
-//     required double availableWidth,
-//     required double horizontalPadding,
-//   }) {
-//     final bool isTablet = _isTablet(context);
-//     // Tight gaps between square cards, with a little room for their shadows.
-//     final double spacing = isTablet ? 8 : 6;
-//     final double contentWidth = availableWidth - (horizontalPadding * 2);
-//
-//     // Smaller squares, NOT bigger ones: phones use 3 cards per row
-//     // instead of 2. Increase columns on wide screens to keep cards compact.
-//     final int columns = availableWidth >= 1200
-//         ? 9
-//         : availableWidth >= 900
-//         ? 7
-//         : availableWidth >= 650
-//         ? 5
-//         : availableWidth >= 460
-//         ? 4
-//         : 3;
-//     final double itemWidth =
-//         (contentWidth - (spacing * (columns - 1))) / columns;
-//     final double itemHeight = itemWidth; // True 1:1, smaller square cards.
-//
-//     return Padding(
-//       padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-//       child: Column(
-//         crossAxisAlignment: CrossAxisAlignment.start,
-//         children: [
-//           Row(
-//             children: [
-//               Icon(sectionIcon, color: _dashPrimary, size: isTablet ? 21 : 19),
-//               const SizedBox(width: 8),
-//               Text(
-//                 title,
-//                 style: textTheme.titleSmall?.copyWith(
-//                   color: _dashTextDark,
-//                   fontSize: isTablet ? 16 : 14,
-//                   fontWeight: FontWeight.w800,
-//                 ),
-//               ),
-//             ],
-//           ),
-//           SizedBox(height: isTablet ? 10 : 8),
-//           Wrap(
-//             spacing: spacing,
-//             runSpacing: spacing,
-//             children: [
-//               for (final item in items)
-//                 SizedBox(
-//                   width: itemWidth,
-//                   height: itemHeight,
-//                   child: _QuickLinkCard(
-//                     title: item.title,
-//                     icon: item.icon,
-//                     color: item.color,
-//                     onTap: () {
-//                       context.pushNamed(item.routeName, extra: item.title);
-//                     },
-//                   ),
-//                 ),
-//             ],
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-//
-//   Widget _buildQuickLinks() {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//     final List<_QuickLinkItem> quickLinks = _getQuickLinks();
-//
-//     // Keep the original menu order, route names, icons and colors.
-//     const productionRoutes = <String>{
-//       'OPM-C-40-SCREEN', // Firm Plan
-//       'OPM-C-42-SCREEN', // Convert FPO to Batch
-//       'OPM-C-51-SCREEN', // Create Batch (General)
-//       'OPM-C-36-SCREEN', // Batch Ingredient Change
-//       'OPM-C-46-SCREEN', // Batch Release
-//       'OPM-C-49-SCREEN', // New Production (No Lot)
-//       'OPM-C-9-SCREEN',  // Batch Complete
-//       'OPM-C-10-SCREEN', // Batch Close
-//     };
-//
-//     final productionLinks = quickLinks
-//         .where((item) => productionRoutes.contains(item.routeName))
-//         .toList();
-//     final otherLinks = quickLinks
-//         .where((item) => !productionRoutes.contains(item.routeName))
-//         .toList();
-//
-//     return LayoutBuilder(
-//       builder: (context, constraints) {
-//         final double width = constraints.maxWidth;
-//         // Reduce blank space at the left and right of Quick Links.
-//         final double horizontalPadding = width >= 950
-//             ? 14
-//             : width >= 650
-//             ? 10
-//             : 6;
-//
-//         return Padding(
-//           padding: EdgeInsets.only(
-//             top: isTablet ? 14 : 10,
-//             bottom: isTablet ? 14 : 10,
-//           ),
-//           child: Column(
-//             crossAxisAlignment: CrossAxisAlignment.start,
-//             children: [
-//               Padding(
-//                 padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-//                 child: Row(
-//                   children: [
-//                     Container(
-//                       height: isTablet ? 34 : 30,
-//                       width: isTablet ? 34 : 30,
-//                       decoration: BoxDecoration(
-//                         color: _dashPrimary.withOpacity(0.12),
-//                         borderRadius: BorderRadius.circular(9),
-//                       ),
-//                       child: Icon(
-//                         Icons.bolt_rounded,
-//                         color: _dashPrimary,
-//                         size: isTablet ? 21 : 18,
-//                       ),
-//                     ),
-//                     SizedBox(width: isTablet ? 10 : 8),
-//                     Text(
-//                       'Quick Links',
-//                       style: textTheme.titleMedium?.copyWith(
-//                         color: _dashTextDark,
-//                         fontSize: isLargeTablet
-//                             ? 18
-//                             : isTablet
-//                             ? 16
-//                             : 14,
-//                         fontWeight: FontWeight.w800,
-//                       ),
-//                     ),
-//                   ],
-//                 ),
-//               ),
-//               SizedBox(height: isTablet ? 14 : 12),
-//               _buildQuickLinkGroup(
-//                 title: 'Production',
-//                 sectionIcon: Icons.factory_outlined,
-//                 items: productionLinks,
-//                 availableWidth: width,
-//                 horizontalPadding: horizontalPadding,
-//               ),
-//               SizedBox(height: isTablet ? 18 : 14),
-//               _buildQuickLinkGroup(
-//                 title: 'PO',
-//                 sectionIcon: Icons.grid_view_rounded,
-//                 items: otherLinks,
-//                 availableWidth: width,
-//                 horizontalPadding: horizontalPadding,
-//               ),
-//             ],
-//           ),
-//         );
-//       },
-//     );
-//   }
-//
-//   Widget _buildAllModulesTitle() {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
-//     return Padding(
-//       padding: EdgeInsets.fromLTRB(
-//         isLargeTablet
-//             ? 28
-//             : isTablet
-//             ? 20
-//             : 12,
-//         0,
-//         isLargeTablet
-//             ? 28
-//             : isTablet
-//             ? 20
-//             : 12,
-//         0,
-//       ),
-//       child: Row(
-//         children: [
-//           Icon(
-//             Icons.grid_view_rounded,
-//             color: _dashPrimary,
-//             size: isTablet ? 21 : 18,
-//           ),
-//           SizedBox(width: isTablet ? 9 : 7),
-//           Text(
-//             'All Modules',
-//             style: textTheme.titleMedium?.copyWith(
-//               color: _dashTextDark,
-//               fontSize: isLargeTablet
-//                   ? 18
-//                   : isTablet
-//                   ? 16
-//                   : 14,
-//               fontWeight: FontWeight.w800,
-//             ),
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-//
-//
 //   Widget _buildModuleGrid(List<dynamic> menuItems) {
-//     final bool isTablet = _isTablet(context);
-//
 //     if (menuItems.isEmpty) {
-//       return Padding(
-//         padding: EdgeInsets.symmetric(
-//           horizontal: isTablet ? 24 : 12,
-//           vertical: isTablet ? 12 : 8,
-//         ),
-//         child: Container(
-//           padding: EdgeInsets.all(isTablet ? 22 : 16),
-//           decoration: BoxDecoration(
-//             color: _dashModuleBg,
-//             borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
-//             border: Border.all(
-//               color: _dashBorder,
+//       return ListView(
+//         physics: const AlwaysScrollableScrollPhysics(),
+//         padding: const EdgeInsets.symmetric(horizontal: 12),
+//         children: [
+//           Container(
+//             padding: const EdgeInsets.all(16),
+//             decoration: BoxDecoration(
+//               color: _dashModuleBg,
+//               borderRadius: BorderRadius.circular(14),
+//               border: Border.all(
+//                 color: _dashBorder,
+//               ),
 //             ),
-//           ),
-//           child: Center(
-//             child: Text(
-//               "No module found",
-//               style: textTheme.bodyMedium?.copyWith(
-//                 fontSize: isTablet ? 15 : null,
-//                 fontWeight: FontWeight.w600,
+//             child: Center(
+//               child: Text(
+//                 "No module found",
+//                 style: textTheme.bodyMedium,
 //               ),
 //             ),
 //           ),
-//         ),
+//         ],
 //       );
 //     }
 //
-//     return LayoutBuilder(
-//       builder: (context, constraints) {
-//         final double width = constraints.maxWidth;
+//     return GridView.builder(
+//       padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
+//       physics: const AlwaysScrollableScrollPhysics(),
+//       itemCount: menuItems.length,
+//       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+//         crossAxisCount: 3,
+//         crossAxisSpacing: 10,
+//         mainAxisSpacing: 10,
+//         childAspectRatio: 0.82,
+//       ),
+//       itemBuilder: (context, index) {
+//         final item = menuItems[index];
+//         final moduleName = (item.moduleName ?? "").toString();
 //
-//         final int crossAxisCount = width >= 1200
-//             ? 6
-//             : width >= 950
-//             ? 5
-//             : width >= 650
-//             ? 4
-//             : 3;
-//
-//         final double horizontalPadding = width >= 950
-//             ? 28
-//             : width >= 650
-//             ? 20
-//             : 12;
-//
-//         final double spacing = width >= 650 ? 16 : 10;
-//
-//         final double childAspectRatio = width >= 950
-//             ? 1.12
-//             : width >= 650
-//             ? 1.05
-//             : 0.82;
-//
-//         return GridView.builder(
-//           shrinkWrap: true,
-//           physics: const NeverScrollableScrollPhysics(),
-//           padding: EdgeInsets.fromLTRB(
-//             horizontalPadding,
-//             isTablet ? 14 : 8,
-//             horizontalPadding,
-//             isTablet ? 18 : 14,
-//           ),
-//           itemCount: menuItems.length,
-//           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-//             crossAxisCount: crossAxisCount,
-//             crossAxisSpacing: spacing,
-//             mainAxisSpacing: spacing,
-//             childAspectRatio: childAspectRatio,
-//           ),
-//           itemBuilder: (context, index) {
-//             final item = menuItems[index];
-//             final moduleName = (item.moduleName ?? "").toString();
-//
-//             return _ModuleGridCard(
-//               title: moduleName,
-//               onTap: () {
-//                 context.pushNamed(
-//                   ModuleScreen.routeName,
-//                   extra: moduleName,
-//                 );
-//               },
+//         return _ModuleGridCard(
+//           title: moduleName,
+//           onTap: () {
+//             context.pushNamed(
+//               ModuleScreen.routeName,
+//               extra: moduleName,
 //             );
 //           },
 //         );
@@ -872,32 +601,24 @@
 //     );
 //   }
 //
-//
 //   Widget _buildMainBody(List<dynamic> menuItems) {
 //     final bool showDashboardArea =
 //         _isDashboardLoading || _dashboardError != null || _cards.isNotEmpty;
 //
-//     return RefreshIndicator(
-//       onRefresh: _loadDashboard,
-//       child: ListView(
-//         physics: const AlwaysScrollableScrollPhysics(),
-//         padding: EdgeInsets.zero,
-//         children: [
-//           if (showDashboardArea) ...[
-//             SizedBox(height: _isTablet(context) ? 14 : 8),
-//             _buildDashboardSection(),
-//             SizedBox(height: _isTablet(context) ? 8 : 4),
-//           ],
-//
-//           // Quick Links above All Modules.
-//           _buildQuickLinks(),
-//
-//           // All Modules.
-//           _buildAllModulesTitle(),
-//           SizedBox(height: _isTablet(context) ? 6 : 2),
-//           _buildModuleGrid(menuItems),
+//     return Column(
+//       children: [
+//         if (showDashboardArea) ...[
+//           const SizedBox(height: 8),
+//           _buildDashboardSection(),
+//           const SizedBox(height: 10),
 //         ],
-//       ),
+//         Expanded(
+//           child: RefreshIndicator(
+//             onRefresh: _loadDashboard,
+//             child: _buildModuleGrid(menuItems),
+//           ),
+//         ),
+//       ],
 //     );
 //   }
 //
@@ -911,7 +632,7 @@
 //         ? 140
 //         : 130;
 //
-//     // Move the Genie a little higher than the default FAB position.
+//     // Keep the Genie slightly above the bottom navigation bar.
 //     final double moveUp = isLargeTablet
 //         ? 30
 //         : isTablet
@@ -919,7 +640,8 @@
 //         : 22;
 //
 //     return Transform.translate(
-//       offset: Offset(0, -moveUp),
+//       // Move the FAB 40 px lower than its previous position.
+//       offset: Offset(0, 50 - moveUp),
 //       child: Semantics(
 //         button: true,
 //         label: 'Open AI Assistant',
@@ -974,33 +696,6 @@
 //
 //   @override
 //   Widget build(BuildContext context) {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
-//     final double headerPadding = isLargeTablet
-//         ? 20
-//         : isTablet
-//         ? 16
-//         : 8;
-//
-//     final double avatarSize = isLargeTablet
-//         ? 100
-//         : isTablet
-//         ? 92
-//         : 80;
-//
-//     final double nameFontSize = isLargeTablet
-//         ? 19
-//         : isTablet
-//         ? 17
-//         : 14;
-//
-//     final double detailFontSize = isLargeTablet
-//         ? 15
-//         : isTablet
-//         ? 14
-//         : 14;
-//
 //     return Scaffold(
 //       backgroundColor: _dashBg,
 //       floatingActionButton: _buildAiFloatingButton(),
@@ -1015,35 +710,35 @@
 //                 bottomRight: Radius.circular(20),
 //               ),
 //             ),
-//             padding: EdgeInsets.all(headerPadding),
+//             padding: const EdgeInsets.all(8),
 //             child: Column(
 //               children: [
 //                 SizedBox(height: MediaQuery.of(context).viewPadding.top),
 //                 Row(
-//                   crossAxisAlignment: CrossAxisAlignment.center,
+//                   crossAxisAlignment: CrossAxisAlignment.start,
 //                   children: [
 //                     GestureDetector(
 //                       onTap: () {
 //                         context.pushNamed(UserProfileScreen.routeName);
 //                       },
 //                       child: Container(
-//                         height: avatarSize,
-//                         width: avatarSize,
-//                         padding: EdgeInsets.all(isTablet ? 6 : 5),
+//                         height: 80,
+//                         width: 80,
+//                         padding: const EdgeInsets.all(5),
 //                         decoration: BoxDecoration(
 //                           border: Border.all(
 //                             color: appTheme.white,
-//                             width: isTablet ? 2.5 : 2,
+//                             width: 2,
 //                           ),
 //                           image: DecorationImage(
-//                             fit: BoxFit.cover,
+//                             fit: BoxFit.fill,
 //                             image: AssetImage(ImageConstant.malePlaceholder),
 //                           ),
 //                           shape: BoxShape.circle,
 //                         ),
 //                       ),
 //                     ),
-//                     SizedBox(width: isTablet ? 18 : 10),
+//                     const SizedBox(width: 10),
 //                     Expanded(
 //                       child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
 //                         builder: (context, state) {
@@ -1056,40 +751,25 @@
 //                                   children: [
 //                                     Text(
 //                                       state.userInfoModel?.userName ?? "",
-//                                       maxLines: 1,
-//                                       overflow: TextOverflow.ellipsis,
 //                                       style: textTheme.bodyMedium!.copyWith(
 //                                         color: appTheme.white,
-//                                         fontSize: nameFontSize,
-//                                         fontWeight: FontWeight.w800,
 //                                       ),
 //                                     ),
-//                                     SizedBox(height: isTablet ? 5 : 2),
 //                                     Text(
 //                                       "ID: ${state.userInfoModel?.userId ?? ""}",
-//                                       maxLines: 1,
-//                                       overflow: TextOverflow.ellipsis,
 //                                       style: textTheme.bodyMedium!.copyWith(
-//                                         color: appTheme.white.withOpacity(0.95),
-//                                         fontSize: detailFontSize,
-//                                         fontWeight: FontWeight.w500,
+//                                         color: appTheme.white,
 //                                       ),
 //                                     ),
-//                                     SizedBox(height: isTablet ? 4 : 1),
 //                                     Text(
 //                                       "Company: ${state.companyModel?.comName ?? ""}",
-//                                       maxLines: 1,
-//                                       overflow: TextOverflow.ellipsis,
 //                                       style: textTheme.bodyMedium!.copyWith(
-//                                         color: appTheme.white.withOpacity(0.95),
-//                                         fontSize: detailFontSize,
-//                                         fontWeight: FontWeight.w500,
+//                                         color: appTheme.white,
 //                                       ),
 //                                     ),
 //                                   ],
 //                                 ),
 //                               ),
-//                               SizedBox(width: isTablet ? 12 : 4),
 //                               BlocConsumer<LoginBloc, LoginState>(
 //                                 listener: (context, state) {
 //                                   if (state is LoginInitial) {
@@ -1108,15 +788,12 @@
 //                                 },
 //                                 builder: (context, state) {
 //                                   if (state is LoginLoading) {
-//                                     return SizedBox(
-//                                       height: isTablet ? 46 : 36,
-//                                       width: isTablet ? 46 : 36,
+//                                     return const SizedBox(
+//                                       height: 36,
+//                                       width: 36,
 //                                       child: Padding(
-//                                         padding: EdgeInsets.all(
-//                                           isTablet ? 9 : 7,
-//                                         ),
-//                                         child:
-//                                         const CircularProgressIndicator(
+//                                         padding: EdgeInsets.all(7),
+//                                         child: CircularProgressIndicator(
 //                                           strokeWidth: 2,
 //                                           color: Colors.white,
 //                                         ),
@@ -1128,23 +805,15 @@
 //                                     builder: (buttonContext) {
 //                                       return IconButton(
 //                                         tooltip: "Options",
-//                                         constraints: BoxConstraints(
-//                                           minWidth: isTablet ? 52 : 44,
-//                                           minHeight: isTablet ? 52 : 44,
-//                                         ),
 //                                         onPressed: () async {
 //                                           await _showAccountOptionMenu(
 //                                             buttonContext,
 //                                           );
 //                                         },
 //                                         icon: Icon(
-//                                           Icons.more_vert_rounded,
+//                                           Icons.more_vert,
 //                                           color: appTheme.white,
-//                                           size: isLargeTablet
-//                                               ? 38
-//                                               : isTablet
-//                                               ? 34
-//                                               : 32,
+//                                           size: 32,
 //                                         ),
 //                                       );
 //                                     },
@@ -1166,9 +835,7 @@
 //               builder: (context, state) {
 //                 final menuItems = state is UserMenuSuccess
 //                     ? state.menuItems
-//                     .where(
-//                       (e) => (e.moduleName ?? "").trim().isNotEmpty,
-//                 )
+//                     .where((e) => (e.moduleName ?? "").trim().isNotEmpty)
 //                     .toList()
 //                     : [];
 //
@@ -1179,11 +846,7 @@
 //         ],
 //       ),
 //       bottomNavigationBar: Container(
-//         height: isLargeTablet
-//             ? 44
-//             : isTablet
-//             ? 40
-//             : 30,
+//         height: 30,
 //         decoration: const BoxDecoration(
 //           gradient: LinearGradient(
 //             begin: Alignment.centerLeft,
@@ -1205,11 +868,9 @@
 //               "Version:",
 //               style: textTheme.bodyMedium!.copyWith(
 //                 color: appTheme.white,
-//                 fontSize: isTablet ? 13.5 : null,
-//                 fontWeight: FontWeight.w600,
 //               ),
 //             ),
-//             SizedBox(width: isTablet ? 12 : 10),
+//             const SizedBox(width: 10),
 //             BlocBuilder<AppInfoCubitCubit, String?>(
 //               builder: (context, state) {
 //                 if (state != null) {
@@ -1217,8 +878,6 @@
 //                     state,
 //                     style: textTheme.bodyMedium!.copyWith(
 //                       color: appTheme.white,
-//                       fontSize: isTablet ? 13.5 : null,
-//                       fontWeight: FontWeight.w600,
 //                     ),
 //                   );
 //                 }
@@ -1229,134 +888,6 @@
 //           ],
 //         ),
 //       ),
-//     );
-//   }
-// }
-//
-//
-// class _QuickLinkItem {
-//   const _QuickLinkItem({
-//     required this.title,
-//     required this.routeName,
-//     required this.icon,
-//     required this.color,
-//   });
-//
-//   final String title;
-//   final String routeName;
-//   final IconData icon;
-//   final Color color;
-// }
-//
-//
-//
-// class _QuickLinkCard extends StatelessWidget {
-//   const _QuickLinkCard({
-//     required this.title,
-//     required this.icon,
-//     required this.color,
-//     required this.onTap,
-//   });
-//
-//   final String title;
-//   final IconData icon;
-//   final Color color;
-//   final VoidCallback onTap;
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final bool isTablet = _isTablet(context);
-//     final double radius = isTablet ? 13 : 11;
-//
-//     return LayoutBuilder(
-//       builder: (context, constraints) {
-//         final double width = constraints.maxWidth;
-//         // Compact 1:1 card: the title keeps one uniform font size
-//         // across every Quick Link on the same screen.
-//         final double iconBoxSize = width < 105
-//             ? 32
-//             : width < 115
-//             ? 36
-//             : width < 140
-//             ? 40
-//             : 44;
-//         final double titleFontSize = width < 105 ? 14 : 16;
-//
-//         return Tooltip(
-//           message: title,
-//           child: Material(
-//             color: Colors.transparent,
-//             borderRadius: BorderRadius.circular(radius),
-//             child: InkWell(
-//               onTap: onTap,
-//               borderRadius: BorderRadius.circular(radius),
-//               child: Ink(
-//                 decoration: BoxDecoration(
-//                   gradient: LinearGradient(
-//                     begin: Alignment.topLeft,
-//                     end: Alignment.bottomRight,
-//                     colors: [
-//                       color.withOpacity(0.16),
-//                       Colors.white,
-//                       Colors.white,
-//                     ],
-//                     stops: const [0.0, 0.58, 1.0],
-//                   ),
-//                   borderRadius: BorderRadius.circular(radius),
-//                   border: Border.all(
-//                     color: color.withOpacity(0.26),
-//                     width: isTablet ? 1.3 : 1.1,
-//                   ),
-//                   boxShadow: [
-//                     BoxShadow(
-//                       color: color.withOpacity(0.13),
-//                       blurRadius: isTablet ? 14 : 10,
-//                       offset: Offset(0, isTablet ? 5 : 4),
-//                     ),
-//                   ],
-//                 ),
-//                 child: Padding(
-//                   padding: const EdgeInsets.all(3),
-//                   child: Column(
-//                     mainAxisAlignment: MainAxisAlignment.center,
-//                     children: [
-//                       Container(
-//                         height: iconBoxSize,
-//                         width: iconBoxSize,
-//                         decoration: BoxDecoration(
-//                           color: color,
-//                           borderRadius: BorderRadius.circular(10),
-//                         ),
-//                         child: Icon(
-//                           icon,
-//                           color: Colors.white,
-//                           size: iconBoxSize - 7,
-//                         ),
-//                       ),
-//                       const SizedBox(height: 2),
-//                       Flexible(
-//                         child: Text(
-//                           title.replaceAll('(No Lot)', '\n(No Lot)'),
-//                           textAlign: TextAlign.center,
-//                           softWrap: true,
-//                           maxLines: 4,
-//                           overflow: TextOverflow.ellipsis,
-//                           style: textTheme.bodyMedium?.copyWith(
-//                             fontSize: titleFontSize,
-//                             fontWeight: FontWeight.w800,
-//                             color: _dashTextDark,
-//                             height: 1.0,
-//                           ),
-//                         ),
-//                       ),
-//                     ],
-//                   ),
-//                 ),
-//               ),
-//             ),
-//           ),
-//         );
-//       },
 //     );
 //   }
 // }
@@ -1448,59 +979,29 @@
 //
 //   @override
 //   Widget build(BuildContext context) {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
 //     final iconData = _iconForTitle(title);
 //     final iconColor = _iconBgColor(title);
 //
-//     final double radius = isLargeTablet
-//         ? 22
-//         : isTablet
-//         ? 19
-//         : 16;
-//
-//     final double iconContainerSize = isLargeTablet
-//         ? 68
-//         : isTablet
-//         ? 60
-//         : 46;
-//
-//     final double iconSize = isLargeTablet
-//         ? 34
-//         : isTablet
-//         ? 30
-//         : 24;
-//
-//     final double fontSize = isLargeTablet
-//         ? 15.5
-//         : isTablet
-//         ? 14.5
-//         : 12;
-//
 //     return Material(
 //       color: Colors.transparent,
-//       borderRadius: BorderRadius.circular(radius),
+//       borderRadius: BorderRadius.circular(16),
 //       child: InkWell(
-//         borderRadius: BorderRadius.circular(radius),
+//         borderRadius: BorderRadius.circular(16),
 //         onTap: onTap,
 //         child: Container(
-//           padding: EdgeInsets.symmetric(
-//             horizontal: isTablet ? 12 : 6,
-//             vertical: isTablet ? 14 : 8,
-//           ),
+//           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
 //           decoration: BoxDecoration(
 //             color: _dashModuleBg,
-//             borderRadius: BorderRadius.circular(radius),
+//             borderRadius: BorderRadius.circular(16),
 //             border: Border.all(
 //               color: _dashBorder,
-//               width: isTablet ? 1.4 : 1.2,
+//               width: 1.2,
 //             ),
 //             boxShadow: [
 //               BoxShadow(
-//                 color: _dashPrimary.withOpacity(0.09),
-//                 blurRadius: isTablet ? 16 : 12,
-//                 offset: Offset(0, isTablet ? 6 : 4),
+//                 color: _dashPrimary.withOpacity(0.08),
+//                 blurRadius: 12,
+//                 offset: const Offset(0, 4),
 //               ),
 //             ],
 //           ),
@@ -1508,26 +1009,26 @@
 //             mainAxisAlignment: MainAxisAlignment.center,
 //             children: [
 //               Container(
-//                 height: iconContainerSize,
-//                 width: iconContainerSize,
+//                 height: 46,
+//                 width: 46,
 //                 decoration: BoxDecoration(
 //                   color: iconColor,
 //                   shape: BoxShape.circle,
 //                   boxShadow: [
 //                     BoxShadow(
-//                       color: iconColor.withOpacity(0.24),
-//                       blurRadius: isTablet ? 10 : 7,
-//                       offset: Offset(0, isTablet ? 4 : 3),
+//                       color: iconColor.withOpacity(0.22),
+//                       blurRadius: 7,
+//                       offset: const Offset(0, 3),
 //                     ),
 //                   ],
 //                 ),
 //                 child: Icon(
 //                   iconData,
 //                   color: Colors.white,
-//                   size: iconSize,
+//                   size: 24,
 //                 ),
 //               ),
-//               SizedBox(height: isTablet ? 11 : 7),
+//               const SizedBox(height: 7),
 //               Flexible(
 //                 child: Text(
 //                   title,
@@ -1535,11 +1036,10 @@
 //                   textAlign: TextAlign.center,
 //                   overflow: TextOverflow.ellipsis,
 //                   style: textTheme.bodySmall!.copyWith(
-//                     fontSize: fontSize,
+//                     fontSize: 12,
 //                     fontWeight: FontWeight.w800,
 //                     color: _dashTextDark,
-//                     height: isTablet ? 1.22 : 1.15,
-//                     letterSpacing: isTablet ? 0.1 : 0,
+//                     height: 1.15,
 //                   ),
 //                 ),
 //               ),
@@ -1773,19 +1273,7 @@
 //     return buffer.toString().split('').reversed.join();
 //   }
 //
-//   Widget _valueRows(
-//       BuildContext context,
-//       List<MapEntry<String, dynamic>> visibleEntries,
-//       ) {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
-//     final double fontSize = isLargeTablet
-//         ? 15
-//         : isTablet
-//         ? 14
-//         : 12;
-//
+//   Widget _valueRows(List<MapEntry<String, dynamic>> visibleEntries) {
 //     return Column(
 //       mainAxisAlignment: MainAxisAlignment.center,
 //       children: List.generate(
@@ -1794,7 +1282,7 @@
 //           final entry = visibleEntries[index];
 //
 //           return Padding(
-//             padding: EdgeInsets.symmetric(vertical: isTablet ? 5 : 3),
+//             padding: const EdgeInsets.symmetric(vertical: 3),
 //             child: Row(
 //               children: [
 //                 Expanded(
@@ -1803,18 +1291,18 @@
 //                     maxLines: 1,
 //                     overflow: TextOverflow.ellipsis,
 //                     style: textTheme.bodySmall!.copyWith(
-//                       fontSize: fontSize,
-//                       fontWeight: FontWeight.w700,
+//                       fontSize: 12,
+//                       fontWeight: FontWeight.bold,
 //                       color: _dashTextDark,
 //                     ),
 //                   ),
 //                 ),
-//                 SizedBox(width: isTablet ? 14 : 8),
+//                 const SizedBox(width: 8),
 //                 Text(
 //                   _formatValue(entry.value),
 //                   style: textTheme.bodySmall!.copyWith(
-//                     fontSize: fontSize,
-//                     fontWeight: FontWeight.w800,
+//                     fontSize: 12,
+//                     fontWeight: FontWeight.bold,
 //                     color: _dashTextDark,
 //                   ),
 //                 ),
@@ -1828,9 +1316,6 @@
 //
 //   @override
 //   Widget build(BuildContext context) {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
 //     final complete = _readDouble(data['Complete %']);
 //     final pending = _readDouble(data['Pending %']);
 //     final showChart = lable == "Task Status" && (complete + pending) > 0;
@@ -1838,85 +1323,66 @@
 //     final visibleEntries =
 //     data.entries.where((e) => !_isPercentKey(e.key)).toList();
 //
-//     final double outerRadius = isTablet ? 18 : 12;
-//     final double innerRadius = isTablet ? 15 : 10;
-//
 //     return SizedBox(
 //       height: height,
 //       width: double.infinity,
 //       child: Padding(
-//         padding: EdgeInsets.symmetric(horizontal: isTablet ? 12 : 10),
+//         padding: const EdgeInsets.symmetric(horizontal: 10),
 //         child: Material(
-//           borderRadius: BorderRadius.circular(outerRadius),
-//           elevation: isTablet ? 6 : 10,
+//           borderRadius: BorderRadius.circular(12),
+//           elevation: 10,
 //           clipBehavior: Clip.antiAlias,
-//           child: InkWell(
+//           child: GestureDetector(
 //             onTap: onTap,
-//             borderRadius: BorderRadius.circular(outerRadius),
 //             child: Container(
-//               padding: EdgeInsets.all(isTablet ? 6 : 5),
+//               padding: const EdgeInsets.all(5),
 //               decoration: BoxDecoration(
-//                 color: _dashPrimary.withOpacity(0.12),
-//                 borderRadius: BorderRadius.circular(outerRadius),
+//                 color: _dashPrimary.withOpacity(0.14),
+//                 borderRadius: BorderRadius.circular(12),
 //               ),
 //               child: Container(
 //                 decoration: BoxDecoration(
 //                   color: _dashCardBg,
-//                   borderRadius: BorderRadius.circular(innerRadius),
+//                   borderRadius: BorderRadius.circular(10),
 //                 ),
 //                 child: Column(
 //                   children: [
 //                     Container(
 //                       width: double.infinity,
-//                       padding: EdgeInsets.symmetric(
-//                         vertical: isTablet ? 11 : 7,
-//                         horizontal: isTablet ? 16 : 8,
-//                       ),
-//                       decoration: BoxDecoration(
+//                       padding: const EdgeInsets.symmetric(vertical: 7),
+//                       decoration: const BoxDecoration(
 //                         gradient: _dashHeaderGradient,
 //                         borderRadius: BorderRadius.only(
-//                           topLeft: Radius.circular(innerRadius),
-//                           topRight: Radius.circular(innerRadius),
+//                           topLeft: Radius.circular(10),
+//                           topRight: Radius.circular(10),
 //                         ),
 //                       ),
 //                       child: Center(
 //                         child: Text(
 //                           lable,
-//                           maxLines: 1,
-//                           overflow: TextOverflow.ellipsis,
 //                           style: textTheme.bodyMedium!.copyWith(
 //                             color: appTheme.white,
-//                             fontSize: isLargeTablet
-//                                 ? 18
-//                                 : isTablet
-//                                 ? 16.5
-//                                 : null,
-//                             fontWeight: FontWeight.w800,
+//                             fontWeight: FontWeight.bold,
 //                           ),
 //                         ),
 //                       ),
 //                     ),
 //                     Expanded(
 //                       child: Padding(
-//                         padding: EdgeInsets.symmetric(
-//                           horizontal: isTablet ? 18 : 10,
-//                           vertical: isTablet ? 10 : 6,
+//                         padding: const EdgeInsets.symmetric(
+//                           horizontal: 10,
+//                           vertical: 6,
 //                         ),
 //                         child: showChart
 //                             ? Row(
 //                           children: [
 //                             Expanded(
 //                               flex: 6,
-//                               child:
-//                               _valueRows(context, visibleEntries),
+//                               child: _valueRows(visibleEntries),
 //                             ),
-//                             SizedBox(width: isTablet ? 18 : 10),
+//                             const SizedBox(width: 10),
 //                             SizedBox(
-//                               width: isLargeTablet
-//                                   ? 165
-//                                   : isTablet
-//                                   ? 145
-//                                   : 115,
+//                               width: 115,
 //                               child: _MadeDuePieChart(
 //                                 made: complete,
 //                                 due: pending,
@@ -1926,7 +1392,7 @@
 //                             ),
 //                           ],
 //                         )
-//                             : _valueRows(context, visibleEntries),
+//                             : _valueRows(visibleEntries),
 //                       ),
 //                     ),
 //                   ],
@@ -1955,90 +1421,27 @@
 //
 //   @override
 //   Widget build(BuildContext context) {
-//     final bool isTablet = _isTablet(context);
-//     final bool isLargeTablet = _isLargeTablet(context);
-//
-//     return LayoutBuilder(
-//       builder: (context, constraints) {
-//         // On some tablets the dashboard card gives this widget around
-//         // 115px height. The old 70px chart + gaps + two legend rows could
-//         // overflow by 1-2px. Compact automatically when height is tight.
-//         final bool compact =
-//             constraints.hasBoundedHeight && constraints.maxHeight < 122;
-//
-//         final double chartSize = isLargeTablet
-//             ? (compact ? 66 : 78)
-//             : isTablet
-//             ? (compact ? 60 : 70)
-//             : (compact ? 48 : 55);
-//
-//         final double centerFontSize = isLargeTablet
-//             ? (compact ? 12.5 : 14)
-//             : isTablet
-//             ? (compact ? 11.5 : 13)
-//             : (compact ? 10 : 11);
-//
-//         final double firstGap = compact
-//             ? 5
-//             : isTablet
-//             ? 9
-//             : 6;
-//
-//         final double secondGap = compact
-//             ? 3
-//             : isTablet
-//             ? 6
-//             : 4;
-//
-//         final double legendDotSize = compact
-//             ? (isTablet ? 9 : 8)
-//             : (isTablet ? 11 : 9);
-//
-//         final double legendGap = compact
-//             ? (isTablet ? 7 : 6)
-//             : (isTablet ? 9 : 7);
-//
-//         final double legendFontSize = compact
-//             ? (isTablet ? 12 : 11)
-//             : (isTablet ? 13.5 : 12);
-//
-//         return Column(
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           mainAxisSize: MainAxisSize.min,
-//           children: [
-//             SizedBox(
-//               width: chartSize,
-//               height: chartSize,
-//               child: CustomPaint(
-//                 painter: _PiePainter(
-//                   made: made,
-//                   due: due,
-//                   madeColor: madeColor,
-//                   dueColor: dueColor,
-//                   centerFontSize: centerFontSize,
-//                 ),
-//                 child: const SizedBox.expand(),
-//               ),
+//     return Column(
+//       mainAxisAlignment: MainAxisAlignment.center,
+//       children: [
+//         SizedBox(
+//           width: 55,
+//           height: 55,
+//           child: CustomPaint(
+//             painter: _PiePainter(
+//               made: made,
+//               due: due,
+//               madeColor: madeColor,
+//               dueColor: dueColor,
 //             ),
-//             SizedBox(height: firstGap),
-//             _LegendRow(
-//               color: madeColor,
-//               text: "Complete",
-//               dotSize: legendDotSize,
-//               gap: legendGap,
-//               fontSize: legendFontSize,
-//             ),
-//             SizedBox(height: secondGap),
-//             _LegendRow(
-//               color: dueColor,
-//               text: "Pending",
-//               dotSize: legendDotSize,
-//               gap: legendGap,
-//               fontSize: legendFontSize,
-//             ),
-//           ],
-//         );
-//       },
+//             child: const SizedBox.expand(),
+//           ),
+//         ),
+//         const SizedBox(height: 6),
+//         const _LegendRow(color: Colors.green, text: "Complete"),
+//         const SizedBox(height: 4),
+//         const _LegendRow(color: Colors.amber, text: "Pending"),
+//       ],
 //     );
 //   }
 // }
@@ -2047,47 +1450,33 @@
 //   const _LegendRow({
 //     required this.color,
 //     required this.text,
-//     this.dotSize,
-//     this.gap,
-//     this.fontSize,
 //   });
 //
 //   final Color color;
 //   final String text;
-//   final double? dotSize;
-//   final double? gap;
-//   final double? fontSize;
 //
 //   @override
 //   Widget build(BuildContext context) {
-//     final bool isTablet = _isTablet(context);
-//
-//     final double resolvedDotSize = dotSize ?? (isTablet ? 11 : 9);
-//     final double resolvedGap = gap ?? (isTablet ? 9 : 7);
-//     final double resolvedFontSize = fontSize ?? (isTablet ? 13.5 : 12);
-//
 //     return Row(
-//       mainAxisSize: MainAxisSize.max,
 //       children: [
 //         Container(
-//           width: resolvedDotSize,
-//           height: resolvedDotSize,
+//           width: 9,
+//           height: 9,
 //           decoration: BoxDecoration(
 //             color: color,
 //             shape: BoxShape.circle,
 //           ),
 //         ),
-//         SizedBox(width: resolvedGap),
+//         const SizedBox(width: 7),
 //         Expanded(
 //           child: Text(
 //             text,
 //             maxLines: 1,
 //             overflow: TextOverflow.ellipsis,
 //             style: textTheme.bodySmall!.copyWith(
-//               fontSize: resolvedFontSize,
+//               fontSize: 12,
 //               fontWeight: FontWeight.w700,
 //               color: _dashTextDark,
-//               height: 1.05,
 //             ),
 //           ),
 //         ),
@@ -2102,14 +1491,12 @@
 //     required this.due,
 //     required this.madeColor,
 //     required this.dueColor,
-//     required this.centerFontSize,
 //   });
 //
 //   final double made;
 //   final double due;
 //   final Color madeColor;
 //   final Color dueColor;
-//   final double centerFontSize;
 //
 //   @override
 //   void paint(Canvas canvas, Size size) {
@@ -2148,7 +1535,7 @@
 //         text: "${made.toStringAsFixed(0)}%",
 //         style: textTheme.bodySmall?.copyWith(
 //           fontWeight: FontWeight.w900,
-//           fontSize: centerFontSize,
+//           fontSize: 11,
 //           color: Colors.black87,
 //         ),
 //       ),
@@ -2167,8 +1554,7 @@
 //     return oldDelegate.made != made ||
 //         oldDelegate.due != due ||
 //         oldDelegate.madeColor != madeColor ||
-//         oldDelegate.dueColor != dueColor ||
-//         oldDelegate.centerFontSize != centerFontSize;
+//         oldDelegate.dueColor != dueColor;
 //   }
 // }
 //
@@ -2189,8 +1575,9 @@
 //
 //   return double.tryParse(value.toString()) ?? 0.0;
 // }
-//
-//
+
+
+
 
 
 
@@ -2202,7 +1589,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:pran_rfl_erp/app_data/models/user_menu_item_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
@@ -2234,6 +1620,12 @@ const String _aiAssistantRouteName = 'OPM-C-21-SCREEN';
 const String _aiAssistantGifAsset =
     'assets/images/genie_hi_then_click.gif';
 
+bool _isTablet(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide >= 600;
+
+bool _isLargeTablet(BuildContext context) =>
+    MediaQuery.sizeOf(context).shortestSide >= 900;
+
 const LinearGradient _dashMainGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
@@ -2251,12 +1643,6 @@ const LinearGradient _dashHeaderGradient = LinearGradient(
     _dashSecondary,
   ],
 );
-
-bool _isTablet(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide >= 600;
-
-bool _isLargeTablet(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide >= 900;
 
 class ModulesDashboardScreen extends StatelessWidget {
   const ModulesDashboardScreen({super.key});
@@ -2289,7 +1675,8 @@ class DashboardScreenBody extends StatefulWidget {
 
 class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   late UserInfoModel loggedUser;
-  late final String _baseUrl;
+  String _baseUrl = '';
+  String _companySignature = '';
 
   bool _goCompanySelectAfterLogout = false;
 
@@ -2303,13 +1690,70 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   void initState() {
     super.initState();
 
-    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    final LoggedUserState state =
+        context.read<LoggedUserInfoCubit>().state;
+
+    loggedUser = state.userInfoModel!;
     _baseUrl = _resolveDynamicBaseUrl();
+    _companySignature = _buildCompanySignature(state);
 
     debugPrint('Dashboard dynamic base URL: $_baseUrl');
 
+    _reloadCompanyDependentData();
+  }
+
+  String _buildCompanySignature(LoggedUserState state) {
+    final company = state.companyModel;
+
+    return '${company?.comName.trim().toLowerCase() ?? ''}|'
+        '${_removeTrailingSlashes(company?.baseUrl ?? '')}|'
+        '${state.userInfoModel?.userId ?? ''}';
+  }
+
+  Future<void> _handleGlobalUserOrCompanyChange(
+      LoggedUserState state,
+      ) async {
+    final String newSignature =
+    _buildCompanySignature(state);
+
+    if (newSignature == _companySignature) {
+      return;
+    }
+
+    _companySignature = newSignature;
+
+    final user = state.userInfoModel;
+    if (user != null) {
+      loggedUser = user;
+    }
+
+    final String newBaseUrl =
+    _resolveDynamicBaseUrl();
+
+    if (!mounted) return;
+
+    setState(() {
+      _baseUrl = newBaseUrl;
+      _cards = const [];
+      _dashboardError = null;
+      _isDashboardLoading = true;
+      _currentCarouselIndex = 0;
+    });
+
+    debugPrint(
+      'Dashboard company changed. New base URL: $_baseUrl',
+    );
+
+    await _reloadCompanyDependentData();
+  }
+
+  Future<void> _reloadCompanyDependentData() async {
+    if (!mounted) return;
+
     context.read<UserMenuBloc>().add(
-      UserMenuGet(userId: loggedUser.userId),
+      UserMenuGet(
+        userId: loggedUser.userId,
+      ),
     );
 
     context.read<UserOrgBloc>().add(
@@ -2319,21 +1763,29 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       ),
     );
 
-    _loadDashboard();
+    await _loadDashboard();
   }
 
-  Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
-    final RenderBox button = buttonContext.findRenderObject() as RenderBox;
+
+  Future<void> _showAccountOptionMenu(
+      BuildContext buttonContext,
+      ) async {
+    final RenderBox button =
+    buttonContext.findRenderObject() as RenderBox;
 
     final RenderBox overlay =
-    Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+    Overlay.of(buttonContext)
+        .context
+        .findRenderObject() as RenderBox;
 
-    final Offset buttonPosition = button.localToGlobal(
+    final Offset buttonPosition =
+    button.localToGlobal(
       Offset.zero,
       ancestor: overlay,
     );
 
-    final String? selected = await showMenu<String>(
+    final String? selected =
+    await showMenu<String>(
       context: buttonContext,
       color: appTheme.white,
       shape: RoundedRectangleBorder(
@@ -2368,18 +1820,19 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             ],
           ),
         ),
+
         PopupMenuItem<String>(
-          value: "switch",
+          value: "notification",
           child: Row(
             children: [
               const Icon(
-                Icons.swap_horiz,
+                Icons.notifications,
                 color: _dashPrimary,
                 size: 22,
               ),
               const SizedBox(width: 10),
               Text(
-                "Switch",
+                "Notifications",
                 style: textTheme.bodyMedium!.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -2390,18 +1843,110 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       ],
     );
 
-    if (!mounted || selected == null) return;
+    if (!mounted || selected == null) {
+      return;
+    }
 
-    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await Future<void>.delayed(
+      const Duration(milliseconds: 80),
+    );
 
     if (!mounted) return;
 
     if (selected == "logout") {
-      await _logout(switchCompany: false);
-    } else if (selected == "switch") {
-      await _logout(switchCompany: true);
+      await _logout(
+        switchCompany: false,
+      );
+    } else if (selected == "notification") {
+      context.pushNamed(
+        CompanySelectLoginScreen.routeName,
+      );
     }
   }
+
+  // Future<void> _showAccountOptionMenu(BuildContext buttonContext) async {
+  //   final RenderBox button = buttonContext.findRenderObject() as RenderBox;
+  //
+  //   final RenderBox overlay =
+  //   Overlay.of(buttonContext).context.findRenderObject() as RenderBox;
+  //
+  //   final Offset buttonPosition = button.localToGlobal(
+  //     Offset.zero,
+  //     ancestor: overlay,
+  //   );
+  //
+  //   final String? selected = await showMenu<String>(
+  //     context: buttonContext,
+  //     color: appTheme.white,
+  //     shape: RoundedRectangleBorder(
+  //       borderRadius: BorderRadius.circular(12),
+  //     ),
+  //     position: RelativeRect.fromRect(
+  //       Rect.fromLTWH(
+  //         buttonPosition.dx,
+  //         buttonPosition.dy + button.size.height,
+  //         button.size.width,
+  //         button.size.height,
+  //       ),
+  //       Offset.zero & overlay.size,
+  //     ),
+  //     items: [
+  //       PopupMenuItem<String>(
+  //         value: "logout",
+  //         child: Row(
+  //           children: [
+  //             const Icon(
+  //               Icons.logout,
+  //               color: _dashPrimary,
+  //               size: 20,
+  //             ),
+  //             const SizedBox(width: 10),
+  //             Text(
+  //               "Logout",
+  //               style: textTheme.bodyMedium!.copyWith(
+  //                 fontWeight: FontWeight.bold,
+  //               ),
+  //             ),
+  //           ],
+  //         ),
+  //       ),
+  //       PopupMenuItem<String>(
+  //         value: "Switch",
+  //         child: Row(
+  //           children: [
+  //             const Icon(
+  //               Icons.notifications,
+  //               color: _dashPrimary,
+  //               size: 22,
+  //             ),
+  //             const SizedBox(width: 10),
+  //             Text(
+  //               "Notifications",
+  //               style: textTheme.bodyMedium!.copyWith(
+  //                 fontWeight: FontWeight.bold,
+  //               ),
+  //             ),
+  //           ],
+  //         ),
+  //       ),
+  //     ],
+  //   );
+  //
+  //   if (!mounted || selected == null) return;
+  //
+  //   await Future<void>.delayed(const Duration(milliseconds: 80));
+  //
+  //   if (!mounted) return;
+  //
+  //   if (selected == "logout") {
+  //     await _logout(switchCompany: false);
+  //   } else if (selected == "switch") {
+  //     // await _logout(switchCompany: true);
+  //     context.pushNamed(
+  //        CompanySelectLoginScreen.routeName
+  //     );
+  //   }
+  // }
 
   Future<void> _logout({required bool switchCompany}) async {
     _goCompanySelectAfterLogout = switchCompany;
@@ -2427,22 +1972,34 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   String _resolveDynamicBaseUrl() {
-    final loggedState = context.read<LoggedUserInfoCubit>().state;
+    final loggedState =
+        context.read<LoggedUserInfoCubit>().state;
+
     final String savedCompanyBaseUrl =
         loggedState.companyModel?.baseUrl.trim() ?? '';
 
-    try {
-      final String injectedBaseUrl = getService<AppConfig>().baseUrl.trim();
-
-      if (injectedBaseUrl.isNotEmpty) {
-        return _removeTrailingSlashes(injectedBaseUrl);
-      }
-    } catch (error) {
-      debugPrint('AppConfig base URL read failed: $error');
+    // Priority 1: global selected company.
+    // Company change হলে এটিই সবচেয়ে fresh source.
+    if (savedCompanyBaseUrl.isNotEmpty) {
+      return _removeTrailingSlashes(
+        savedCompanyBaseUrl,
+      );
     }
 
-    if (savedCompanyBaseUrl.isNotEmpty) {
-      return _removeTrailingSlashes(savedCompanyBaseUrl);
+    // Priority 2: injected AppConfig fallback.
+    try {
+      final String injectedBaseUrl =
+      getService<AppConfig>().baseUrl.trim();
+
+      if (injectedBaseUrl.isNotEmpty) {
+        return _removeTrailingSlashes(
+          injectedBaseUrl,
+        );
+      }
+    } catch (error) {
+      debugPrint(
+        'AppConfig base URL read failed: $error',
+      );
     }
 
     return '';
@@ -2549,34 +2106,22 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   }
 
   Widget _buildDashboardSection() {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
-    final double placeholderHeight = isLargeTablet
-        ? 235
-        : isTablet
-        ? 220
-        : 185;
-
     if (_isDashboardLoading) {
-      return SizedBox(
-        height: placeholderHeight,
-        child: const Center(child: CircularProgressIndicator()),
+      return const SizedBox(
+        height: 185,
+        child: Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_dashboardError != null) {
       return SizedBox(
-        height: placeholderHeight,
+        height: 185,
         child: Padding(
-          padding: EdgeInsets.all(isTablet ? 20 : 16),
+          padding: const EdgeInsets.all(16),
           child: Center(
             child: Text(
               _dashboardError!,
               textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                fontSize: isTablet ? 15 : null,
-              ),
             ),
           ),
         ),
@@ -2587,18 +2132,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       return const SizedBox.shrink();
     }
 
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final double carouselHeight = isLargeTablet
-        ? 235
-        : isTablet
-        ? 220
-        : (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
-
-    final double viewportFraction = isLargeTablet
-        ? 0.86
-        : isTablet
-        ? 0.92
-        : 1.0;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final double carouselHeight =
+    (screenHeight * 0.22).clamp(165.0, 195.0).toDouble();
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -2621,9 +2157,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           },
           options: CarouselOptions(
             height: carouselHeight,
-            viewportFraction: viewportFraction,
-            padEnds: isTablet,
-            enlargeCenterPage: isTablet && _cards.length > 1,
+            viewportFraction: 1.0,
+            padEnds: false,
+            enlargeCenterPage: false,
             autoPlay: _cards.length > 1,
             autoPlayInterval: const Duration(seconds: 4),
             autoPlayAnimationDuration: const Duration(milliseconds: 700),
@@ -2636,7 +2172,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
             },
           ),
         ),
-        SizedBox(height: isTablet ? 12 : 8),
+        const SizedBox(height: 8),
         if (_cards.length > 1)
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -2647,11 +2183,9 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
                 return AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
-                  margin: EdgeInsets.symmetric(horizontal: isTablet ? 5 : 4),
-                  height: isTablet ? 8 : 7,
-                  width: isActive
-                      ? (isTablet ? 26 : 20)
-                      : (isTablet ? 8 : 7),
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  height: 7,
+                  width: isActive ? 20 : 7,
                   decoration: BoxDecoration(
                     color: isActive
                         ? _dashPrimary
@@ -2666,431 +2200,52 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     );
   }
 
-
-  List<_QuickLinkItem> _getQuickLinks() {
-    return const [
-      // 1) Firm Plan
-      _QuickLinkItem(
-        title: 'Firm Plan',
-        routeName: 'OPM-C-40-SCREEN',
-        icon: Icons.precision_manufacturing_outlined,
-        color: Color(0xFF0EA5E9),
-      ),
-
-      // 2) Convert FPO to Batch
-      _QuickLinkItem(
-        title: 'Convert FPO to Batch',
-        routeName: 'OPM-C-42-SCREEN',
-        icon: Icons.settings_suggest_outlined,
-        color: Color(0xFF0891B2),
-      ),
-
-      // 3) Create Batch (General)
-      _QuickLinkItem(
-        title: 'Create Batch (General)',
-        routeName: 'OPM-C-51-SCREEN',
-        icon: Icons.add_box_outlined,
-        color: Color(0xFF2563EB),
-      ),
-
-      // 4) Batch Ingredient Change
-      _QuickLinkItem(
-        title: 'Batch Ingredient Change',
-        routeName: 'OPM-C-36-SCREEN',
-        icon: Icons.science_outlined,
-        color: Color(0xFF7C3AED),
-      ),
-
-      // 5) Batch Release
-      _QuickLinkItem(
-        title: 'Batch Release',
-        routeName: 'OPM-C-46-SCREEN',
-        icon: Icons.play_circle_outline_rounded,
-        color: Color(0xFF16A34A),
-      ),
-
-      // 6) New Production(No Lot)
-      _QuickLinkItem(
-        title: 'New Production(No Lot)',
-        routeName: 'OPM-C-49-SCREEN',
-        icon: Icons.factory_outlined,
-        color: Color(0xFF2563EB),
-      ),
-
-      // 7) Batch Complete
-      _QuickLinkItem(
-        title: 'Batch Complete',
-        routeName: 'OPM-C-9-SCREEN',
-        icon: Icons.task_alt_outlined,
-        color: Color(0xFF059669),
-      ),
-
-      // 8) Batch Close
-      _QuickLinkItem(
-        title: 'Batch Close',
-        routeName: 'OPM-C-10-SCREEN',
-        icon: Icons.lock_outline_rounded,
-        color: Color(0xFFDC2626),
-      ),
-
-      // 9) GRN Receive (Multiple)
-      _QuickLinkItem(
-        title: 'GRN Receive (Multiple)',
-        routeName: 'PO-C-8-SCREEN',
-        icon: Icons.receipt_long_outlined,
-        color: Color(0xFF7C3AED),
-      ),
-
-      // 10) GRN Accept (Multiple)
-      _QuickLinkItem(
-        title: 'GRN Accept (Multiple)',
-        routeName: 'PO-C-9-SCREEN',
-        icon: Icons.shopping_bag_outlined,
-        color: Color(0xFF9333EA),
-      ),
-
-      // 11) GRN Delivery Multiple(No Lot)
-      _QuickLinkItem(
-        title: 'GRN Delivery Multiple(No Lot)',
-        routeName: 'PO-C-11-SCREEN',
-        icon: Icons.local_shipping_outlined,
-        color: Color(0xFFDC2626),
-      ),
-    ];
-  }
-
-
-  // The same permission source used by ModuleScreen: a screen is available
-  // only when its linkAddrs appears inside the signed-in user's child menus.
-  Set<String> _getPermittedScreenRoutes(List<UserMenuItem> userMenuItems) {
-    final permittedRoutes = <String>{};
-
-    for (final module in userMenuItems) {
-      for (final parentMenu in module.userPmenuItems ?? <UserPmenuItem>[]) {
-        for (final childMenu in parentMenu.userCmenuItems ?? <UserCmenuItem>[]) {
-          final route = childMenu.linkAddrs?.trim().toUpperCase();
-          if (route != null && route.isNotEmpty) {
-            permittedRoutes.add(route);
-          }
-        }
-      }
-    }
-
-    return permittedRoutes;
-  }
-
-  // Each group lays out all its cards at once. There is no independent
-  // horizontal or vertical scrolling inside Quick Links.
-  Widget _buildQuickLinkGroup({
-    required String title,
-    required IconData sectionIcon,
-    required List<_QuickLinkItem> items,
-    required double availableWidth,
-    required double horizontalPadding,
-  }) {
-    final bool isTablet = _isTablet(context);
-    // Tight gaps between square cards, with a little room for their shadows.
-    final double spacing = isTablet ? 8 : 6;
-    final double contentWidth = availableWidth - (horizontalPadding * 2);
-
-    // Smaller squares, NOT bigger ones: phones use 3 cards per row
-    // instead of 2. Increase columns on wide screens to keep cards compact.
-    final int columns = availableWidth >= 1200
-        ? 9
-        : availableWidth >= 900
-        ? 7
-        : availableWidth >= 650
-        ? 5
-        : availableWidth >= 460
-        ? 4
-        : 3;
-    final double itemWidth =
-        (contentWidth - (spacing * (columns - 1))) / columns;
-    final double itemHeight = itemWidth; // True 1:1, smaller square cards.
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(sectionIcon, color: _dashPrimary, size: isTablet ? 21 : 19),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: textTheme.titleSmall?.copyWith(
-                  color: _dashTextDark,
-                  fontSize: isTablet ? 25 : 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: isTablet ? 10 : 8),
-          Wrap(
-            spacing: spacing,
-            runSpacing: spacing,
-            children: [
-              for (final item in items)
-                SizedBox(
-                  width: itemWidth,
-                  height: itemHeight,
-                  child: _QuickLinkCard(
-                    title: item.title,
-                    icon: item.icon,
-                    color: item.color,
-                    onTap: () {
-                      context.pushNamed(item.routeName, extra: item.title);
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickLinks(List<UserMenuItem> userMenuItems) {
-    final permittedRoutes = _getPermittedScreenRoutes(userMenuItems);
-    final List<_QuickLinkItem> quickLinks = _getQuickLinks()
-        .where((link) =>
-        permittedRoutes.contains(link.routeName.trim().toUpperCase()))
-        .toList();
-
-    // Never display a shortcut before permissions load or when none are granted.
-    if (quickLinks.isEmpty) return const SizedBox.shrink();
-
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
-    // Keep the original menu order, route names, icons and colors.
-    const productionRoutes = <String>{
-      'OPM-C-40-SCREEN', // Firm Plan
-      'OPM-C-42-SCREEN', // Convert FPO to Batch
-      'OPM-C-51-SCREEN', // Create Batch (General)
-      'OPM-C-36-SCREEN', // Batch Ingredient Change
-      'OPM-C-46-SCREEN', // Batch Release
-      'OPM-C-49-SCREEN', // New Production (No Lot)
-      'OPM-C-9-SCREEN',  // Batch Complete
-      'OPM-C-10-SCREEN', // Batch Close
-    };
-
-    final productionLinks = quickLinks
-        .where((item) => productionRoutes.contains(item.routeName))
-        .toList();
-    final otherLinks = quickLinks
-        .where((item) => !productionRoutes.contains(item.routeName))
-        .toList();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double width = constraints.maxWidth;
-        // Reduce blank space at the left and right of Quick Links.
-        final double horizontalPadding = width >= 950
-            ? 14
-            : width >= 650
-            ? 10
-            : 6;
-
-        return Padding(
-          padding: EdgeInsets.only(
-            top: isTablet ? 14 : 10,
-            bottom: isTablet ? 14 : 10,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                child: Row(
-                  children: [
-                    Container(
-                      height: isTablet ? 34 : 30,
-                      width: isTablet ? 34 : 30,
-                      decoration: BoxDecoration(
-                        color: _dashPrimary.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Icon(
-                        Icons.bolt_rounded,
-                        color: _dashPrimary,
-                        size: isTablet ? 21 : 18,
-                      ),
-                    ),
-                    SizedBox(width: isTablet ? 10 : 8),
-                    Text(
-                      'Quick Links',
-                      style: textTheme.titleMedium?.copyWith(
-                        color: _dashTextDark,
-                        fontSize: isLargeTablet
-                            ? 18
-                            : isTablet
-                            ? 16
-                            : 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: isTablet ? 14 : 12),
-              if (productionLinks.isNotEmpty)
-                _buildQuickLinkGroup(
-                  title: 'Production',
-                  sectionIcon: Icons.factory_outlined,
-                  items: productionLinks,
-                  availableWidth: width,
-                  horizontalPadding: horizontalPadding,
-                ),
-              if (productionLinks.isNotEmpty && otherLinks.isNotEmpty)
-                SizedBox(height: isTablet ? 18 : 14),
-              if (otherLinks.isNotEmpty)
-                _buildQuickLinkGroup(
-                  title: 'PO',
-                  sectionIcon: Icons.grid_view_rounded,
-                  items: otherLinks,
-                  availableWidth: width,
-                  horizontalPadding: horizontalPadding,
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildAllModulesTitle() {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        isLargeTablet
-            ? 28
-            : isTablet
-            ? 20
-            : 12,
-        0,
-        isLargeTablet
-            ? 28
-            : isTablet
-            ? 20
-            : 12,
-        0,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.grid_view_rounded,
-            color: _dashPrimary,
-            size: isTablet ? 21 : 18,
-          ),
-          SizedBox(width: isTablet ? 9 : 7),
-          Text(
-            'All Modules',
-            style: textTheme.titleMedium?.copyWith(
-              color: _dashTextDark,
-              fontSize: isLargeTablet
-                  ? 18
-                  : isTablet
-                  ? 16
-                  : 14,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-
-  Widget _buildModuleGrid(List<UserMenuItem> menuItems) {
-    final bool isTablet = _isTablet(context);
-
+  Widget _buildModuleGrid(List<dynamic> menuItems) {
     if (menuItems.isEmpty) {
-      return Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: isTablet ? 24 : 12,
-          vertical: isTablet ? 12 : 8,
-        ),
-        child: Container(
-          padding: EdgeInsets.all(isTablet ? 22 : 16),
-          decoration: BoxDecoration(
-            color: _dashModuleBg,
-            borderRadius: BorderRadius.circular(isTablet ? 18 : 14),
-            border: Border.all(
-              color: _dashBorder,
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _dashModuleBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: _dashBorder,
+              ),
             ),
-          ),
-          child: Center(
-            child: Text(
-              "No module found",
-              style: textTheme.bodyMedium?.copyWith(
-                fontSize: isTablet ? 15 : null,
-                fontWeight: FontWeight.w600,
+            child: Center(
+              child: Text(
+                "No module found",
+                style: textTheme.bodyMedium,
               ),
             ),
           ),
-        ),
+        ],
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double width = constraints.maxWidth;
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 30),
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: menuItems.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 0.82,
+      ),
+      itemBuilder: (context, index) {
+        final item = menuItems[index];
+        final moduleName = (item.moduleName ?? "").toString();
 
-        final int crossAxisCount = width >= 1200
-            ? 6
-            : width >= 950
-            ? 5
-            : width >= 650
-            ? 4
-            : 3;
-
-        final double horizontalPadding = width >= 950
-            ? 28
-            : width >= 650
-            ? 20
-            : 12;
-
-        final double spacing = width >= 650 ? 16 : 10;
-
-        final double childAspectRatio = width >= 950
-            ? 1.12
-            : width >= 650
-            ? 1.05
-            : 0.82;
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding,
-            isTablet ? 14 : 8,
-            horizontalPadding,
-            isTablet ? 18 : 14,
-          ),
-          itemCount: menuItems.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: spacing,
-            childAspectRatio: childAspectRatio,
-          ),
-          itemBuilder: (context, index) {
-            final item = menuItems[index];
-            final moduleName = (item.moduleName ?? "").toString();
-
-            return _ModuleGridCard(
-              title: moduleName,
-              onTap: () {
-                context.pushNamed(
-                  ModuleScreen.routeName,
-                  extra: moduleName,
-                );
-              },
+        return _ModuleGridCard(
+          title: moduleName,
+          onTap: () {
+            context.pushNamed(
+              ModuleScreen.routeName,
+              extra: moduleName,
             );
           },
         );
@@ -3098,32 +2253,24 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     );
   }
 
-
-  Widget _buildMainBody(List<UserMenuItem> menuItems) {
+  Widget _buildMainBody(List<dynamic> menuItems) {
     final bool showDashboardArea =
         _isDashboardLoading || _dashboardError != null || _cards.isNotEmpty;
 
-    return RefreshIndicator(
-      onRefresh: _loadDashboard,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
-        children: [
-          if (showDashboardArea) ...[
-            SizedBox(height: _isTablet(context) ? 14 : 8),
-            _buildDashboardSection(),
-            SizedBox(height: _isTablet(context) ? 8 : 4),
-          ],
-
-          // Quick Links above All Modules.
-          _buildQuickLinks(menuItems),
-
-          // All Modules.
-          _buildAllModulesTitle(),
-          SizedBox(height: _isTablet(context) ? 6 : 2),
-          _buildModuleGrid(menuItems),
+    return Column(
+      children: [
+        if (showDashboardArea) ...[
+          const SizedBox(height: 8),
+          _buildDashboardSection(),
+          const SizedBox(height: 10),
         ],
-      ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _loadDashboard,
+            child: _buildModuleGrid(menuItems),
+          ),
+        ),
+      ],
     );
   }
 
@@ -3137,7 +2284,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
         ? 140
         : 130;
 
-    // Move the Genie a little higher than the default FAB position.
+    // Keep the Genie slightly above the bottom navigation bar.
     final double moveUp = isLargeTablet
         ? 30
         : isTablet
@@ -3145,7 +2292,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
         : 22;
 
     return Transform.translate(
-      offset: Offset(0, -moveUp),
+      // Move the FAB 40 px lower than its previous position.
+      offset: Offset(0, 50 - moveUp),
       child: Semantics(
         button: true,
         label: 'Open AI Assistant',
@@ -3200,387 +2348,209 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
-    final double headerPadding = isLargeTablet
-        ? 20
-        : isTablet
-        ? 16
-        : 8;
-
-    final double avatarSize = isLargeTablet
-        ? 100
-        : isTablet
-        ? 92
-        : 80;
-
-    final double nameFontSize = isLargeTablet
-        ? 19
-        : isTablet
-        ? 17
-        : 14;
-
-    final double detailFontSize = isLargeTablet
-        ? 15
-        : isTablet
-        ? 14
-        : 14;
-
-    return Scaffold(
-      backgroundColor: _dashBg,
-      floatingActionButton: _buildAiFloatingButton(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      body: Column(
-        children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: _dashMainGradient,
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(20),
-                bottomRight: Radius.circular(20),
+    return BlocListener<
+        LoggedUserInfoCubit,
+        LoggedUserState>(
+      listenWhen: (previous, current) {
+        return _buildCompanySignature(previous) !=
+            _buildCompanySignature(current);
+      },
+      listener: (context, state) {
+        _handleGlobalUserOrCompanyChange(state);
+      },
+      child: Scaffold(
+        backgroundColor: _dashBg,
+        floatingActionButton: _buildAiFloatingButton(),
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        body: Column(
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: _dashMainGradient,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(20),
+                  bottomRight: Radius.circular(20),
+                ),
               ),
-            ),
-            padding: EdgeInsets.all(headerPadding),
-            child: Column(
-              children: [
-                SizedBox(height: MediaQuery.of(context).viewPadding.top),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    GestureDetector(
-                      onTap: () {
-                        context.pushNamed(UserProfileScreen.routeName);
-                      },
-                      child: Container(
-                        height: avatarSize,
-                        width: avatarSize,
-                        padding: EdgeInsets.all(isTablet ? 6 : 5),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: appTheme.white,
-                            width: isTablet ? 2.5 : 2,
+              padding: const EdgeInsets.all(8),
+              child: Column(
+                children: [
+                  SizedBox(height: MediaQuery.of(context).viewPadding.top),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          context.pushNamed(UserProfileScreen.routeName);
+                        },
+                        child: Container(
+                          height: 80,
+                          width: 80,
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: appTheme.white,
+                              width: 2,
+                            ),
+                            image: DecorationImage(
+                              fit: BoxFit.fill,
+                              image: AssetImage(ImageConstant.malePlaceholder),
+                            ),
+                            shape: BoxShape.circle,
                           ),
-                          image: DecorationImage(
-                            fit: BoxFit.cover,
-                            image: AssetImage(ImageConstant.malePlaceholder),
-                          ),
-                          shape: BoxShape.circle,
                         ),
                       ),
-                    ),
-                    SizedBox(width: isTablet ? 18 : 10),
-                    Expanded(
-                      child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
-                        builder: (context, state) {
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      state.userInfoModel?.userName ?? "",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white,
-                                        fontSize: nameFontSize,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    SizedBox(height: isTablet ? 5 : 2),
-                                    Text(
-                                      "ID: ${state.userInfoModel?.userId ?? ""}",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white.withOpacity(0.95),
-                                        fontSize: detailFontSize,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    SizedBox(height: isTablet ? 4 : 1),
-                                    Text(
-                                      "Company: ${state.companyModel?.comName ?? ""}",
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: textTheme.bodyMedium!.copyWith(
-                                        color: appTheme.white.withOpacity(0.95),
-                                        fontSize: detailFontSize,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(width: isTablet ? 12 : 4),
-                              BlocConsumer<LoginBloc, LoginState>(
-                                listener: (context, state) {
-                                  if (state is LoginInitial) {
-                                    if (!mounted) return;
-
-                                    final goCompany =
-                                        _goCompanySelectAfterLogout;
-                                    _goCompanySelectAfterLogout = false;
-
-                                    context.pushReplacementNamed(
-                                      goCompany
-                                          ? CompanySelectLoginScreen.routeName
-                                          : LoginScreen.routeName,
-                                    );
-                                  }
-                                },
-                                builder: (context, state) {
-                                  if (state is LoginLoading) {
-                                    return SizedBox(
-                                      height: isTablet ? 46 : 36,
-                                      width: isTablet ? 46 : 36,
-                                      child: Padding(
-                                        padding: EdgeInsets.all(
-                                          isTablet ? 9 : 7,
-                                        ),
-                                        child:
-                                        const CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                  return Builder(
-                                    builder: (buttonContext) {
-                                      return IconButton(
-                                        tooltip: "Options",
-                                        constraints: BoxConstraints(
-                                          minWidth: isTablet ? 52 : 44,
-                                          minHeight: isTablet ? 52 : 44,
-                                        ),
-                                        onPressed: () async {
-                                          await _showAccountOptionMenu(
-                                            buttonContext,
-                                          );
-                                        },
-                                        icon: Icon(
-                                          Icons.more_vert_rounded,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: BlocBuilder<LoggedUserInfoCubit, LoggedUserState>(
+                          builder: (context, state) {
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        state.userInfoModel?.userName ?? "",
+                                        style: textTheme.bodyMedium!.copyWith(
                                           color: appTheme.white,
-                                          size: isLargeTablet
-                                              ? 38
-                                              : isTablet
-                                              ? 34
-                                              : 32,
+                                        ),
+                                      ),
+                                      Text(
+                                        "ID: ${state.userInfoModel?.userId ?? ""}",
+                                        style: textTheme.bodyMedium!.copyWith(
+                                          color: appTheme.white,
+                                        ),
+                                      ),
+                                      Text(
+                                        "Company: ${state.companyModel?.comName ?? ""}",
+                                        style: textTheme.bodyMedium!.copyWith(
+                                          color: appTheme.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                BlocConsumer<LoginBloc, LoginState>(
+                                  listener: (context, state) {
+                                    if (state is LoginInitial) {
+                                      if (!mounted) return;
+
+                                      final goCompany =
+                                          _goCompanySelectAfterLogout;
+                                      _goCompanySelectAfterLogout = false;
+
+                                      context.pushReplacementNamed(
+                                        goCompany
+                                            ? CompanySelectLoginScreen.routeName
+                                            : LoginScreen.routeName,
+                                      );
+                                    }
+                                  },
+                                  builder: (context, state) {
+                                    if (state is LoginLoading) {
+                                      return const SizedBox(
+                                        height: 36,
+                                        width: 36,
+                                        child: Padding(
+                                          padding: EdgeInsets.all(7),
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                       );
-                                    },
-                                  );
-                                },
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: BlocBuilder<UserMenuBloc, UserMenuState>(
-              builder: (context, state) {
-                final List<UserMenuItem> menuItems = state is UserMenuSuccess
-                    ? state.menuItems
-                    .where((e) => (e.moduleName ?? '').trim().isNotEmpty)
-                    .toList()
-                    : <UserMenuItem>[];
+                                    }
 
-                return _buildMainBody(menuItems);
-              },
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: Container(
-        height: isLargeTablet
-            ? 44
-            : isTablet
-            ? 40
-            : 30,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [
-              _dashPrimaryDark,
-              _dashPrimary,
-            ],
-          ),
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(8),
-            topRight: Radius.circular(8),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              "Version:",
-              style: textTheme.bodyMedium!.copyWith(
-                color: appTheme.white,
-                fontSize: isTablet ? 13.5 : null,
-                fontWeight: FontWeight.w600,
+                                    return Builder(
+                                      builder: (buttonContext) {
+                                        return IconButton(
+                                          tooltip: "Options",
+                                          onPressed: () async {
+                                            await _showAccountOptionMenu(
+                                              buttonContext,
+                                            );
+                                          },
+                                          icon: Icon(
+                                            Icons.more_vert,
+                                            color: appTheme.white,
+                                            size: 32,
+                                          ),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            SizedBox(width: isTablet ? 12 : 10),
-            BlocBuilder<AppInfoCubitCubit, String?>(
-              builder: (context, state) {
-                if (state != null) {
-                  return Text(
-                    state,
-                    style: textTheme.bodyMedium!.copyWith(
-                      color: appTheme.white,
-                      fontSize: isTablet ? 13.5 : null,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  );
-                }
+            Expanded(
+              child: BlocBuilder<UserMenuBloc, UserMenuState>(
+                builder: (context, state) {
+                  final menuItems = state is UserMenuSuccess
+                      ? state.menuItems
+                      .where((e) => (e.moduleName ?? "").trim().isNotEmpty)
+                      .toList()
+                      : [];
 
-                return const SizedBox.shrink();
-              },
+                  return _buildMainBody(menuItems);
+                },
+              ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-
-class _QuickLinkItem {
-  const _QuickLinkItem({
-    required this.title,
-    required this.routeName,
-    required this.icon,
-    required this.color,
-  });
-
-  final String title;
-  final String routeName;
-  final IconData icon;
-  final Color color;
-}
-
-
-
-class _QuickLinkCard extends StatelessWidget {
-  const _QuickLinkCard({
-    required this.title,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String title;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isTablet = _isTablet(context);
-    final double radius = isTablet ? 13 : 11;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final double width = constraints.maxWidth;
-        // Compact 1:1 card: the title keeps one uniform font size
-        // across every Quick Link on the same screen.
-        final double iconBoxSize = width < 105
-            ? 32
-            : width < 115
-            ? 36
-            : width < 140
-            ? 40
-            : 44;
-        final double titleFontSize = width < 105 ? 14 : 20;
-
-        return Tooltip(
-          message: title,
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(radius),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(radius),
-              child: Ink(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      color.withOpacity(0.16),
-                      Colors.white,
-                      Colors.white,
-                    ],
-                    stops: const [0.0, 0.58, 1.0],
-                  ),
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(
-                    color: color.withOpacity(0.26),
-                    width: isTablet ? 1.3 : 1.1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withOpacity(0.13),
-                      blurRadius: isTablet ? 14 : 10,
-                      offset: Offset(0, isTablet ? 5 : 4),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        height: iconBoxSize,
-                        width: iconBoxSize,
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          icon,
-                          color: Colors.white,
-                          size: iconBoxSize - 7,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Flexible(
-                        child: Text(
-                          title.replaceAll('(No Lot)', '\n(No Lot)'),
-                          textAlign: TextAlign.center,
-                          softWrap: true,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontSize: titleFontSize,
-                            fontWeight: FontWeight.w800,
-                            color: _dashTextDark,
-                            height: 1.0,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        bottomNavigationBar: Container(
+          height: 30,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                _dashPrimaryDark,
+                _dashPrimary,
+              ],
+            ),
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(8),
+              topRight: Radius.circular(8),
             ),
           ),
-        );
-      },
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                "Version:",
+                style: textTheme.bodyMedium!.copyWith(
+                  color: appTheme.white,
+                ),
+              ),
+              const SizedBox(width: 10),
+              BlocBuilder<AppInfoCubitCubit, String?>(
+                builder: (context, state) {
+                  if (state != null) {
+                    return Text(
+                      state,
+                      style: textTheme.bodyMedium!.copyWith(
+                        color: appTheme.white,
+                      ),
+                    );
+                  }
+
+                  return const SizedBox.shrink();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -3672,59 +2642,29 @@ class _ModuleGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
     final iconData = _iconForTitle(title);
     final iconColor = _iconBgColor(title);
 
-    final double radius = isLargeTablet
-        ? 22
-        : isTablet
-        ? 19
-        : 16;
-
-    final double iconContainerSize = isLargeTablet
-        ? 68
-        : isTablet
-        ? 60
-        : 46;
-
-    final double iconSize = isLargeTablet
-        ? 34
-        : isTablet
-        ? 30
-        : 24;
-
-    final double fontSize = isLargeTablet
-        ? 15.5
-        : isTablet
-        ? 14.5
-        : 12;
-
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: isTablet ? 12 : 6,
-            vertical: isTablet ? 14 : 8,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: BoxDecoration(
             color: _dashModuleBg,
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: _dashBorder,
-              width: isTablet ? 1.4 : 1.2,
+              width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: _dashPrimary.withOpacity(0.09),
-                blurRadius: isTablet ? 16 : 12,
-                offset: Offset(0, isTablet ? 6 : 4),
+                color: _dashPrimary.withOpacity(0.08),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -3732,26 +2672,26 @@ class _ModuleGridCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                height: iconContainerSize,
-                width: iconContainerSize,
+                height: 46,
+                width: 46,
                 decoration: BoxDecoration(
                   color: iconColor,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: iconColor.withOpacity(0.24),
-                      blurRadius: isTablet ? 10 : 7,
-                      offset: Offset(0, isTablet ? 4 : 3),
+                      color: iconColor.withOpacity(0.22),
+                      blurRadius: 7,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
                 child: Icon(
                   iconData,
                   color: Colors.white,
-                  size: iconSize,
+                  size: 24,
                 ),
               ),
-              SizedBox(height: isTablet ? 11 : 7),
+              const SizedBox(height: 7),
               Flexible(
                 child: Text(
                   title,
@@ -3759,11 +2699,10 @@ class _ModuleGridCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodySmall!.copyWith(
-                    fontSize: fontSize,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                     color: _dashTextDark,
-                    height: isTablet ? 1.22 : 1.15,
-                    letterSpacing: isTablet ? 0.1 : 0,
+                    height: 1.15,
                   ),
                 ),
               ),
@@ -3997,19 +2936,7 @@ class _DashboardStatCard extends StatelessWidget {
     return buffer.toString().split('').reversed.join();
   }
 
-  Widget _valueRows(
-      BuildContext context,
-      List<MapEntry<String, dynamic>> visibleEntries,
-      ) {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
-    final double fontSize = isLargeTablet
-        ? 15
-        : isTablet
-        ? 14
-        : 12;
-
+  Widget _valueRows(List<MapEntry<String, dynamic>> visibleEntries) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(
@@ -4018,7 +2945,7 @@ class _DashboardStatCard extends StatelessWidget {
           final entry = visibleEntries[index];
 
           return Padding(
-            padding: EdgeInsets.symmetric(vertical: isTablet ? 5 : 3),
+            padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(
               children: [
                 Expanded(
@@ -4027,18 +2954,18 @@ class _DashboardStatCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.bodySmall!.copyWith(
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
                       color: _dashTextDark,
                     ),
                   ),
                 ),
-                SizedBox(width: isTablet ? 14 : 8),
+                const SizedBox(width: 8),
                 Text(
                   _formatValue(entry.value),
                   style: textTheme.bodySmall!.copyWith(
-                    fontSize: fontSize,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
                     color: _dashTextDark,
                   ),
                 ),
@@ -4052,9 +2979,6 @@ class _DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
     final complete = _readDouble(data['Complete %']);
     final pending = _readDouble(data['Pending %']);
     final showChart = lable == "Task Status" && (complete + pending) > 0;
@@ -4062,85 +2986,66 @@ class _DashboardStatCard extends StatelessWidget {
     final visibleEntries =
     data.entries.where((e) => !_isPercentKey(e.key)).toList();
 
-    final double outerRadius = isTablet ? 18 : 12;
-    final double innerRadius = isTablet ? 15 : 10;
-
     return SizedBox(
       height: height,
       width: double.infinity,
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: isTablet ? 12 : 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Material(
-          borderRadius: BorderRadius.circular(outerRadius),
-          elevation: isTablet ? 6 : 10,
+          borderRadius: BorderRadius.circular(12),
+          elevation: 10,
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
+          child: GestureDetector(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(outerRadius),
             child: Container(
-              padding: EdgeInsets.all(isTablet ? 6 : 5),
+              padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: _dashPrimary.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(outerRadius),
+                color: _dashPrimary.withOpacity(0.14),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Container(
                 decoration: BoxDecoration(
                   color: _dashCardBg,
-                  borderRadius: BorderRadius.circular(innerRadius),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
                   children: [
                     Container(
                       width: double.infinity,
-                      padding: EdgeInsets.symmetric(
-                        vertical: isTablet ? 11 : 7,
-                        horizontal: isTablet ? 16 : 8,
-                      ),
-                      decoration: BoxDecoration(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      decoration: const BoxDecoration(
                         gradient: _dashHeaderGradient,
                         borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(innerRadius),
-                          topRight: Radius.circular(innerRadius),
+                          topLeft: Radius.circular(10),
+                          topRight: Radius.circular(10),
                         ),
                       ),
                       child: Center(
                         child: Text(
                           lable,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: textTheme.bodyMedium!.copyWith(
                             color: appTheme.white,
-                            fontSize: isLargeTablet
-                                ? 18
-                                : isTablet
-                                ? 16.5
-                                : null,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
                     ),
                     Expanded(
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isTablet ? 18 : 10,
-                          vertical: isTablet ? 10 : 6,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
                         ),
                         child: showChart
                             ? Row(
                           children: [
                             Expanded(
                               flex: 6,
-                              child:
-                              _valueRows(context, visibleEntries),
+                              child: _valueRows(visibleEntries),
                             ),
-                            SizedBox(width: isTablet ? 18 : 10),
+                            const SizedBox(width: 10),
                             SizedBox(
-                              width: isLargeTablet
-                                  ? 165
-                                  : isTablet
-                                  ? 145
-                                  : 115,
+                              width: 115,
                               child: _MadeDuePieChart(
                                 made: complete,
                                 due: pending,
@@ -4150,7 +3055,7 @@ class _DashboardStatCard extends StatelessWidget {
                             ),
                           ],
                         )
-                            : _valueRows(context, visibleEntries),
+                            : _valueRows(visibleEntries),
                       ),
                     ),
                   ],
@@ -4179,90 +3084,27 @@ class _MadeDuePieChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isTablet = _isTablet(context);
-    final bool isLargeTablet = _isLargeTablet(context);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // On some tablets the dashboard card gives this widget around
-        // 115px height. The old 70px chart + gaps + two legend rows could
-        // overflow by 1-2px. Compact automatically when height is tight.
-        final bool compact =
-            constraints.hasBoundedHeight && constraints.maxHeight < 122;
-
-        final double chartSize = isLargeTablet
-            ? (compact ? 66 : 78)
-            : isTablet
-            ? (compact ? 60 : 70)
-            : (compact ? 48 : 55);
-
-        final double centerFontSize = isLargeTablet
-            ? (compact ? 12.5 : 14)
-            : isTablet
-            ? (compact ? 11.5 : 13)
-            : (compact ? 10 : 11);
-
-        final double firstGap = compact
-            ? 5
-            : isTablet
-            ? 9
-            : 6;
-
-        final double secondGap = compact
-            ? 3
-            : isTablet
-            ? 6
-            : 4;
-
-        final double legendDotSize = compact
-            ? (isTablet ? 9 : 8)
-            : (isTablet ? 11 : 9);
-
-        final double legendGap = compact
-            ? (isTablet ? 7 : 6)
-            : (isTablet ? 9 : 7);
-
-        final double legendFontSize = compact
-            ? (isTablet ? 12 : 11)
-            : (isTablet ? 13.5 : 12);
-
-        return Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: chartSize,
-              height: chartSize,
-              child: CustomPaint(
-                painter: _PiePainter(
-                  made: made,
-                  due: due,
-                  madeColor: madeColor,
-                  dueColor: dueColor,
-                  centerFontSize: centerFontSize,
-                ),
-                child: const SizedBox.expand(),
-              ),
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SizedBox(
+          width: 55,
+          height: 55,
+          child: CustomPaint(
+            painter: _PiePainter(
+              made: made,
+              due: due,
+              madeColor: madeColor,
+              dueColor: dueColor,
             ),
-            SizedBox(height: firstGap),
-            _LegendRow(
-              color: madeColor,
-              text: "Complete",
-              dotSize: legendDotSize,
-              gap: legendGap,
-              fontSize: legendFontSize,
-            ),
-            SizedBox(height: secondGap),
-            _LegendRow(
-              color: dueColor,
-              text: "Pending",
-              dotSize: legendDotSize,
-              gap: legendGap,
-              fontSize: legendFontSize,
-            ),
-          ],
-        );
-      },
+            child: const SizedBox.expand(),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const _LegendRow(color: Colors.green, text: "Complete"),
+        const SizedBox(height: 4),
+        const _LegendRow(color: Colors.amber, text: "Pending"),
+      ],
     );
   }
 }
@@ -4271,47 +3113,33 @@ class _LegendRow extends StatelessWidget {
   const _LegendRow({
     required this.color,
     required this.text,
-    this.dotSize,
-    this.gap,
-    this.fontSize,
   });
 
   final Color color;
   final String text;
-  final double? dotSize;
-  final double? gap;
-  final double? fontSize;
 
   @override
   Widget build(BuildContext context) {
-    final bool isTablet = _isTablet(context);
-
-    final double resolvedDotSize = dotSize ?? (isTablet ? 11 : 9);
-    final double resolvedGap = gap ?? (isTablet ? 9 : 7);
-    final double resolvedFontSize = fontSize ?? (isTablet ? 13.5 : 12);
-
     return Row(
-      mainAxisSize: MainAxisSize.max,
       children: [
         Container(
-          width: resolvedDotSize,
-          height: resolvedDotSize,
+          width: 9,
+          height: 9,
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
           ),
         ),
-        SizedBox(width: resolvedGap),
+        const SizedBox(width: 7),
         Expanded(
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: textTheme.bodySmall!.copyWith(
-              fontSize: resolvedFontSize,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               color: _dashTextDark,
-              height: 1.05,
             ),
           ),
         ),
@@ -4326,14 +3154,12 @@ class _PiePainter extends CustomPainter {
     required this.due,
     required this.madeColor,
     required this.dueColor,
-    required this.centerFontSize,
   });
 
   final double made;
   final double due;
   final Color madeColor;
   final Color dueColor;
-  final double centerFontSize;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -4372,7 +3198,7 @@ class _PiePainter extends CustomPainter {
         text: "${made.toStringAsFixed(0)}%",
         style: textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w900,
-          fontSize: centerFontSize,
+          fontSize: 11,
           color: Colors.black87,
         ),
       ),
@@ -4391,8 +3217,7 @@ class _PiePainter extends CustomPainter {
     return oldDelegate.made != made ||
         oldDelegate.due != due ||
         oldDelegate.madeColor != madeColor ||
-        oldDelegate.dueColor != dueColor ||
-        oldDelegate.centerFontSize != centerFontSize;
+        oldDelegate.dueColor != dueColor;
   }
 }
 
