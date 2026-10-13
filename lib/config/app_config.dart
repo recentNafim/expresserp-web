@@ -125,7 +125,7 @@ class AppConfigImplPran implements AppConfig {
   static AppConfigImplPran get instance => _instance;
 
   static const String _defaultPranBaseUrl =
-      'https://bpro.prangroup.com:8022';
+      'https://e102.ideolive.com:8020';
 
   @override
   String get baseUrl {
@@ -166,7 +166,7 @@ class AppConfigImplRfl implements AppConfig {
   static AppConfigImplRfl get instance => _instance;
 
   static const String _defaultRflBaseUrl =
-      'https://ego.rflgroupbd.com:8077';
+      'https://e501.sihirbox.com:8071';
 
   @override
   String get baseUrl {
