@@ -2530,7 +2530,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => OpmC9Screen(
-            fromName: widget.fromName,
+            fromName: 'Batch Complete',
             initialBatchNo: savedBatchNo.isEmpty ? null : savedBatchNo,
           ),
         ),

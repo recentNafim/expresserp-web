@@ -520,7 +520,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
             Navigator.of(context).push<void>(
               MaterialPageRoute<void>(
                 builder: (_) => OpmC46Screen(
-                  fromName: widget.fromName,
+                  fromName: 'Batch Release',
                   // Carry the selected Batch No to OPM-C-46 search.
                   initialBatchNo: _batchNoController.text.trim(),
                 ),
@@ -4750,10 +4750,10 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
                 child: _buildSelectionField(
                   labelText: 'Batch No',
                   hintText: _selectedOrganization == null
-                      ? 'Select Organization first'
+                      ? ''
                       : _isLoadingPendingBatches
-                      ? 'Loading batches...'
-                      : 'Select / Search Batch No',
+                      ? ''
+                      : '',
                   icon: Icons.search_rounded,
                   valueText: _pendingBatchList.contains(
                     _batchNoController.text.trim(),

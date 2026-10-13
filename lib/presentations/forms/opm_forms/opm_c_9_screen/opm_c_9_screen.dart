@@ -84,7 +84,7 @@ class _OpmC9ScreenBodyState extends State<OpmC9ScreenBody>
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => OpmC10Screen(
-            fromName: widget.fromName,
+            fromName: 'Batch Close',
             initialBatchNo: completedBatchNo.trim().isEmpty
                 ? null
                 : completedBatchNo.trim(),

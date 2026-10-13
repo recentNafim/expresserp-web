@@ -2821,7 +2821,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                 title,
                 style: textTheme.titleSmall?.copyWith(
                   color: _dashTextDark,
-                  fontSize: isTablet ? 16 : 14,
+                  fontSize: isTablet ? 25 : 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -3504,7 +3504,7 @@ class _QuickLinkCard extends StatelessWidget {
             : width < 140
             ? 40
             : 44;
-        final double titleFontSize = width < 105 ? 14 : 16;
+        final double titleFontSize = width < 105 ? 14 : 20;
 
         return Tooltip(
           message: title,
@@ -3540,7 +3540,7 @@ class _QuickLinkCard extends StatelessWidget {
                   ],
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(3),
+                  padding: const EdgeInsets.all(20),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -3557,7 +3557,7 @@ class _QuickLinkCard extends StatelessWidget {
                           size: iconBoxSize - 7,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 10),
                       Flexible(
                         child: Text(
                           title.replaceAll('(No Lot)', '\n(No Lot)'),

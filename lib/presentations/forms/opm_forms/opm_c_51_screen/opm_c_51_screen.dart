@@ -3146,7 +3146,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
           builder: (_) => OpmC36Screen(
-            fromName: widget.fromName,
+            fromName: "Batch Ingredients Change",
             initialOrganizationId: createdOrganizationId,
             initialOrganizationCode: createdOrgCode,
             initialBatchNo:

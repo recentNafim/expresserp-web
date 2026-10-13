@@ -2367,7 +2367,7 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => OpmC49Screen(
-            fromName: widget.fromName,
+            fromName: 'New Production(No Lot)',
             initialOrganizationId: data.organizationId,
             initialOrganizationCode: data.organizationCode,
             initialBatchNo: (() {
