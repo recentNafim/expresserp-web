@@ -3427,7 +3427,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
               ? errorMessage
               : message.isNotEmpty
               ? message
-              : "FPO create failed.",
+              : "Batch create failed.",
         );
       }
 
@@ -3443,7 +3443,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         createdOrgCode =
             (selectedOrg?.organizationCode ?? '').toString().trim();
       }
-      debugPrint('FPO created -> org: $createdOrgCode '
+      debugPrint('Batch created -> org: $createdOrgCode '
           '($createdOrganizationId), batch: $createdBatchNo');
 
       final String successMessage = _buildFpoSuccessMessageForUi(
@@ -3482,7 +3482,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       _showSnackBar(error);
 
       await _showFpoResponseDialog(
-        title: "FPO Create Failed",
+        title: "Batch Create Failed",
         message: error,
         isSuccess: false,
       );
@@ -3529,7 +3529,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       barrierDismissible: false,
       builder: (BuildContext dialogContext) {
         return AlertDialog(
-          title: const Text("Confirm FPO Create"),
+          title: const Text("Confirm Batch Create"),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -4300,7 +4300,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    "Tap any recipe item to create FPO",
+                    "Tap any recipe item to create Batch",
                     style: TextStyle(
                       fontSize: 12,
                       color: Colors.blueGrey,
