@@ -3340,7 +3340,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
   }) {
     final String safeMessage = apiMessage.trim().isNotEmpty
         ? apiMessage.trim()
-        : "Batch created successfully.";
+        : "Firm Plan created successfully.";
 
     if (!isPranCompany) {
       return safeMessage;
@@ -3354,7 +3354,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     final String apiJobNo = _readValueFromApiMessage(safeMessage, "Job Order No");
 
     final List<String> lines = [
-      "Batch created successfully.",
+      "Firm Plan created successfully.",
     ];
 
     if (batchNo.isNotEmpty) {
@@ -3555,7 +3555,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       }
 
       final String apiSuccessMessage =
-      message.isNotEmpty ? message : "Batch created successfully.";
+      message.isNotEmpty ? message : "Firm Plan created successfully.";
 
       final String successMessage = _buildFpoSuccessMessageForUi(
         apiMessage: apiSuccessMessage,
@@ -3572,7 +3572,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         _fpoCreateSuccessMessage = successMessage;
       });
 
-      _showSnackBar("Batch created successfully.");
+      _showSnackBar("Firm plan created successfully.");
 
       await _showFpoResponseDialog(
         title: "Batch Created",
