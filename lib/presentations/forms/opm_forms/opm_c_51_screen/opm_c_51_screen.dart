@@ -1,5 +1,4 @@
 //
-//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -7,7 +6,6 @@
 // import 'package:http/http.dart' as http;
 //
 // import 'package:pran_rfl_erp/app_data/models/company_model.dart';
-// import 'package:pran_rfl_erp/app_data/models/item_stock_list_response.dart';
 // import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 // import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 // import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
@@ -19,10 +17,55 @@
 // import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 // import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 // import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
-// import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
+//
+// // Navigate to batch ingredient/product changes after FPO creation.
+// import '../opm_c_36_screen/opm_c_36_screen.dart';
 //
 // import 'models/recipe_item.dart';
 // import 'models/shift_item.dart';
+//
+// class _OpmC51Item {
+//   const _OpmC51Item({
+//     required this.itemCode,
+//     required this.itemName,
+//     this.inventoryItemId,
+//     this.uom,
+//   });
+//
+//   final String itemCode;
+//   final String itemName;
+//   final int? inventoryItemId;
+//   final String? uom;
+//
+//   String get displayText => itemName.isEmpty
+//       ? itemCode
+//       : '$itemCode — $itemName${uom?.isNotEmpty == true ? ' ($uom)' : ''}';
+//
+//   factory _OpmC51Item.fromJson(Map<dynamic, dynamic> json) {
+//     final values = <String, dynamic>{};
+//     json.forEach((key, value) => values[key.toString().toLowerCase()] = value);
+//
+//     String read(List<String> keys) {
+//       for (final key in keys) {
+//         final value = values[key.toLowerCase()];
+//         if (value != null && value.toString().trim().isNotEmpty &&
+//             value.toString().toLowerCase() != 'null') {
+//           return value.toString().trim();
+//         }
+//       }
+//       return '';
+//     }
+//
+//     return _OpmC51Item(
+//       itemCode: read(const ['item_code', 'itemcode', 'code']),
+//       itemName: read(const ['item_name', 'itemname', 'description']),
+//       inventoryItemId: int.tryParse(
+//         read(const ['inventory_item_id', 'inventoryitemid', 'item_id']),
+//       ),
+//       uom: read(const ['uom', 'primary_uom_code', 'unit_of_measure']),
+//     );
+//   }
+// }
 //
 // class SublineItem {
 //   const SublineItem({
@@ -203,9 +246,6 @@
 //     return MultiBlocProvider(
 //       providers: [
 //         BlocProvider(
-//           create: (context) => ItemStockListBloc(getService()),
-//         ),
-//         BlocProvider(
 //           create: (context) => VariableStateHandlerCubit<UserOrg>(),
 //         ),
 //       ],
@@ -240,6 +280,10 @@
 //   late final String _baseUrl;
 //
 //   bool _isRecipeLoading = false;
+//   bool _isItemLoading = false;
+//   String? _itemErrorMessage;
+//   List<_OpmC51Item> _itemList = [];
+//   _OpmC51Item? _selectedItem;
 //
 //   bool _isShiftLoading = false;
 //   String? _shiftErrorMessage;
@@ -453,6 +497,79 @@
 //     }
 //   }
 //
+//   Future<void> _loadItemsForOrganization(int organizationId) async {
+//     if (organizationId <= 0) {
+//       setState(() {
+//         _itemList = [];
+//         _selectedItem = null;
+//         _itemErrorMessage = 'Invalid organization ID.';
+//       });
+//       return;
+//     }
+//
+//     setState(() {
+//       _isItemLoading = true;
+//       _itemErrorMessage = null;
+//       _itemList = [];
+//       _selectedItem = null;
+//     });
+//
+//     try {
+//       final Uri uri = Uri.parse(
+//         'https://e501.sihirbox.com:8071/ords/rpro/invtran/orgwise_item',
+//       ).replace(queryParameters: {'orgId': organizationId.toString()});
+//       final http.Response response =
+//       await http.get(uri).timeout(const Duration(seconds: 30));
+//
+//       if (response.statusCode < 200 || response.statusCode >= 300) {
+//         throw Exception('Item API failed (${response.statusCode}).');
+//       }
+//
+//       final dynamic decoded = jsonDecode(response.body);
+//       dynamic rawItems = decoded;
+//       if (decoded is Map) {
+//         for (final entry in decoded.entries) {
+//           final String key = entry.key.toString().toLowerCase();
+//           if (const [
+//             'itemstock',
+//             'item_stock',
+//             'items',
+//             'item_list',
+//             'orgwise_item',
+//           ].contains(key) && entry.value is List) {
+//             rawItems = entry.value;
+//             break;
+//           }
+//         }
+//       }
+//
+//       if (rawItems is! List) {
+//         throw Exception('Item list was not found in the API response.');
+//       }
+//
+//       final List<_OpmC51Item> items = rawItems
+//           .whereType<Map>()
+//           .map(_OpmC51Item.fromJson)
+//           .where((item) => item.itemCode.isNotEmpty)
+//           .toList();
+//
+//       if (!mounted) return;
+//       setState(() {
+//         _itemList = items;
+//         if (items.isEmpty) {
+//           _itemErrorMessage = 'No items found for this organization.';
+//         }
+//       });
+//     } catch (e) {
+//       if (!mounted) return;
+//       setState(() {
+//         _itemErrorMessage = e.toString().replaceFirst('Exception: ', '');
+//       });
+//     } finally {
+//       if (mounted) setState(() => _isItemLoading = false);
+//     }
+//   }
+//
 //   Future<void> _onOrganizationChanged(UserOrg? value) async {
 //     if (value == null) return;
 //
@@ -460,15 +577,7 @@
 //         .read<VariableStateHandlerCubit<UserOrg>>()
 //         .update(value);
 //
-//     context.read<ItemStockListBloc>().add(
-//       ItemStockListDeselect(),
-//     );
-//
-//     context.read<ItemStockListBloc>().add(
-//       ItemStockListGet(
-//         orgId: value.organizationId ?? 0,
-//       ),
-//     );
+//     await _loadItemsForOrganization(value.organizationId ?? 0);
 //
 //     if (mounted) {
 //       setState(() {
@@ -641,9 +750,7 @@
 //     final UserOrg? selectedOrganization =
 //         context.read<VariableStateHandlerCubit<UserOrg>>().state;
 //
-//     final ItemStockListState itemStockState =
-//         context.read<ItemStockListBloc>().state;
-//     final ItemStock? selectedItem = itemStockState.selectedValue;
+//     final _OpmC51Item? selectedItem = _selectedItem;
 //
 //     if (selectedOrganization == null) {
 //       _showSnackBar('Please select Organization.');
@@ -661,7 +768,7 @@
 //         .trim()
 //         .toUpperCase();
 //     final String itemCode =
-//     (selectedItem.itemCode ?? '').toString().trim();
+//     selectedItem.itemCode.trim();
 //
 //     if (orgCode.isEmpty) {
 //       _showSnackBar('Organization Code not found.');
@@ -900,6 +1007,48 @@
 //     return lines.join("\n");
 //   }
 //
+//   /// Read the *created* batch number from FPOcreate response.
+//   /// Never fall back to an arbitrary recipe number or organization code.
+//   String _createdBatchNoFromResponse(Map<String, dynamic> data) {
+//     const keys = <String>[
+//       'batch_no', 'BATCH_NO', 'batchNo', 'batch_number',
+//       'BATCH_NUMBER', 'batchNumber',
+//     ];
+//
+//     String fromMap(Map<dynamic, dynamic> source) {
+//       for (final key in keys) {
+//         final value = source[key];
+//         if (value != null && value is! Map && value is! List) {
+//           final batch = _cleanApiMessage(value);
+//           if (batch.isNotEmpty) return batch;
+//         }
+//       }
+//       return '';
+//     }
+//
+//     String batchNo = fromMap(data);
+//     if (batchNo.isNotEmpty) return batchNo;
+//
+//     for (final key in const ['data', 'result', 'batch', 'details']) {
+//       final nested = data[key];
+//       if (nested is Map) {
+//         batchNo = fromMap(nested);
+//         if (batchNo.isNotEmpty) return batchNo;
+//       }
+//     }
+//
+//     // Some backends include the batch number only in the message.
+//     final message = [
+//       data['message'], data['success_message'], data['MESSAGE'],
+//     ].map(_cleanApiMessage).where((s) => s.isNotEmpty).join(' ');
+//
+//     final match = RegExp(
+//       r'\bBatch\s*(?:No\.?|Number|#)\s*[:=]\s*([A-Za-z0-9][A-Za-z0-9._/-]*)',
+//       caseSensitive: false,
+//     ).firstMatch(message);
+//     return match?.group(1)?.trim() ?? '';
+//   }
+//
 //   Future<void> _createFpoFromRecipe(RecipeItem recipe) async {
 //     FocusScope.of(context).unfocus();
 //
@@ -996,6 +1145,14 @@
 //       _fpoCreateErrorMessage = null;
 //     });
 //
+//     // Navigate only when the FPO was created and the user closed
+//     // the success dialog. Keep navigation outside the API try/catch
+//     // so a navigation error is never misreported as an FPO failure.
+//     bool shouldOpenOpmC36 = false;
+//     String createdBatchNo = '';
+//     String createdOrgCode = recipe.organizationCode.trim();
+//     int? createdOrganizationId;
+//
 //     try {
 //       final Map<String, dynamic> fpoQueryParams = {
 //         'p_user_name': user.userId.toString(),
@@ -1060,6 +1217,18 @@
 //       final String apiSuccessMessage =
 //       message.isNotEmpty ? message : "Batch created successfully.";
 //
+//       // Only capture identifiers after the API confirms success.
+//       createdBatchNo = _createdBatchNoFromResponse(decoded);
+//       final selectedOrg =
+//           context.read<VariableStateHandlerCubit<UserOrg>>().state;
+//       createdOrganizationId = selectedOrg?.organizationId;
+//       if (createdOrgCode.isEmpty) {
+//         createdOrgCode =
+//             (selectedOrg?.organizationCode ?? '').toString().trim();
+//       }
+//       debugPrint('FPO created -> org: $createdOrgCode '
+//           '($createdOrganizationId), batch: $createdBatchNo');
+//
 //       final String successMessage = _buildFpoSuccessMessageForUi(
 //         apiMessage: apiSuccessMessage,
 //         isPranCompany: isPranCompany,
@@ -1082,6 +1251,8 @@
 //         message: successMessage,
 //         isSuccess: true,
 //       );
+//
+//       shouldOpenOpmC36 = true;
 //     } catch (e) {
 //       if (!mounted) return;
 //
@@ -1105,6 +1276,20 @@
 //           _creatingRecipeKey = null;
 //         });
 //       }
+//     }
+//
+//     if (shouldOpenOpmC36 && mounted) {
+//       Navigator.of(context).pushReplacement(
+//         MaterialPageRoute<void>(
+//           builder: (_) => OpmC36Screen(
+//             fromName: "Batch Ingredients Change",
+//             initialOrganizationId: createdOrganizationId,
+//             initialOrganizationCode: createdOrgCode,
+//             initialBatchNo:
+//             createdBatchNo.isEmpty ? null : createdBatchNo,
+//           ),
+//         ),
+//       );
 //     }
 //   }
 //
@@ -1350,37 +1535,99 @@
 //
 //             const SizedBox(height: 10),
 //
-//             BlocBuilder<ItemStockListBloc, ItemStockListState>(
-//               builder: (context, state) {
-//                 return CustomDropdownSearch<ItemStock>(
-//                   hintText: "Select Item",
-//                   value: state.selectedValue,
-//                   enabled: state.isSuccess &&
-//                       (state.itemStockList?.isNotEmpty ?? false),
-//                   items: state.itemStockList ?? [],
-//                   validator: (value) {
-//                     if (value == null) {
-//                       return "Please Select Item";
-//                     }
-//                     return null;
-//                   },
-//                   onChanged: (value) {
-//                     if (value == null) return;
-//
-//                     context.read<ItemStockListBloc>().add(
-//                       ItemStockListSelect(value: value),
+//             FormField<_OpmC51Item>(
+//               initialValue: _selectedItem,
+//               validator: (_) => _selectedItem == null ? "Please Select Item" : null,
+//               builder: (field) {
+//                 return InkWell(
+//                   onTap: _isItemLoading || _itemList.isEmpty
+//                       ? null
+//                       : () async {
+//                     final controller = TextEditingController();
+//                     final picked = await showDialog<_OpmC51Item>(
+//                       context: context,
+//                       builder: (dialogContext) => StatefulBuilder(
+//                         builder: (dialogContext, setDialogState) {
+//                           final query = controller.text.trim().toLowerCase();
+//                           final filtered = _itemList.where((item) =>
+//                               item.displayText.toLowerCase().contains(query)).toList();
+//                           return AlertDialog(
+//                             title: const Text('Select Item'),
+//                             content: SizedBox(
+//                               width: double.maxFinite,
+//                               height: 420,
+//                               child: Column(
+//                                 children: [
+//                                   TextField(
+//                                     controller: controller,
+//                                     decoration: const InputDecoration(
+//                                       hintText: 'Search item code or name',
+//                                       prefixIcon: Icon(Icons.search),
+//                                       border: OutlineInputBorder(),
+//                                     ),
+//                                     onChanged: (_) => setDialogState(() {}),
+//                                   ),
+//                                   const SizedBox(height: 8),
+//                                   Expanded(
+//                                     child: filtered.isEmpty
+//                                         ? const Center(child: Text('No matching items'))
+//                                         : ListView.builder(
+//                                       itemCount: filtered.length,
+//                                       itemBuilder: (_, index) {
+//                                         final item = filtered[index];
+//                                         return ListTile(
+//                                           title: Text(item.itemCode),
+//                                           subtitle: Text(item.itemName),
+//                                           trailing: item.uom?.isNotEmpty == true
+//                                               ? Text(item.uom!)
+//                                               : null,
+//                                           onTap: () => Navigator.pop(dialogContext, item),
+//                                         );
+//                                       },
+//                                     ),
+//                                   ),
+//                                 ],
+//                               ),
+//                             ),
+//                           );
+//                         },
+//                       ),
 //                     );
-//
-//                     if (mounted) {
-//                       setState(() {
-//                         _recipeList = [];
-//                         _recipeErrorMessage = null;
-//                         _recipeSuccessMessage = null;
-//                         _fpoCreateSuccessMessage = null;
-//                         _fpoCreateErrorMessage = null;
-//                       });
-//                     }
+//                     controller.dispose();
+//                     if (picked == null || !mounted) return;
+//                     setState(() {
+//                       _selectedItem = picked;
+//                       _recipeList = [];
+//                       _recipeErrorMessage = null;
+//                       _recipeSuccessMessage = null;
+//                       _fpoCreateSuccessMessage = null;
+//                       _fpoCreateErrorMessage = null;
+//                     });
+//                     field.didChange(picked);
 //                   },
+//                   child: InputDecorator(
+//                     decoration: _inputDecoration(label: 'Select Item').copyWith(
+//                       errorText: field.errorText ?? (_isItemLoading ? null : _itemErrorMessage),
+//                       suffixIcon: _isItemLoading
+//                           ? const Padding(
+//                         padding: EdgeInsets.all(12),
+//                         child: SizedBox(
+//                           width: 18, height: 18,
+//                           child: CircularProgressIndicator(strokeWidth: 2),
+//                         ),
+//                       )
+//                           : const Icon(Icons.arrow_drop_down),
+//                     ),
+//                     child: Text(
+//                       _selectedItem?.displayText ??
+//                           (_isItemLoading ? 'Loading items...' : 'Select Item'),
+//                       maxLines: 1,
+//                       overflow: TextOverflow.ellipsis,
+//                       style: TextStyle(
+//                         color: _selectedItem == null ? Colors.grey.shade700 : null,
+//                       ),
+//                     ),
+//                   ),
 //                 );
 //               },
 //             ),
@@ -1968,6 +2215,7 @@
 
 
 
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1975,7 +2223,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:pran_rfl_erp/app_data/models/company_model.dart';
-import 'package:pran_rfl_erp/app_data/models/item_stock_list_response.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
@@ -1987,13 +2234,55 @@ import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/variable_state_handler_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/inv_forms/inv_c_10_screen/bloc/item_stock_list_bloc.dart';
 
 // Navigate to batch ingredient/product changes after FPO creation.
 import '../opm_c_36_screen/opm_c_36_screen.dart';
 
 import 'models/recipe_item.dart';
 import 'models/shift_item.dart';
+
+class _OpmC51Item {
+  const _OpmC51Item({
+    required this.itemCode,
+    required this.itemName,
+    this.inventoryItemId,
+    this.uom,
+  });
+
+  final String itemCode;
+  final String itemName;
+  final int? inventoryItemId;
+  final String? uom;
+
+  String get displayText => itemName.isEmpty
+      ? itemCode
+      : '$itemCode — $itemName${uom?.isNotEmpty == true ? ' ($uom)' : ''}';
+
+  factory _OpmC51Item.fromJson(Map<dynamic, dynamic> json) {
+    final values = <String, dynamic>{};
+    json.forEach((key, value) => values[key.toString().toLowerCase()] = value);
+
+    String read(List<String> keys) {
+      for (final key in keys) {
+        final value = values[key.toLowerCase()];
+        if (value != null && value.toString().trim().isNotEmpty &&
+            value.toString().toLowerCase() != 'null') {
+          return value.toString().trim();
+        }
+      }
+      return '';
+    }
+
+    return _OpmC51Item(
+      itemCode: read(const ['item_code', 'itemcode', 'code']),
+      itemName: read(const ['item_name', 'itemname', 'description']),
+      inventoryItemId: int.tryParse(
+        read(const ['inventory_item_id', 'inventoryitemid', 'item_id']),
+      ),
+      uom: read(const ['uom', 'primary_uom_code', 'unit_of_measure']),
+    );
+  }
+}
 
 class SublineItem {
   const SublineItem({
@@ -2174,9 +2463,6 @@ class OpmC51Screen extends StatelessWidget {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create: (context) => ItemStockListBloc(getService()),
-        ),
-        BlocProvider(
           create: (context) => VariableStateHandlerCubit<UserOrg>(),
         ),
       ],
@@ -2211,6 +2497,10 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
   late final String _baseUrl;
 
   bool _isRecipeLoading = false;
+  bool _isItemLoading = false;
+  String? _itemErrorMessage;
+  List<_OpmC51Item> _itemList = [];
+  _OpmC51Item? _selectedItem;
 
   bool _isShiftLoading = false;
   String? _shiftErrorMessage;
@@ -2424,6 +2714,79 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     }
   }
 
+  Future<void> _loadItemsForOrganization(int organizationId) async {
+    if (organizationId <= 0) {
+      setState(() {
+        _itemList = [];
+        _selectedItem = null;
+        _itemErrorMessage = 'Invalid organization ID.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isItemLoading = true;
+      _itemErrorMessage = null;
+      _itemList = [];
+      _selectedItem = null;
+    });
+
+    try {
+      final Uri uri = Uri.parse(
+        'https://e501.sihirbox.com:8071/ords/rpro/invtran/orgwise_item',
+      ).replace(queryParameters: {'orgId': organizationId.toString()});
+      final http.Response response =
+      await http.get(uri).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Item API failed (${response.statusCode}).');
+      }
+
+      final dynamic decoded = jsonDecode(response.body);
+      dynamic rawItems = decoded;
+      if (decoded is Map) {
+        for (final entry in decoded.entries) {
+          final String key = entry.key.toString().toLowerCase();
+          if (const [
+            'itemstock',
+            'item_stock',
+            'items',
+            'item_list',
+            'orgwise_item',
+          ].contains(key) && entry.value is List) {
+            rawItems = entry.value;
+            break;
+          }
+        }
+      }
+
+      if (rawItems is! List) {
+        throw Exception('Item list was not found in the API response.');
+      }
+
+      final List<_OpmC51Item> items = rawItems
+          .whereType<Map>()
+          .map(_OpmC51Item.fromJson)
+          .where((item) => item.itemCode.isNotEmpty)
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _itemList = items;
+        if (items.isEmpty) {
+          _itemErrorMessage = 'No items found for this organization.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _itemErrorMessage = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _isItemLoading = false);
+    }
+  }
+
   Future<void> _onOrganizationChanged(UserOrg? value) async {
     if (value == null) return;
 
@@ -2431,15 +2794,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         .read<VariableStateHandlerCubit<UserOrg>>()
         .update(value);
 
-    context.read<ItemStockListBloc>().add(
-      ItemStockListDeselect(),
-    );
-
-    context.read<ItemStockListBloc>().add(
-      ItemStockListGet(
-        orgId: value.organizationId ?? 0,
-      ),
-    );
+    await _loadItemsForOrganization(value.organizationId ?? 0);
 
     if (mounted) {
       setState(() {
@@ -2612,9 +2967,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     final UserOrg? selectedOrganization =
         context.read<VariableStateHandlerCubit<UserOrg>>().state;
 
-    final ItemStockListState itemStockState =
-        context.read<ItemStockListBloc>().state;
-    final ItemStock? selectedItem = itemStockState.selectedValue;
+    final _OpmC51Item? selectedItem = _selectedItem;
 
     if (selectedOrganization == null) {
       _showSnackBar('Please select Organization.');
@@ -2632,7 +2985,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         .trim()
         .toUpperCase();
     final String itemCode =
-    (selectedItem.itemCode ?? '').toString().trim();
+    selectedItem.itemCode.trim();
 
     if (orgCode.isEmpty) {
       _showSnackBar('Organization Code not found.');
@@ -3399,37 +3752,104 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
 
             const SizedBox(height: 10),
 
-            BlocBuilder<ItemStockListBloc, ItemStockListState>(
-              builder: (context, state) {
-                return CustomDropdownSearch<ItemStock>(
-                  hintText: "Select Item",
-                  value: state.selectedValue,
-                  enabled: state.isSuccess &&
-                      (state.itemStockList?.isNotEmpty ?? false),
-                  items: state.itemStockList ?? [],
-                  validator: (value) {
-                    if (value == null) {
-                      return "Please Select Item";
-                    }
-                    return null;
-                  },
-                  onChanged: (value) {
-                    if (value == null) return;
-
-                    context.read<ItemStockListBloc>().add(
-                      ItemStockListSelect(value: value),
+            FormField<_OpmC51Item>(
+              initialValue: _selectedItem,
+              validator: (_) => _selectedItem == null ? "Please Select Item" : null,
+              builder: (field) {
+                return InkWell(
+                  onTap: _isItemLoading || _itemList.isEmpty
+                      ? null
+                      : () async {
+                    String searchQuery = '';
+                    final picked = await showDialog<_OpmC51Item>(
+                      context: context,
+                      builder: (dialogContext) => StatefulBuilder(
+                        builder: (dialogContext, setDialogState) {
+                          final query = searchQuery.trim().toLowerCase();
+                          final filtered = _itemList.where((item) =>
+                              item.displayText.toLowerCase().contains(query)).toList();
+                          final double dialogHeight =
+                          (MediaQuery.of(dialogContext).size.height * 0.4)
+                              .clamp(220.0, 340.0)
+                              .toDouble();
+                          return AlertDialog(
+                            title: const Text('Select Item'),
+                            content: SizedBox(
+                              width: double.maxFinite,
+                              height: dialogHeight,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    decoration: const InputDecoration(
+                                      hintText: 'Search item code or name',
+                                      prefixIcon: Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    onChanged: (value) => setDialogState(
+                                          () => searchQuery = value,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Expanded(
+                                    child: filtered.isEmpty
+                                        ? const Center(child: Text('No matching items'))
+                                        : ListView.builder(
+                                      itemCount: filtered.length,
+                                      itemBuilder: (_, index) {
+                                        final item = filtered[index];
+                                        return ListTile(
+                                          title: Text(item.itemCode),
+                                          subtitle: Text(item.itemName),
+                                          trailing: item.uom?.isNotEmpty == true
+                                              ? Text(item.uom!)
+                                              : null,
+                                          onTap: () => Navigator.pop(dialogContext, item),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     );
-
-                    if (mounted) {
-                      setState(() {
-                        _recipeList = [];
-                        _recipeErrorMessage = null;
-                        _recipeSuccessMessage = null;
-                        _fpoCreateSuccessMessage = null;
-                        _fpoCreateErrorMessage = null;
-                      });
-                    }
+                    if (picked == null || !mounted) return;
+                    setState(() {
+                      _selectedItem = picked;
+                      _recipeList = [];
+                      _recipeErrorMessage = null;
+                      _recipeSuccessMessage = null;
+                      _fpoCreateSuccessMessage = null;
+                      _fpoCreateErrorMessage = null;
+                    });
+                    field.didChange(picked);
                   },
+                  child: InputDecorator(
+                    decoration: _inputDecoration(label: 'Select Item').copyWith(
+                      errorText: field.errorText ?? (_isItemLoading ? null : _itemErrorMessage),
+                      suffixIcon: _isItemLoading
+                          ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 18, height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                          : const Icon(Icons.arrow_drop_down),
+                    ),
+                    child: Text(
+                      _selectedItem?.displayText ??
+                          (_isItemLoading ? 'Loading items...' : 'Select Item'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _selectedItem == null ? Colors.grey.shade700 : null,
+                      ),
+                    ),
+                  ),
                 );
               },
             ),
@@ -4012,3 +4432,4 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     );
   }
 }
+
