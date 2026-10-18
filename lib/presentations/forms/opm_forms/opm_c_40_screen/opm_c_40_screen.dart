@@ -14,6 +14,8 @@
 // import 'package:pran_rfl_erp/config/app_config.dart';
 // import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 //
+// import '../opm_c_42_screen/opm_c_42_screen.dart';
+//
 // import 'models/firm_plan_order_item.dart';
 // import 'models/recipe_item.dart';
 // import 'models/shift_item.dart';
@@ -917,7 +919,7 @@
 //   }) {
 //     final String safeMessage = apiMessage.trim().isNotEmpty
 //         ? apiMessage.trim()
-//         : "Batch created successfully.";
+//         : "Firm Plan created successfully.";
 //
 //     if (!isPranCompany) {
 //       return safeMessage;
@@ -931,7 +933,7 @@
 //     final String apiJobNo = _readValueFromApiMessage(safeMessage, "Job Order No");
 //
 //     final List<String> lines = [
-//       "Batch created successfully.",
+//       "Firm Plan created successfully.",
 //     ];
 //
 //     if (batchNo.isNotEmpty) {
@@ -1132,7 +1134,7 @@
 //       }
 //
 //       final String apiSuccessMessage =
-//       message.isNotEmpty ? message : "Batch created successfully.";
+//       message.isNotEmpty ? message : "Firm Plan created successfully.";
 //
 //       final String successMessage = _buildFpoSuccessMessageForUi(
 //         apiMessage: apiSuccessMessage,
@@ -1149,12 +1151,21 @@
 //         _fpoCreateSuccessMessage = successMessage;
 //       });
 //
-//       _showSnackBar("Batch created successfully.");
+//       _showSnackBar("Firm plan created successfully.");
 //
 //       await _showFpoResponseDialog(
 //         title: "Batch Created",
 //         message: successMessage,
 //         isSuccess: true,
+//       );
+//
+//       // Only after a successful FPO creation AND after user presses OK,
+//       // open the Convert FPO to Batch (OPM-C-42) screen.
+//       if (!mounted) return;
+//       Navigator.of(context).push<void>(
+//         MaterialPageRoute<void>(
+//           builder: (_) => OpmC42Screen(fromName: widget.fromName),
+//         ),
 //       );
 //     } catch (e) {
 //       if (!mounted) return;
@@ -2414,8 +2425,8 @@
 //     );
 //   }
 // }
-//
-//
+
+
 
 
 
@@ -3105,9 +3116,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         );
       }
 
-      if (sublineResponse.sublineList.isEmpty) {
-        throw Exception("No subline data found from API.");
-      }
+      // An empty subline list is valid because this field is optional.
 
       if (!mounted) return;
 
@@ -3163,10 +3172,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         ? (_selectedSubline?.slnoText ?? _sublineController.text).trim()
         : "";
 
-    if (isPranCompany && sublineSlno.isEmpty) {
-      _showSnackBar("Please select valid subline.");
-      return;
-    }
+    // Subline is optional. When nothing is selected, continue without it.
 
     final Map<String, dynamic> queryParams = {
       'p_hr': hr,
@@ -3175,7 +3181,8 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       'p_shift': shift,
     };
 
-    if (isPranCompany) {
+    // Only send a valid SLNO for PRAN; otherwise omit p_subline.
+    if (isPranCompany && sublineSlno.isNotEmpty) {
       queryParams['p_subline'] = sublineSlno;
     }
 
@@ -3428,9 +3435,10 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         ? recipe.pHr.trim()
         : _hrController.text.trim();
 
-    // FPO create er jonno-o subline field-e SLNO rakha hocche.
-    final String subline = recipe.pSubline.trim().isNotEmpty
-        ? recipe.pSubline.trim()
+    // Subline is optional. Ignore a literal "null" returned by the API.
+    final String recipeSublineSlno = _cleanApiMessage(recipe.pSubline);
+    final String subline = recipeSublineSlno.isNotEmpty
+        ? recipeSublineSlno
         : (_selectedSubline?.slnoText ?? _sublineController.text).trim();
 
     if (shift.isEmpty) {
@@ -3445,17 +3453,14 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
 
     final bool isPranCompany = _isPranCompany;
 
-    if (isPranCompany && subline.isEmpty) {
-      _showSnackBar("Subline not found.");
-      return;
-    }
+    // No subline selection is allowed while creating the FPO.
 
     // API te subline-er SLNO pathano hoy, but UI te actual subline number Job No hisebe show korte hobe.
     // Example: selected subline = 10106260332, SLNO = 320.
     final String pranJobDisplayNo = isPranCompany
         ? ((_selectedSubline?.displayName ?? '').trim().isNotEmpty
         ? _selectedSubline!.displayName.trim()
-        : (recipe.pSubline.trim().isNotEmpty ? recipe.pSubline.trim() : subline))
+        : (recipeSublineSlno.isNotEmpty ? recipeSublineSlno : subline))
         : "";
 
     if (!mounted) return;
@@ -3473,7 +3478,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       batchUom: recipe.primaryUomCode,
       shift: shift,
       hr: hr,
-      subline: isPranCompany ? subline : "null",
+      subline: isPranCompany && subline.isNotEmpty ? subline : "null",
     );
 
     _isFpoConfirmDialogOpen = false;
@@ -3504,7 +3509,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
         'p_attribute20': selectedItem.jobOrderNo,
         'p_attribute10': shift,
         'p_attribute11': hr,
-        'p_attribute21': isPranCompany ? subline : 'null',
+        'p_attribute21': isPranCompany && subline.isNotEmpty ? subline : 'null',
         'TYPE': 'FPO',
       };
 
@@ -4133,16 +4138,17 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<SublineItem>(
+          key: ValueKey<String>('subline-${currentValue?.slnoText ?? "none"}'),
           value: currentValue,
           isExpanded: true,
           menuMaxHeight: 320,
           decoration: _inputDecoration(
-            label: "Subline",
+            label: "Subline (Optional)",
             hintText: _isSublineLoading
                 ? "Loading subline..."
                 : _sublineList.isEmpty
-                ? "No subline found"
-                : "Select Subline",
+                ? "No subline available (optional)"
+                : "Select Subline (optional)",
           ).copyWith(
             suffixIcon: _isSublineLoading
                 ? const Padding(
@@ -4153,10 +4159,31 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
             )
-                : IconButton(
-              tooltip: "Reload Subline",
-              onPressed: () => _getSublineList(),
-              icon: const Icon(Icons.refresh),
+                : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_selectedSubline != null)
+                  IconButton(
+                    tooltip: "Clear Subline",
+                    onPressed: () {
+                      setState(() {
+                        _selectedSubline = null;
+                        _sublineController.clear();
+                        _recipeList = [];
+                        _recipeErrorMessage = null;
+                        _recipeSuccessMessage = null;
+                        _fpoCreateSuccessMessage = null;
+                        _fpoCreateErrorMessage = null;
+                      });
+                    },
+                    icon: const Icon(Icons.clear),
+                  ),
+                IconButton(
+                  tooltip: "Reload Subline",
+                  onPressed: () => _getSublineList(),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
             ),
           ),
           selectedItemBuilder: (BuildContext context) {
@@ -4226,15 +4253,10 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
             });
           },
           validator: (SublineItem? value) {
-            if (!_isPranCompany) return null;
-
-            final String selectedValue =
-            (value?.slnoText ?? _sublineController.text).trim();
-
-            if (selectedValue.isEmpty) {
-              return "Please select valid subline";
+            // Selecting no subline is valid; a selected item still needs an SLNO.
+            if (value != null && value.slnoText.trim().isEmpty) {
+              return "Selected subline has no valid SLNO";
             }
-
             return null;
           },
         ),

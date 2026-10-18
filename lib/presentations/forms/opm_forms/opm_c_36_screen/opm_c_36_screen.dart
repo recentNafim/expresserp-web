@@ -2664,7 +2664,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       decoration:
                       InputDecoration(
                         labelText:
-                        'Plan Quantity',
+                        'Quantity',
                         suffixText:
                         item.uom,
                         helperText:
