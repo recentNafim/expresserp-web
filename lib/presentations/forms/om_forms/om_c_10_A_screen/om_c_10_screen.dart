@@ -1,4 +1,6 @@
 
+
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -67,9 +69,13 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   }
 
   void _applyClampToGoodQty() {
-    if (_intransitRows.isEmpty) return;
+    // No rack is chosen automatically after QR scan.
+    final index = _selectedIntransitIndex;
+    if (index == null || index < 0 || index >= _intransitRows.length) {
+      return;
+    }
 
-    final picked = _intransitRows[_selectedIntransitIndex];
+    final picked = _intransitRows[index];
     final k = _rowKey(picked);
 
     final parsed =
@@ -239,7 +245,8 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   bool _isLoadingIntransit = false;
   String? _intransitError;
   List<IntransitRow> _intransitRows = [];
-  int _selectedIntransitIndex = 0;
+  // null = user has not selected a rack. Never auto-select index 0.
+  int? _selectedIntransitIndex;
 
   // Blue card e same lot er total qty show korar jonno.
   // Rack list e individual locator/rack wise qty ager moto thakbe.
@@ -306,6 +313,19 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception("Delete failed: HTTP ${resp.statusCode} => $body");
+    }
+    if (body.trimLeft().startsWith('{')) {
+      final response = _safeJsonDecode(body);
+      if (response is Map) {
+        final status = (response['status'] ?? '').toString().toUpperCase();
+        final rawCode = response['status_code'];
+        final code = int.tryParse(rawCode?.toString() ?? '');
+        if (status == 'ERROR' || status == 'FAILED' || status == 'FAIL' ||
+            (code != null && code != 0 && (code < 200 || code >= 300))) {
+          throw StateError('Server refused deletion: '
+              '${response['message'] ?? response['error_message'] ?? body}');
+        }
+      }
     }
   }
 
@@ -830,7 +850,11 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
       _isLoadingIntransit = true;
       _intransitError = null;
       _intransitRows = [];
-      _selectedIntransitIndex = 0;
+      _selectedIntransitIndex = null;
+      _scanInventoryItemId = null;
+      _scanLocatorId = null;
+      _goodQtyController.clear();
+      _rackEdited.clear();
       _lotTotalQty = 0.0;
       _lastParsedOrgId = null;
       _lastParsedItemCode = null;
@@ -889,14 +913,25 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
         return;
       }
 
-      final rows =
+      final fetchedRows =
       await _fetchIntransit(orgId: orgId, itemCode: itemCode, lotNo: lotNo);
 
       if (!mounted) return;
 
+      // A rack with zero/negative stock must never be selectable or counted.
+      // Use the API's physical rack quantity, not the editable transfer qty.
+      final rows = fetchedRows
+          .where((rack) => rack.rackQty.isFinite && rack.rackQty > 0.0)
+          .toList();
+
+      debugPrint('INTRANSIT RACK FILTER: ${fetchedRows.length} returned, '
+          '${rows.length} have positive quantity.');
+
       if (rows.isEmpty) {
         setState(() {
-          _intransitError = "No lot_trn_data found.";
+          _intransitError = fetchedRows.isEmpty
+              ? "No lot_trn_data found."
+              : "No racks with available quantity greater than 0.";
           _lotTotalQty = 0.0;
         });
         return;
@@ -904,17 +939,14 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
       for (final r in rows) {
         final k = _rowKey(r);
-        _rackEdited[k] ??= r.rackQty;
+        _rackEdited[k] = r.rackQty;
         _getRackCtrl(r);
         _rackCtrl[k]!.text = _fmtQtyText(_rackEdited[k]!);
       }
 
       final first = rows.first;
-      _scanInventoryItemId = first.inventoryItemId;
-      _scanLocatorId = first.rackLocatorId;
-
-      // Selected rack er qty controller e thakbe.
-      _goodQtyController.text = _fmtQtyText(_getEditedRackQty(first));
+      // The first row is used only for item metadata, NEVER as a picked rack.
+      // Inventory item ID, Locator ID and picked Qty are assigned on user tap.
 
       // Blue card er qty hobe same lot er total qty.
       final totalLotQty = _calculateLotTotalQty(rows);
@@ -925,7 +957,10 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
       setState(() {
         _intransitRows = rows;
-        _selectedIntransitIndex = 0;
+        _selectedIntransitIndex = null;
+        _scanInventoryItemId = null;
+        _scanLocatorId = null;
+        _goodQtyController.clear();
         _lotTotalQty = totalLotQty;
         _lastParsedItemCode = first.itemCode.toString().trim().isNotEmpty
             ? first.itemCode.toString().trim()
@@ -1084,11 +1119,313 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       throw Exception("Intransit PUT failed: HTTP ${resp.statusCode} => $body");
     }
+    if (body.trimLeft().startsWith('{')) {
+      final response = _safeJsonDecode(body);
+      if (response is Map) {
+        final status = (response['status'] ?? '').toString().toUpperCase();
+        final rawCode = response['status_code'];
+        final code = int.tryParse(rawCode?.toString() ?? '');
+        if (status == 'ERROR' || status == 'FAILED' || status == 'FAIL' ||
+            (code != null && code != 0 && (code < 200 || code >= 300))) {
+          throw StateError('Server refused reservation: '
+              '${response['message'] ?? response['error_message'] ?? body}');
+        }
+      }
+    }
   }
 
   bool _isExitDeleting = false;
+  bool _isDeletingAddedItem = false;
+  Object? _deletingAddedItemKey;
+  // Stop new reservations if a failed compensation left the remote shipment
+  // uncertain; an administrator must reconcile it before the next operation.
+  bool _shipmentNeedsManualReview = false;
+
+  // IMPORTANT: Server's DELETE takes ONLY p_shipment_number. It deletes
+  // the ENTIRE shipment, not one rack line. To delete one added line safely:
+  // - last line: delete entire shipment, then delete local Hive line
+  // - otherwise: stage all remaining lines under a NEW shipment number,
+  //   delete the old reservation, and only then change Hive.
+  // If staging fails, the old reservation and Hive must stay untouched.
+  Future<void> _deleteAddedItem(Object hiveKey) async {
+    if (!_isBoxReady || _isDeletingAddedItem || _isAdding ||
+        _isSubmitting || _isExitDeleting || _shipmentNeedsManualReview) {
+      return;
+    }
+
+    final rawItem = _chalanBox.get(hiveKey);
+    if (rawItem is! Map) return;
+    final item = Map<String, dynamic>.from(rawItem);
+    final oldShipment = (item['shipmentNo'] ?? '').toString().trim();
+    if (oldShipment.isEmpty) {
+      _showRackDeleteError('Shipment number is missing; cannot safely release reservation.');
+      return;
+    }
+
+    final remaining = <MapEntry<dynamic, Map<String, dynamic>>>[];
+    for (final key in _chalanBox.keys) {
+      if (key == hiveKey) continue;
+      final value = _chalanBox.get(key);
+      if (value is! Map) {
+        _showRackDeleteError('An added item has invalid local data. Cannot delete safely.');
+        return;
+      }
+      remaining.add(MapEntry(key, Map<String, dynamic>.from(value)));
+    }
+
+    // One shipment per Add List is a critical safety assumption.
+    for (final entry in remaining) {
+      if ((entry.value['shipmentNo'] ?? '').toString().trim() != oldShipment) {
+        _showRackDeleteError(
+          'Add List contains different shipment numbers. Cannot rebuild reservations safely.',
+        );
+        return;
+      }
+    }
+
+    final itemName = (item['itemname'] ?? 'this item').toString();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Added Item?'),
+        content: Text(remaining.isEmpty
+            ? 'Delete $itemName and cancel its shipment reservation?'
+            : 'Delete $itemName? The app will reserve the other '
+            '${remaining.length} item(s) in a new shipment, then cancel '
+            'the previous shipment reservation. No other item will be '
+            'removed from the Add List.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (!_chalanBox.containsKey(hiveKey) || _isDeletingAddedItem ||
+        _isAdding || _isSubmitting || _isExitDeleting) return;
+
+    setState(() {
+      _isDeletingAddedItem = true;
+      _deletingAddedItemKey = hiveKey;
+    });
+    String? newShipment;
+    bool attemptedNewReservation = false;
+    bool attemptedOldDeletion = false;
+    bool oldReservationDeleted = false;
+
+    try {
+      if (remaining.isNotEmpty) {
+        // Validate all fields BEFORE touching any remote reservation.
+        for (final entry in remaining) {
+          _validateAddedReservation(entry.value);
+        }
+
+        newShipment = (await _fetchShipmentNumber()).trim();
+        if (newShipment.isEmpty || newShipment == oldShipment) {
+          throw StateError('Unable to allocate a different replacement shipment number.');
+        }
+
+        // Stage replacement first. If this fails, the ORIGINAL shipment
+        // still exists. Avoid deleting it and losing other reservations.
+        for (final entry in remaining) {
+          attemptedNewReservation = true;
+          await _putStoredReservation(entry.value, newShipment);
+        }
+      }
+
+      // This is the same server-side DELETE used by Exit.
+      attemptedOldDeletion = true;
+      await _deleteIntransitShipmentByShipmentNo(oldShipment);
+      oldReservationDeleted = true;
+
+      // Only after server success do we mutate the locally added items.
+      if (remaining.isEmpty) {
+        await _chalanBox.delete(hiveKey);
+        _resetShipmentNo();
+      } else {
+        _activeShipmentNo = newShipment;
+        for (final entry in remaining) {
+          await _chalanBox.put(entry.key, {
+            ...entry.value,
+            'shipmentNo': newShipment,
+          });
+        }
+        await _chalanBox.delete(hiveKey);
+      }
+
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Item deleted and reservation updated successfully.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      // Replacement may be partially staged. Undo it if the ORIGINAL
+      // reservation was not deleted. Never touch original Hive in this case.
+      // Once DELETE was attempted, a connection timeout can leave the
+      // server's deletion outcome unknown. Do not risk submitting an
+      // unreconciled shipment.
+      var recoveryFailed = attemptedOldDeletion || oldReservationDeleted;
+      if (!oldReservationDeleted && attemptedNewReservation &&
+          newShipment != null) {
+        try {
+          await _deleteIntransitShipmentByShipmentNo(newShipment);
+        } catch (cleanupError) {
+          recoveryFailed = true;
+          debugPrint('RESERVATION COMPENSATION FAILED: $cleanupError');
+        }
+      }
+      if (recoveryFailed) {
+        _shipmentNeedsManualReview = true;
+        _showRackDeleteError(
+          'Reservation state needs administrator review. Do not submit '
+              'or add items until server shipment data is reconciled. $e',
+        );
+      } else {
+        _showRackDeleteError('Delete failed; original item and reservation kept. $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDeletingAddedItem = false;
+          _deletingAddedItemKey = null;
+        });
+      }
+    }
+  }
+
+  // Exact same shipment-level reservation cleanup used when leaving the page.
+  Future<void> _deleteAllAddedReservations() async {
+    if (!_isBoxReady || _chalanBox.isEmpty || _isAdding || _isSubmitting ||
+        _isDeletingAddedItem || _isExitDeleting || _shipmentNeedsManualReview) {
+      return;
+    }
+
+    final shipmentNo = _resolveShipmentNoForSubmit();
+    if (shipmentNo == null || shipmentNo.trim().isEmpty) {
+      _showRackDeleteError('Shipment number missing; cannot delete reservations.');
+      return;
+    }
+    for (final value in _chalanBox.values) {
+      if (value is! Map ||
+          (value['shipmentNo'] ?? '').toString().trim() != shipmentNo) {
+        _showRackDeleteError('Add List contains inconsistent shipment data.');
+        return;
+      }
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete All Added Items?'),
+        content: Text('Delete all ${_chalanBox.length} added items and release '
+            'ALL reservations for Shipment #$shipmentNo? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete All', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _isDeletingAddedItem) return;
+
+    setState(() => _isDeletingAddedItem = true);
+    bool attemptedDelete = false;
+    try {
+      attemptedDelete = true;
+      await _deleteIntransitShipmentByShipmentNo(shipmentNo);
+      await _chalanBox.clear();
+      _resetShipmentNo();
+      if (!mounted) return;
+      setState(() {
+        _selectedIntransitIndex = null;
+        _scanInventoryItemId = null;
+        _scanLocatorId = null;
+        _goodQtyController.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All added items and shipment reservations deleted.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (attemptedDelete) _shipmentNeedsManualReview = true;
+      _showRackDeleteError('Delete failed or server state is uncertain. '
+          'Please verify the reservation before submitting. $e');
+    } finally {
+      if (mounted) setState(() => _isDeletingAddedItem = false);
+    }
+  }
+
+  void _showRackDeleteError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 7),
+      ),
+    );
+  }
+
+  void _validateAddedReservation(Map<String, dynamic> item) {
+    final org = int.tryParse('${item['orgId'] ?? ''}');
+    final inventory = int.tryParse('${item['inventoryItemId'] ?? ''}');
+    final locator = int.tryParse('${item['locatorId'] ?? ''}');
+    final subinv = (item['subinventory'] ?? '').toString().trim();
+    final lot = (item['lotno'] ?? '').toString().trim();
+    final qtyRaw = item['goodQty'];
+    final qty = qtyRaw is num
+        ? qtyRaw.toDouble()
+        : double.tryParse(qtyRaw?.toString() ?? '');
+    if (org == null || org <= 0 || inventory == null || inventory <= 0 ||
+        locator == null || locator <= 0 || subinv.isEmpty || lot.isEmpty ||
+        qty == null || !qty.isFinite || qty <= 0) {
+      throw StateError('Invalid reservation data for ${item['itemname'] ?? 'item'}.');
+    }
+  }
+
+  Future<void> _putStoredReservation(
+      Map<String, dynamic> item,
+      String newShipment,
+      ) async {
+    _validateAddedReservation(item);
+    final rawQty = item['goodQty'];
+    final qty = rawQty is num
+        ? rawQty.toDouble()
+        : double.parse(rawQty.toString());
+    await _putIntransitShipment(
+      organizationId: int.parse(item['orgId'].toString()),
+      inventoryItemId: int.parse(item['inventoryItemId'].toString()),
+      subinventoryCode: item['subinventory'].toString(),
+      locatorId: int.parse(item['locatorId'].toString()),
+      lotNumber: item['lotno'].toString(),
+      quantity: qty,
+      userName: loggedUser.userId.toString(),
+      shipmentNumber: newShipment,
+    );
+  }
 
   Future<bool> _handleWillPop() async {
+    if (_isDeletingAddedItem || _isAdding || _isSubmitting) return false;
+    if (_shipmentNeedsManualReview) {
+      _showRackDeleteError('Reservation needs reconciliation. Please contact an administrator.');
+      return false;
+    }
     if (!_isBoxReady) return true;
     if (_chalanBox.isEmpty) return true;
 
@@ -2077,7 +2414,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   //
   //     setState(() {
   //       _intransitRows = [];
-  //       _selectedIntransitIndex = 0;
+  //       _selectedIntransitIndex = null;
   //       _intransitError = null;
   //       itemQrData = null;
   //       _goodQtyController.clear();
@@ -2118,7 +2455,7 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
   void _clearSubmittedUiState() {
     _intransitRows = [];
-    _selectedIntransitIndex = 0;
+    _selectedIntransitIndex = null;
     _intransitError = null;
     _lotTotalQty = 0.0;
     itemQrData = null;
@@ -2139,7 +2476,13 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
   }
 
   Future<void> _submitTransfer() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _isDeletingAddedItem || _isAdding ||
+        _shipmentNeedsManualReview) {
+      if (_shipmentNeedsManualReview) {
+        _showRackDeleteError('Cannot submit: shipment reservation needs review.');
+      }
+      return;
+    }
 
     if (!_isBoxReady || _chalanBox.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2330,112 +2673,163 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
     super.dispose();
   }
 
+  // The selected index is the only source of truth for the selected rack.
+  // Don't couple selection to the editable quantities, which can remain saved
+  // even when no rack is selected.
+  void _clearRackSelection() {
+    if (!mounted || _selectedIntransitIndex == null) return;
+
+    // Persist the selected rack's edited quantity before clearing selection.
+    _applyClampToGoodQty();
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _selectedIntransitIndex = null;
+      _scanInventoryItemId = null;
+      _scanLocatorId = null;
+      _goodQtyController.clear();
+    });
+    debugPrint('RACK SELECTION => CLEARED');
+  }
+
+  void _selectRack(IntransitRow rack, int index) {
+    if (!mounted || index < 0 || index >= _intransitRows.length) return;
+
+    // Tap the *same* rack again to unselect. This must be checked BEFORE
+    // selecting/re-writing the index, and before any nested widget handlers.
+    if (_selectedIntransitIndex == index) {
+      _clearRackSelection();
+      return;
+    }
+
+    // Preserve the previously chosen rack quantity while switching rows.
+    _applyClampToGoodQty();
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _selectedIntransitIndex = index;
+      _scanInventoryItemId = rack.inventoryItemId;
+      _scanLocatorId = rack.rackLocatorId;
+      _goodQtyController.text = _fmtQtyText(_getEditedRackQty(rack));
+    });
+    debugPrint('RACK SELECTION => $index / locator ${rack.rackLocatorId}');
+  }
+
   Widget _intransitTile(IntransitRow r, int index) {
     final bool selected = index == _selectedIntransitIndex;
     final ctrl = _getRackCtrl(r);
     final key = _rowKey(r);
-
     final locatorText =
-    r.rackLocator.isNotEmpty ? r.rackLocator : "${r.rackLocatorId}";
+    r.rackLocator.isNotEmpty ? r.rackLocator : '${r.rackLocatorId}';
 
-    return InkWell(
-      onTap: () {
-        _applyClampToGoodQty();
-
-        setState(() {
-          _selectedIntransitIndex = index;
-          _scanInventoryItemId = r.inventoryItemId;
-          _scanLocatorId = r.rackLocatorId;
-
-          final v = _getEditedRackQty(r);
-          _goodQtyController.text = _fmtQtyText(v);
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.65),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? Colors.blue : Colors.black12,
-            width: selected ? 1.4 : 1.0,
+    // Only ONE tap recognizer for rack selection (the outer InkWell).
+    // The trailing check icon is decorative, NOT a second button. This avoids
+    // nested gesture handlers toggling the state twice.
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: ValueKey('rack_$key'),
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _selectRack(r, index),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: selected ? Colors.blue.shade50 : Colors.white.withOpacity(0.65),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? Colors.blue : Colors.black12,
+              width: selected ? 1.8 : 1.0,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              r.itemName.isNotEmpty ? "${r.itemCode}-${r.itemName}" : "Item",
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 10),
-            _kv("Org:", "${r.organizationCode}"),
-            const SizedBox(height: 8),
-            _kv("Subinventory:", r.subinventory.isEmpty ? "-" : r.subinventory),
-            const SizedBox(height: 8),
-            _kv("UOM:", r.uom.isEmpty ? "-" : r.uom),
-            const SizedBox(height: 12),
-            _kv("Locator:", locatorText),
-            const SizedBox(height: 8),
-            _kv("On Hand:", "${_fmtQtyText(r.rackQty)} ${r.uom}".trim()),
-            const SizedBox(height: 8),
-            TextField(
-              controller: ctrl,
-              keyboardType:
-              const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [_qtyFormatter],
-              decoration: const InputDecoration(
-                labelText: "Rack QTY",
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              onChanged: (v) {
-                final parsed = double.tryParse(v.trim());
-                if (parsed == null) return;
-
-                final double clamped = parsed.clamp(0.0, r.rackQty).toDouble();
-
-                if (ctrl.text.trim() != _fmtQtyText(clamped)) {
-                  final t = _fmtQtyText(clamped);
-                  ctrl.value = ctrl.value.copyWith(
-                    text: t,
-                    selection: TextSelection.collapsed(offset: t.length),
-                    composing: TextRange.empty,
-                  );
-                }
-
-                _rackEdited[key] = clamped;
-
-                setState(() {
-                  _lotTotalQty = _calculateLotTotalQty(_intransitRows);
-                });
-
-                if (selected) {
-                  _goodQtyController.text = _fmtQtyText(clamped);
-                }
-              },
-            ),
-            if (selected)
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: Row(
-                  children: [
-                    Icon(Icons.check_circle, color: Colors.blue, size: 18),
-                    SizedBox(width: 6),
-                    Text(
-                      "Selected",
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.blue,
-                      ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Rack name on the LEFT, selection tick on the RIGHT.
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          r.itemName.isNotEmpty
+                              ? '${r.itemCode}-${r.itemName}'
+                              : 'Item',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          selected
+                              ? 'Selected — tap here to unselect'
+                              : 'Tap here to select this rack',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: selected ? Colors.blue.shade800 : Colors.grey.shade700,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Icon(
+                    selected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 29,
+                    color: selected ? Colors.blue : Colors.grey.shade500,
+                  ),
+                ],
               ),
-          ],
+              const SizedBox(height: 14),
+              _kv('Org:', '${r.organizationCode}'),
+              const SizedBox(height: 8),
+              _kv('Subinventory:', r.subinventory.isEmpty ? '-' : r.subinventory),
+              const SizedBox(height: 8),
+              _kv('UOM:', r.uom.isEmpty ? '-' : r.uom),
+              const SizedBox(height: 12),
+              _kv('Locator:', locatorText),
+              const SizedBox(height: 8),
+              _kv('On Hand:', '${_fmtQtyText(r.rackQty)} ${r.uom}'.trim()),
+              const SizedBox(height: 8),
+              TextField(
+                controller: ctrl,
+                keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [_qtyFormatter],
+                decoration: const InputDecoration(
+                  labelText: 'Rack QTY',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) {
+                  final parsed = double.tryParse(v.trim());
+                  if (parsed == null) return;
+                  final clamped = parsed.clamp(0.0, r.rackQty).toDouble();
+                  if (ctrl.text.trim() != _fmtQtyText(clamped)) {
+                    final text = _fmtQtyText(clamped);
+                    ctrl.value = ctrl.value.copyWith(
+                      text: text,
+                      selection: TextSelection.collapsed(offset: text.length),
+                      composing: TextRange.empty,
+                    );
+                  }
+                  _rackEdited[key] = clamped;
+                  setState(() {
+                    _lotTotalQty = _calculateLotTotalQty(_intransitRows);
+                  });
+                  if (selected) {
+                    _goodQtyController.text = _fmtQtyText(clamped);
+                  }
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2790,13 +3184,13 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
                   itemQrData = state.userBatchQrData;
 
-                  final selectedUom = (_intransitRows.isNotEmpty)
-                      ? _intransitRows[_selectedIntransitIndex].uom
-                      : "-";
-
-                  final selectedRow = (_intransitRows.isNotEmpty)
-                      ? _intransitRows[_selectedIntransitIndex]
+                  final selectedIndex = _selectedIntransitIndex;
+                  final selectedRow = (selectedIndex != null &&
+                      selectedIndex >= 0 &&
+                      selectedIndex < _intransitRows.length)
+                      ? _intransitRows[selectedIndex]
                       : null;
+                  final selectedUom = selectedRow?.uom ?? "-";
 
                   final displayItemName = selectedRow != null
                       ? "${selectedRow.itemCode}-${selectedRow.itemName}"
@@ -2911,6 +3305,29 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                                   .copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
+                          if (_selectedIntransitIndex == null)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                "No rack selected. Tap a rack to select it.",
+                                style: TextStyle(
+                                  color: Colors.deepOrange,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            )
+                          else
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                // A dedicated clear action remains available
+                                // even if a text field has keyboard focus.
+                                onPressed: _clearRackSelection,
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                label: const Text("Unselect Rack"),
+                              ),
+                            ),
                           SizedBox(
                             height: 320,
                             child: ListView.separated(
@@ -2941,7 +3358,13 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                     alignment: Alignment.centerRight,
                     child: ElevatedButton(
                       onPressed: () async {
-                        if (_isAdding) return;
+                        if (_isAdding || _isDeletingAddedItem ||
+                            _isSubmitting || _shipmentNeedsManualReview) {
+                          if (_shipmentNeedsManualReview) {
+                            _showRackDeleteError('Cannot add: shipment reservation needs review.');
+                          }
+                          return;
+                        }
 
                         if (_intransitRows.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -2954,10 +3377,24 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                           return;
                         }
 
+                        final selectedIndex = _selectedIntransitIndex;
+                        if (selectedIndex == null ||
+                            selectedIndex < 0 ||
+                            selectedIndex >= _intransitRows.length) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                "Please select a Rack from the list first.",
+                              ),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                          return;
+                        }
+
                         _applyClampToGoodQty();
 
-                        final picked =
-                        _intransitRows[_selectedIntransitIndex];
+                        final picked = _intransitRows[selectedIndex];
                         final lot = (_lastParsedLotNo ?? itemQrData?.lotno ?? "")
                             .toString()
                             .trim();
@@ -3061,7 +3498,15 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                           };
 
                           await _chalanBox.add(mapToStore);
-                          if (mounted) setState(() {});
+                          // Force an explicit selection for the next Add too.
+                          if (mounted) {
+                            setState(() {
+                              _selectedIntransitIndex = null;
+                              _scanInventoryItemId = null;
+                              _scanLocatorId = null;
+                              _goodQtyController.clear();
+                            });
+                          }
 
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -3173,6 +3618,21 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
               // ),
 
 
+              if (_hasChalanItems)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _isDeletingAddedItem || _shipmentNeedsManualReview
+                        ? null
+                        : _deleteAllAddedReservations,
+                    icon: const Icon(Icons.delete_forever_outlined,
+                        color: Colors.red),
+                    label: Text(_isDeletingAddedItem
+                        ? 'Updating reservations...'
+                        : 'Delete All & Release Reservations'),
+                  ),
+                ),
+
               ValueListenableBuilder<Box>(
                 valueListenable: _chalanBox.listenable(),
                 builder: (context, box, _) {
@@ -3182,47 +3642,8 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
 
                   final items = box.values.toList().cast<Map>();
 
-                  Future<void> deleteItem(int index) async {
-                    final shouldDelete = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text("Delete Item"),
-                        content: const Text("Are you sure you want to delete this item?"),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text("No"),
-                          ),
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: const Text(
-                              "Yes",
-                              style: TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-
-                    if (shouldDelete != true) return;
-
-                    final key = box.keyAt(index);
-                    await box.delete(key);
-
-                    if (box.isEmpty) {
-                      _resetShipmentNo();
-                    }
-
-                    if (mounted) {
-                      setState(() {});
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text("Item deleted successfully"),
-                          backgroundColor: Colors.green,
-                        ),
-                      );
-                    }
-                  }
+                  // Delete MUST cancel the reservation on Oracle as well as Hive.
+                  // The UI passes a stable Hive key instead of a stale list index.
 
                   return ListView.separated(
                     shrinkWrap: true,
@@ -3319,11 +3740,14 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                       // );
 
 
+                      final hiveKey = box.keyAt(i);
                       return Dismissible(
-                        key: ValueKey(box.keyAt(i)),
-                        direction: DismissDirection.startToEnd, // left to right
+                        key: ValueKey('added_$hiveKey'),
+                        direction: _isDeletingAddedItem || _shipmentNeedsManualReview
+                            ? DismissDirection.none
+                            : DismissDirection.startToEnd,
                         confirmDismiss: (_) async {
-                          await deleteItem(i);
+                          await _deleteAddedItem(hiveKey);
                           return false;
                         },
                         background: Container(
@@ -3348,12 +3772,31 @@ class _OmC10ScreenBodyState extends State<OmC10ScreenBody> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                itemName,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      itemName,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Delete item and reservation',
+                                    icon: _deletingAddedItemKey == hiveKey
+                                        ? const SizedBox(
+                                      height: 18,
+                                      width: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                        : const Icon(Icons.delete_outline, color: Colors.red),
+                                    onPressed: _isDeletingAddedItem || _shipmentNeedsManualReview
+                                        ? null
+                                        : () => _deleteAddedItem(hiveKey),
+                                  ),
+                                ],
                               ),
 
                               if (locatorName.isNotEmpty) ...[
