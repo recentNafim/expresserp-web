@@ -1863,6 +1863,7 @@ import 'dart:convert';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
@@ -1902,51 +1903,45 @@ import 'package:pran_rfl_erp/presentations/print_qr_screen/print_qr_screen.dart'
 
 
 
-// OPM-C-36 Products tab model: only materials with line_type == 1.
+// A product is now a concrete row from the selected batch's prod_batch_data.
+// The Batch API returns one UserBatch per product, all sharing a batch_id.
 class _Opm49BatchProduct {
-  final String itemCode;
-  final String itemDescription;
-  final num planQty;
-  final num actualQty;
-  final String uom;
-  final String primaryUom;
-  final num currentStock;
-  final num costAlloc;
+  final UserBatch row;
 
-  const _Opm49BatchProduct({
-    required this.itemCode,
-    required this.itemDescription,
-    required this.planQty,
-    required this.actualQty,
-    required this.uom,
-    required this.primaryUom,
-    required this.currentStock,
-    required this.costAlloc,
-  });
+  const _Opm49BatchProduct(this.row);
 
-  static num _num(dynamic value) {
-    if (value is num) return value;
-    return num.tryParse(value?.toString() ?? '') ?? 0;
-  }
-
-  factory _Opm49BatchProduct.fromJson(Map<String, dynamic> json) {
-    return _Opm49BatchProduct(
-      itemCode: json['item_code']?.toString() ?? '',
-      itemDescription: json['item_description']?.toString() ?? '',
-      planQty: _num(json['plan_qty']),
-      actualQty: _num(json['actual_qty']),
-      uom: json['uom']?.toString() ?? '',
-      primaryUom: json['primary_uom']?.toString() ?? '',
-      currentStock: _num(json['current_stock']),
-      costAlloc: _num(json['cost_alloc']),
-    );
-  }
+  String get itemCode => row.itemCode?.trim() ?? '';
+  String get itemDescription => row.itemName?.trim() ?? '';
+  int? get inventoryItemId => row.inventoryItemId;
+  int? get materialDetailId => row.materialDetailId;
+  num get suggestedGoodQty => row.totalPQty ?? 0;
+  num get previouslyProducedQty => row.totalQty ?? 0;
+  num get originalQty => row.originalQty ?? 0;
+  String get shiftName => row.shiftName ?? '';
 
   String get label {
-    final parts = [itemCode.trim(), itemDescription.trim()]
+    final parts = [itemCode, itemDescription]
         .where((part) => part.isNotEmpty);
     return parts.isEmpty ? '-' : parts.join(' - ');
   }
+}
+
+// Only the batch number appears in the search popup and selected field.
+// Product/quantity details remain sourced from real UserBatch model rows.
+class _BatchNumberOption {
+  final String number;
+
+  const _BatchNumberOption(this.number);
+
+  @override
+  String toString() => number;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BatchNumberOption && other.number == number;
+
+  @override
+  int get hashCode => number.hashCode;
 }
 
 class ShiftDataResponse {
@@ -2216,17 +2211,342 @@ class OpmC49ScreenBody extends StatefulWidget {
   State<OpmC49ScreenBody> createState() => _OpmC49ScreenBodyState();
 }
 
-class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
-  // Selected batch Products tab (batch_update?ptype=MATERIAL, line_type=1).
+class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBindingObserver {
+  // Products are retrieved for the selected batch from
+  // GET /ords/rpro/batch/batch_update?ptype=PRODUCTION.
   final TextEditingController _batchProductSearchController = TextEditingController();
   String _batchProductQuery = '';
   List<_Opm49BatchProduct> _batchProducts = <_Opm49BatchProduct>[];
-  bool _isLoadingBatchProducts = false;
   String? _batchProductsError;
-  String? _batchProductKey;
-  int _batchProductRequestId = 0;
+
+  // Same PENDING_BATCH endpoint used in OPM-C-36 for Batch No dropdown.
+  List<String> _pendingBatchNumbers = <String>[];
+  String? _selectedPendingBatchNo;
+  bool _isLoadingPendingBatches = false;
+  String? _pendingBatchError;
+  String? _pendingProductError;
+  int? _pendingForOrganizationId;
+  int _pendingBatchRequestId = 0;
+
+  // Batch No comes from PENDING_BATCH; product rows from PRODUCTION.
+  // Never use WIP prodBatchData as the source for selected-batch products.
+  List<UserBatch> _resolvedPendingProductRows = <UserBatch>[];
+  int _pendingProductRequestId = 0;
+  String? _pendingDetailAttemptKey;
+  bool _isLoadingPendingProductDetails = false;
+
+  // Persist the incomplete form on this device, separately for each user.
+  // Hive is already initialized by main.dart (Hive.initFlutter()).
+  Box<String>? _productionDraftBox;
+  late final String _productionDraftKey;
+  bool _draftReady = false;
+  bool _restoringProductionDraft = false;
+  bool _suppressDraftWrites = false;
+  // Prevent an org-only draft from being recreated immediately after Save.
+  bool _draftClearedAfterSuccess = false;
+  bool _applyingRestoredControllerValues = false;
+  static const bool _showProductSearch = false; // Re-enable when needed.
+  String _draftRestoreStep = '';
+  Map<String, dynamic>? _productionDraftToRestore;
+  String? _shiftNameToRestore;
+
+  String _draftString(String key) =>
+      _productionDraftToRestore?[key]?.toString().trim() ?? '';
+
+  int? _draftInt(String key) =>
+      int.tryParse(_draftString(key));
+
+  // Write every change straight to the open Hive box; other routes can
+  // immediately read the latest snapshot when returning to this screen.
+  void _onProductionFieldChanged() {
+    // A human edit made during a delayed locator/subinventory restoration
+    // takes precedence over the stored values. Programmatic restoration is
+    // excluded so it cannot accidentally cancel itself.
+    if (_restoringProductionDraft && !_applyingRestoredControllerValues &&
+        (_draftRestoreStep == 'subinventory' ||
+            _draftRestoreStep == 'locator')) {
+      _stopRestoringDraftForManualSelection();
+    }
+    _persistProductionDraft();
+  }
+
+  void _persistProductionDraft() {
+    final box = _productionDraftBox;
+    if (!_draftReady || _restoringProductionDraft ||
+        _suppressDraftWrites || _draftClearedAfterSuccess ||
+        box == null || !mounted) return;
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    if (org == null) return;
+
+    final shift = context.read<VariableStateHandlerCubit<ShiftData>>().state;
+    final subInv = context.read<SubInvListBloc>().state.selectedValue;
+    final locator = context.read<LocatorListBloc>().state.selectedValue;
+    final selected = _selectedBatchProduct;
+    final payload = jsonEncode(<String, dynamic>{
+      'orgId': org.organizationId,
+      'orgCode': org.organizationCode,
+      'batchNo': _selectedPendingBatchNo,
+      'inventoryItemId': selected?.inventoryItemId,
+      'materialDetailId': selected?.materialDetailId,
+      'goodQty': goodQtyTextController.text,
+      'badQty': badQtyTextController.text,
+      'hr': hrTextController.text,
+      'shiftName': shift?.shiftName ?? '',
+      'subInventory': subInv?.secondaryInventory,
+      'locatorId': locator?.secondaryLocator,
+      'locatorName': locator?.fullLocator,
+    });
+    // Hive updates its in-memory value immediately; do not postpone writes
+    // behind an async Future chain, which can let the next page read stale data.
+    box.put(_productionDraftKey, payload).catchError((Object error) {
+      debugPrint('OPM49 draft write error: $error');
+    });
+  }
+
+  void _clearProductionDraftAfterSuccess() {
+    _suppressDraftWrites = true;
+    _draftClearedAfterSuccess = true;
+    _restoringProductionDraft = false;
+    _productionDraftToRestore = null;
+    final box = _productionDraftBox;
+    if (box == null) return;
+    box.delete(_productionDraftKey).catchError((Object error) {
+      debugPrint('OPM49 draft delete error: $error');
+    });
+  }
+
+  void _stopRestoringDraftForManualSelection() {
+    if (!_restoringProductionDraft) return;
+    _restoringProductionDraft = false;
+    _productionDraftToRestore = null;
+    _draftRestoreStep = '';
+    _shiftNameToRestore = null;
+  }
+
+  void _finishRestoringDraft() {
+    _restoringProductionDraft = false;
+    _productionDraftToRestore = null;
+    _draftRestoreStep = '';
+    // Do not override a restored selection with navigation handoff data.
+    final currentOrg =
+        context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    if (currentOrg == null) {
+      _tryApplyInitialOrganization(context.read<UserOrgBloc>().state);
+    }
+  }
+
+  Future<void> _initializeProductionDraft() async {
+    try {
+      final box = await Hive.openBox<String>('opm49_unsaved_production');
+      if (!mounted) return;
+      _productionDraftBox = box;
+      final stored = box.get(_productionDraftKey);
+      if (stored != null && stored.isNotEmpty) {
+        final decoded = jsonDecode(stored);
+        if (decoded is Map) {
+          _productionDraftToRestore = Map<String, dynamic>.from(decoded);
+          _restoringProductionDraft = true;
+          _draftRestoreStep = 'organization';
+          // Immediately make the saved Batch visible while its real Org and
+          // PENDING_BATCH list are loading. Never submit it until its real
+          // product data has been fetched and validated.
+          final lastBatch = _cleanBatchNumber(_draftString('batchNo'));
+          if (lastBatch.isNotEmpty) _selectedPendingBatchNo = lastBatch;
+        }
+      }
+    } catch (error) {
+      debugPrint('OPM49: Could not load saved draft: $error');
+    } finally {
+      if (!mounted) return;
+      _draftReady = true;
+      final orgState = context.read<UserOrgBloc>().state;
+      if (orgState is UserOrgInitial || orgState is UserOrgError) {
+        context.read<UserOrgBloc>().add(UserOrgGet(
+          userId: loggedUser.userId, orgType: 'prod',
+        ));
+      }
+      if (_restoringProductionDraft) {
+        _tryRestoreOrganization(orgState);
+      } else {
+        _tryApplyInitialOrganization(orgState);
+      }
+    }
+  }
+
+  void _tryRestoreOrganization(UserOrgState state) {
+    if (!mounted || !_restoringProductionDraft ||
+        _draftRestoreStep != 'organization' || state is! UserOrgSuccess) return;
+    final id = _draftInt('orgId');
+    final code = _draftString('orgCode').toUpperCase();
+    UserOrg? match;
+    for (final option in state.userOrg) {
+      if (id != null && option.organizationId == id &&
+          (code.isEmpty ||
+              (option.organizationCode ?? '').toUpperCase() == code)) {
+        match = option;
+        break;
+      }
+    }
+    if (match == null) {
+      debugPrint('OPM49: Stored Organization is not available yet; keeping draft.');
+      return;
+    }
+    _draftRestoreStep = 'batch';
+    _onSelectOrg(match);
+  }
+
+  void _tryRestoreBatchNumber() {
+    if (!mounted || !_restoringProductionDraft ||
+        _draftRestoreStep != 'batch') return;
+    final requested = _draftString('batchNo');
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    if (org == null ||
+        _pendingForOrganizationId != org.organizationId ||
+        _isLoadingPendingBatches) return;
+    if (requested.isEmpty) {
+      _finishRestoringDraft(); // Draft has only an organization selected.
+      return;
+    }
+    String? found;
+    for (final number in _pendingBatchNumbers) {
+      if (_normalizeHandoffBatch(number) ==
+          _normalizeHandoffBatch(requested)) {
+        found = number;
+        break;
+      }
+    }
+    if (found == null) {
+      // Keep the display value, as well as the persisted record, until the
+      // API starts reporting it or the user manually selects another batch.
+      if (_selectedPendingBatchNo != requested) {
+        setState(() => _selectedPendingBatchNo = requested);
+      }
+      debugPrint('OPM49: Stored Batch is not available yet; keeping draft.');
+      return;
+    }
+    _draftRestoreStep = 'product';
+    _onSelectPendingBatch(found);
+  }
+
+  void _tryRestoreProduct() {
+    if (!mounted || !_restoringProductionDraft ||
+        _draftRestoreStep != 'product' || _batchProducts.isEmpty) return;
+    final itemId = _draftInt('inventoryItemId');
+    final materialId = _draftInt('materialDetailId');
+    if (itemId == null) {
+      _finishRestoringDraft();
+      return;
+    }
+    _Opm49BatchProduct? found;
+    for (final product in _batchProducts) {
+      if (product.inventoryItemId == itemId &&
+          (materialId == null || product.materialDetailId == materialId)) {
+        found = product;
+        break;
+      }
+    }
+    if (found == null) {
+      debugPrint('OPM49: Draft product is unavailable yet; keeping draft.');
+      return;
+    }
+    _draftRestoreStep = 'subinventory';
+    _applyingRestoredControllerValues = true;
+    try {
+      _onSelectProduct(found);
+      goodQtyTextController.text = _draftString('goodQty');
+      badQtyTextController.text = _draftString('badQty');
+      hrTextController.text = _draftString('hr');
+      _recalculateTotal();
+    } finally {
+      _applyingRestoredControllerValues = false;
+    }
+    _shiftNameToRestore = _draftString('shiftName');
+    _tryRestoreShift(context.read<ShiftDataBloc>().state);
+    // Sub Inventory is restored only after its real API list returns.
+    _tryRestoreSubInventory(context.read<SubInvListBloc>().state);
+  }
+
+  void _tryRestoreShift(ShiftDataState state) {
+    final wanted = _shiftNameToRestore;
+    if (wanted == null || wanted.isEmpty || state is! ShiftDataSuccess ||
+        _selectedBatchProduct == null) return;
+    for (final shift in state.shiftList) {
+      if ((shift.shiftName ?? '').trim().toLowerCase() ==
+          wanted.toLowerCase()) {
+        context.read<VariableStateHandlerCubit<ShiftData>>().update(shift);
+        _shiftNameToRestore = null;
+        return;
+      }
+    }
+  }
+
+  void _tryRestoreSubInventory(SubInvListState state) {
+    if (!mounted || !_restoringProductionDraft ||
+        _draftRestoreStep != 'subinventory' ||
+        state.isLoading || !state.isSuccess ||
+        _selectedBatchProduct == null) return;
+    final wanted = _draftString('subInventory');
+    if (wanted.isEmpty) {
+      _finishRestoringDraft();
+      return;
+    }
+    SubInventory? match;
+    final orgId = context.read<VariableStateHandlerCubit<UserOrg>>()
+        .state?.organizationId;
+    for (final option in state.subInvList) {
+      if (option.secondaryInventory == wanted &&
+          (option.inventoryItemId == null ||
+              option.inventoryItemId == _selectedBatchProduct!.inventoryItemId) &&
+          (option.organizationId == null || option.organizationId == orgId)) {
+        match = option;
+        break;
+      }
+    }
+    if (match == null) return; // Can still be waiting for the fresh API response.
+    _draftRestoreStep = 'locator';
+    context.read<SubInvListBloc>().add(SubInvListSelect(selectedValue: match));
+    context.read<LocatorListBloc>().add(LocatorListGet(
+      orgId: orgId!,
+      itemId: _selectedBatchProduct!.inventoryItemId!,
+      subInvCode: wanted,
+    ));
+  }
+
+  void _tryRestoreLocator(LocatorListState state) {
+    if (!mounted || !_restoringProductionDraft ||
+        _draftRestoreStep != 'locator' ||
+        state.isLoading || !state.isSuccess) return;
+    final id = _draftInt('locatorId');
+    final name = _draftString('locatorName');
+    if (id == null && name.isEmpty) {
+      _finishRestoringDraft();
+      return;
+    }
+    final subInvCode = context.read<SubInvListBloc>()
+        .state.selectedValue?.secondaryInventory;
+    for (final option in state.locatorList) {
+      if (option.subinventoryCode == subInvCode &&
+          (id != null ? option.secondaryLocator == id
+              : option.fullLocator == name)) {
+        context.read<LocatorListBloc>().add(
+          LocatorListSelect(selectedValue: option),
+        );
+        _finishRestoringDraft();
+        return;
+      }
+    }
+    // Never restore a Locator that doesn't belong to this product/subinventory.
+    if (state.locatorList.isNotEmpty) _finishRestoringDraft();
+  }
 
   bool _isOpeningBatchComplete = false;
+
+  // Step 1: choose Org and Batch, then a product.
+  // Step 2: enter quantities/shift/HR; device time is read at Save.
+  // Single Save Production action validates fields and submits.
+  _Opm49BatchProduct? _selectedBatchProduct;
+  final GlobalKey<FormState> _productionDetailsFormKey = GlobalKey<FormState>();
+
 
   // These flags affect ONLY navigation that explicitly supplies handoff data.
   // A Dashboard open passes only fromName and never triggers auto-selection.
@@ -2254,7 +2574,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
   }
 
   void _tryApplyInitialOrganization(UserOrgState state) {
-    if (!mounted || !_hasHandoffOrganization || _handoffOrgApplied ||
+    if (!_draftReady || _restoringProductionDraft ||
+        !mounted || !_hasHandoffOrganization || _handoffOrgApplied ||
         _handoffCancelledByUser || state is! UserOrgSuccess) {
       return;
     }
@@ -2377,36 +2698,31 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     return false;
   }
 
-  void _tryApplyInitialBatch(ProdBatchDataState state) {
-    if (!mounted || !_hasHandoffBatch || !_handoffOrgApplied ||
-        _handoffBatchApplied || _handoffCancelledByUser ||
-        state is! ProdBatchDataSuccess) {
+  // Apply navigation handoff ONLY if the requested number exists in the
+  // canonical pending batch API response. Never fabricate a UserBatch.
+  void _tryApplyInitialBatch([ProdBatchDataState? _]) {
+    if (!_draftReady || _restoringProductionDraft ||
+        !mounted || !_hasHandoffBatch || !_handoffOrgApplied ||
+        _handoffBatchApplied || _handoffCancelledByUser) {
+      return;
+    }
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    if (org == null || !_isHandoffOrganization(org) ||
+        _pendingForOrganizationId != org.organizationId ||
+        _isLoadingPendingBatches) {
       return;
     }
 
-    final currentOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    if (currentOrg == null || !_isHandoffOrganization(currentOrg)) return;
-
-    final expected = widget.initialBatchNo!.trim();
-    for (final batch in state.prodBatchList) {
-      final candidates = _candidateBatchNumbers(batch);
-      if (candidates.any((value) => _sameHandoffBatch(value, expected))) {
+    final expected = _cleanBatchNumber(widget.initialBatchNo);
+    for (final number in _pendingBatchNumbers) {
+      if (_normalizeHandoffBatch(number) == _normalizeHandoffBatch(expected)) {
         _handoffBatchApplied = true;
         _handoffBatchUnavailable = false;
-        debugPrint('OPM49 handoff: selected released batch $expected');
-        _onSelectBatch(batch); // existing selection: qty + subinventory + shift
-        if (mounted) setState(() {});
+        _onSelectPendingBatch(number);
         return;
       }
     }
 
-    // Crucial distinction: a released batch may not yet be present in the WIP
-    // API response. The dropdown MUST NOT show a fabricated batch in this case.
-    debugPrint('OPM49 handoff: $expected missing from WIP API. '
-        'Returned ${state.prodBatchList.length} batches.');
-    for (final b in state.prodBatchList.take(8)) {
-      debugPrint('OPM49 WIP candidate: ${_candidateBatchNumbers(b).join(' | ')}');
-    }
     if (!_handoffBatchUnavailable) {
       setState(() => _handoffBatchUnavailable = true);
     }
@@ -2414,15 +2730,307 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
 
   void _reloadHandoffBatches() {
     final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    if (org == null || !_hasHandoffBatch) return;
+    if (org == null) return;
     setState(() => _handoffBatchUnavailable = false);
-    context.read<ProdBatchDataBloc>().add(
-      ProdBatchWipDataGet(
-        userId: loggedUser.userId,
-        orgid: org.organizationId?.toString() ?? '',
-        jobOrderNo: '',
-      ),
-    );
+    _fetchPendingBatchNumbers(force: true);
+    // Product details load only after selecting a Batch, via ptype=PRODUCTION.
+  }
+
+  // OPM-C-36's Batch list API, intentionally independent from the
+  // prod_batch_data WIP API, which provides products and quantities.
+  Future<void> _fetchPendingBatchNumbers({bool force = false}) async {
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    final int? orgId = org?.organizationId;
+    if (orgId == null || orgId <= 0) return;
+    if (!force && _pendingForOrganizationId == orgId &&
+        _pendingBatchNumbers.isNotEmpty) return;
+
+    final int requestId = ++_pendingBatchRequestId;
+    setState(() {
+      _isLoadingPendingBatches = true;
+      _pendingBatchError = null;
+    });
+
+    try {
+      late final AppConfig config;
+      try {
+        config = getService<AppConfig>();
+      } catch (_) {
+        config = AppConfigImplRfl.instance;
+      }
+      final baseUrl = config.baseUrl.replaceAll(RegExp(r'/$'), '');
+      final uri = Uri.parse('$baseUrl/ords/rpro/batch/batch_update').replace(
+        queryParameters: <String, String>{
+          'p_organization_id': orgId.toString(),
+          'p_batch_no': '',
+          'ptype': 'PENDING_BATCH',
+        },
+      );
+
+      log('OPM-C-49 PENDING BATCH GET: $uri');
+      final response = await http.get(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Pending Batch API HTTP ${response.statusCode}');
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) {
+        throw const FormatException('Invalid Pending Batch response');
+      }
+      final data = Map<String, dynamic>.from(decoded);
+      final statusCode = int.tryParse(data['status_code']?.toString() ?? '') ??
+          response.statusCode;
+      final returnStatus = data['return_status']?.toString().trim().toUpperCase() ?? '';
+      if (statusCode != 200 || returnStatus != 'S') {
+        throw Exception(data['message']?.toString() ?? 'Unable to load pending batches');
+      }
+
+      final batches = <String>[];
+      final seen = <String>{};
+      final raw = data['batches'];
+      if (raw is List) {
+        for (final item in raw) {
+          if (item is! Map) continue;
+          final number = _cleanBatchNumber(
+            (item['batch_no'] ?? item['batchNo'] ?? item['BATCH_NO'])?.toString(),
+          );
+          if (number.isNotEmpty && seen.add(number)) batches.add(number);
+        }
+      }
+
+      if (!mounted || requestId != _pendingBatchRequestId ||
+          context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId != orgId) {
+        return;
+      }
+      setState(() {
+        _pendingBatchNumbers = batches;
+        _pendingForOrganizationId = orgId;
+        _isLoadingPendingBatches = false;
+        _pendingBatchError = batches.isEmpty ? 'No pending batch found.' : null;
+      });
+
+      final selected = _selectedPendingBatchNo;
+      if (selected != null && selected.trim().isNotEmpty &&
+          !batches.any((b) => _normalizeHandoffBatch(b) ==
+              _normalizeHandoffBatch(selected))) {
+        // A successful refresh can temporarily omit a previously selected
+        // batch (e.g. the batch moved to another status or the endpoint is
+        // eventually consistent). Do NOT silently discard the user's draft.
+        // The selected number remains visible; production actions still
+        // require a real UserBatch/product from the PRODUCTION API.
+        debugPrint('OPM49: Batch $selected absent from refreshed pending list; '
+            'retaining saved selection.');
+      }
+      _tryRestoreBatchNumber();
+      _tryApplyInitialBatch();
+    } catch (error, stackTrace) {
+      log('OPM-C-49 PENDING BATCH ERROR', error: error, stackTrace: stackTrace);
+      if (!mounted || requestId != _pendingBatchRequestId ||
+          context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId != orgId) {
+        return;
+      }
+      setState(() {
+        _isLoadingPendingBatches = false;
+        _pendingBatchError = error.toString().replaceFirst('Exception: ', '');
+      });
+      // Leave the stored draft intact on a temporary network/API failure.
+      // A manual retry can resume the restoration from this step.
+    }
+  }
+
+  void _resetPendingDetailLookup() {
+    // Invalidate late GET responses after an org or batch switch.
+    ++_pendingProductRequestId;
+    _pendingDetailAttemptKey = null;
+    _isLoadingPendingProductDetails = false;
+    _resolvedPendingProductRows = <UserBatch>[];
+  }
+
+  void _clearCurrentBatchSelection({bool clearPendingNumber = false}) {
+    _resetPendingDetailLookup();
+    context.read<VariableStateHandlerCubit<UserBatch>>().reset();
+    context.read<VariableStateHandlerCubit<ShiftData>>().reset();
+    context.read<SubInvListBloc>().add(SubInvListDeselect());
+    context.read<LocatorListBloc>().add(LocatorListDeselect());
+    goodQtyTextController.clear();
+    badQtyTextController.clear();
+    quantityTextController.clear();
+    hrTextController.clear();
+    _clearBatchProducts();
+    if (mounted) {
+      setState(() {
+        _pendingProductError = null;
+        if (clearPendingNumber) _selectedPendingBatchNo = null;
+      });
+    }
+  }
+
+  void _onSelectPendingBatch(String? number) {
+    if (number == null || number.trim().isEmpty) return;
+    _draftClearedAfterSuccess = false;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _clearCurrentBatchSelection();
+    setState(() => _selectedPendingBatchNo = number.trim());
+    _fetchProductionBatchProducts();
+    _persistProductionDraft();
+  }
+
+  bool _isRowForSelectedBatch(UserBatch row, String batchNumber, String orgCode) {
+    final rowOrg = (row.organizationCode ?? '').trim().toUpperCase();
+    if (orgCode.isNotEmpty && rowOrg.isNotEmpty && rowOrg != orgCode) {
+      return false;
+    }
+    return _normalizeHandoffBatch(_cleanBatchNumber(row.batchNo, itemCode: row.itemCode)) ==
+        _normalizeHandoffBatch(batchNumber);
+  }
+
+  void _applyResolvedPendingBatchRows(List<UserBatch> batchRows) {
+    if (!mounted || batchRows.isEmpty || _selectedPendingBatchNo == null) return;
+    final batchNo = _selectedPendingBatchNo!;
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    if (org == null || !batchRows.every((row) => _isRowForSelectedBatch(
+        row, batchNo, org.organizationCode ?? ''))) return;
+
+    // Don't allow product rows for a different selected batch to leak through.
+    ++_pendingProductRequestId;
+    _resolvedPendingProductRows = List<UserBatch>.unmodifiable(batchRows);
+    setState(() {
+      _pendingProductError = null;
+      _isLoadingPendingProductDetails = false;
+    });
+    _onSelectBatch(batchRows.first);
+    _tryRestoreProduct();
+  }
+
+  // Same backend verified in Apidog:
+  // GET /ords/rpro/batch/batch_update
+  //   ?p_batch_no=41234&p_organization_id=558&ptype=PRODUCTION
+  //   &p_job_order_no=null&userid=558701
+  // Use the selected Org/Batch/logged user instead of hardcoded examples.
+  Future<void> _fetchProductionBatchProducts() async {
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    final int? orgId = org?.organizationId;
+    final String? batchNo = _selectedPendingBatchNo;
+    if (!mounted || orgId == null || orgId <= 0 ||
+        batchNo == null || batchNo.isEmpty) {
+      return;
+    }
+
+    final key = '$orgId::${_normalizeHandoffBatch(batchNo)}';
+    if (_pendingDetailAttemptKey == key || _isLoadingPendingProductDetails) {
+      return;
+    }
+    _pendingDetailAttemptKey = key;
+    final int requestId = ++_pendingProductRequestId;
+    setState(() {
+      _isLoadingPendingProductDetails = true;
+      _pendingProductError = null;
+    });
+
+    try {
+      late final AppConfig config;
+      try {
+        config = getService<AppConfig>();
+      } catch (_) {
+        config = AppConfigImplRfl.instance;
+      }
+      final String baseUrl = config.baseUrl.replaceAll(RegExp(r'/$'), '');
+      final Uri uri = Uri.parse('$baseUrl/ords/rpro/batch/batch_update')
+          .replace(queryParameters: <String, String>{
+        'p_batch_no': _cleanBatchNumber(batchNo),
+        'p_organization_id': orgId.toString(),
+        'ptype': 'PRODUCTION',
+        // The successful Apidog request used the literal string "null".
+        'p_job_order_no': 'null',
+        'userid': loggedUser.userId,
+      });
+
+      log('OPM-C-49 PRODUCTION BATCH GET: $uri');
+      final http.Response response = await http.get(
+        uri,
+        headers: const <String, String>{'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 30));
+      log('OPM-C-49 PRODUCTION BATCH HTTP: ${response.statusCode}');
+      log('OPM-C-49 PRODUCTION BATCH BODY: ${response.body}');
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Production Batch API HTTP ${response.statusCode}');
+      }
+
+      // Existing UserBatch.fromMap correctly maps BATCH_NO, ITEM_NAME,
+      // inventory_item_id, batch_id, TOTAL_PQTY, TOTAL_QTY, SHIFT_NAME.
+      final ProdBatchDataResponse decoded =
+      ProdBatchDataResponse.fromJson(response.body);
+      if (decoded.statusCode != 200) {
+        throw Exception(decoded.message ?? decoded.errmsg ??
+            'Production Batch API did not return a success status.');
+      }
+      final List<UserBatch> matchedRows =
+      (decoded.prodBatchData ?? <UserBatch>[])
+          .where((row) =>
+          _isRowForSelectedBatch(
+            row, batchNo, org?.organizationCode ?? '',
+          ))
+          .toList(growable: false);
+
+      // Ignore responses for a batch or organization that the user changed.
+      if (!mounted || requestId != _pendingProductRequestId ||
+          context.read<VariableStateHandlerCubit<UserOrg>>()
+              .state?.organizationId != orgId ||
+          _normalizeHandoffBatch(_selectedPendingBatchNo) !=
+              _normalizeHandoffBatch(batchNo)) {
+        return;
+      }
+
+      if (matchedRows.isEmpty) {
+        // Keep the draft for retry if the server has no product rows.
+        setState(() {
+          _isLoadingPendingProductDetails = false;
+          _pendingProductError =
+          'No product details returned for Batch $batchNo '
+              'from ptype=PRODUCTION. Check org ID and user ID.';
+        });
+        return;
+      }
+
+      // Validate that the selected batch can safely be submitted later.
+      // Save uses the selected product's real inventory_item_id and batch_id.
+      final validRows = matchedRows.where((row) =>
+      row.batchId != null && row.batchId! > 0 &&
+          row.inventoryItemId != null && row.inventoryItemId! > 0)
+          .toList(growable: false);
+      if (validRows.isEmpty) {
+        // Keep the draft for retry if the server has no product rows.
+        setState(() {
+          _isLoadingPendingProductDetails = false;
+          _pendingProductError =
+          'Production API returned products without valid batch_id '
+              'and inventory_item_id for Batch $batchNo.';
+        });
+        return;
+      }
+
+      _applyResolvedPendingBatchRows(validRows);
+    } catch (error, stackTrace) {
+      log('OPM-C-49 PRODUCTION Batch API error',
+          error: error, stackTrace: stackTrace);
+      if (!mounted || requestId != _pendingProductRequestId ||
+          context.read<VariableStateHandlerCubit<UserOrg>>()
+              .state?.organizationId != orgId ||
+          _normalizeHandoffBatch(_selectedPendingBatchNo) !=
+              _normalizeHandoffBatch(batchNo)) {
+        return;
+      }
+      // Network errors should never discard the unsaved draft.
+      setState(() {
+        _isLoadingPendingProductDetails = false;
+        _pendingProductError = 'Failed to load Batch $batchNo: '
+            '${error.toString().replaceFirst('Exception: ', '')}';
+      });
+    }
   }
 
   TextEditingController quantityTextController = TextEditingController();
@@ -2433,8 +3041,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
 
   TextEditingController badQtyTextController = TextEditingController();
   FocusNode badQtyFocusNode = FocusNode();
-
-  TextEditingController timeTextController = TextEditingController();
 
   TextEditingController hrTextController = TextEditingController();
   FocusNode hrFocusNode = FocusNode();
@@ -2449,7 +3055,16 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
+    _productionDraftKey = 'user_${loggedUser.userId}';
+    for (final controller in <TextEditingController>[
+      goodQtyTextController, badQtyTextController, quantityTextController,
+      hrTextController,
+    ]) {
+      controller.addListener(_onProductionFieldChanged);
+    }
+    _initializeProductionDraft();
 
     // ✅ Screen open হলেই fixed batchShift API থেকে shift list load হবে.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2458,92 +3073,111 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
 
       // The global UserOrgBloc may already be in Success before this screen
       // builds, so check its current state in addition to listening to changes.
-      if (_hasHandoffOrganization) {
+      if (_draftReady && _hasHandoffOrganization) {
         _tryApplyInitialOrganization(context.read<UserOrgBloc>().state);
       }
-      if (_hasHandoffBatch) {
+      if (_draftReady && _hasHandoffBatch) {
         _tryApplyInitialBatch(context.read<ProdBatchDataBloc>().state);
       }
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _persistProductionDraft();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     quantityTextController.dispose();
     goodQtyTextController.dispose();
     badQtyTextController.dispose();
     quantityFocusNode.dispose();
     goodQtyFocusNode.dispose();
     badQtyFocusNode.dispose();
-    timeTextController.dispose();
     hrTextController.dispose();
     hrFocusNode.dispose();
     qrSearchController.dispose();
-    _batchProductRequestId++; // Cancel outstanding requests.
     _batchProductSearchController.dispose();
+    _pendingBatchRequestId++; // Ignore a delayed response when disposed.
+    _pendingProductRequestId++;
     super.dispose();
   }
 
   bool _customValidator() {
     if (context.read<VariableStateHandlerCubit<UserOrg>>().state == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        CustomSnackBar.errorSnackber(message: "Please Select Org"),
-      );
+      _showMessage('Please Select Org');
       return false;
     }
-
-    // ✅ JO is OPTIONAL now -> no validation required
-
     if (context.read<VariableStateHandlerCubit<UserBatch>>().state == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        CustomSnackBar.errorSnackber(message: "Please Select Batch"),
-      );
+      _showMessage('Please Select Batch');
       return false;
     }
-
-    // ✅ Machine is OPTIONAL now -> no validation required
-
+    if (_selectedBatchProduct == null) {
+      _showMessage('Please Select Product');
+      return false;
+    }
+    if (_productionDetailsFormKey.currentState?.validate() != true) {
+      _showMessage('Please check the quantity fields.');
+      return false;
+    }
+    _recalculateTotal();
+    if ((num.tryParse(quantityTextController.text) ?? 0) <= 0) {
+      _showMessage('Total Quantity must be greater than zero.');
+      return false;
+    }
+    if (context.read<SubInvListBloc>().state.selectedValue == null) {
+      _showMessage('Please Select Sub Inventory');
+      return false;
+    }
+    if (context.read<LocatorListBloc>().state.selectedValue == null) {
+      _showMessage('Please Select Locator');
+      return false;
+    }
     return true;
   }
 
   void _userQrSave() {
     final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    final selectedMachine =
-        context.read<VariableStateHandlerCubit<UserMachine>>().state; // ✅ can be null
-    final selectedBatch =
-        context.read<VariableStateHandlerCubit<UserBatch>>().state;
-    final seletedShift =
-        context.read<VariableStateHandlerCubit<ShiftData>>().state;
+    final selectedMachine = context.read<VariableStateHandlerCubit<UserMachine>>().state;
+    final selectedBatch = context.read<VariableStateHandlerCubit<UserBatch>>().state;
+    final selectedShift = context.read<VariableStateHandlerCubit<ShiftData>>().state;
+    final selectedLocator = context.read<LocatorListBloc>().state.selectedValue;
 
-    final subInvCode =
-    context.read<LocatorListBloc>().state.selectedValue!.subinventoryCode!;
-    final locId =
-    context.read<LocatorListBloc>().state.selectedValue!.secondaryLocator!;
-    final locator =
-    context.read<LocatorListBloc>().state.selectedValue!.fullLocator!;
-
-    debugPrint("+++++++++++++production locator: ${locator}++++++++++++++++++++++++++++++++++++++");
+    final selectedProduct = _selectedBatchProduct;
+    if (selectedOrg == null || selectedBatch == null ||
+        selectedProduct == null || selectedLocator == null) {
+      _showMessage('Missing organization, batch, product or locator.');
+      return;
+    }
+    if (selectedProduct.inventoryItemId == null ||
+        selectedProduct.inventoryItemId! <= 0) {
+      _showMessage('Product inventory item ID is invalid.');
+      return;
+    }
 
     context.read<UserQrSaveBloc>().add(
       UserQrSaveWithTrnNoLot(
         userid: loggedUser.userId,
-        itemid: selectedBatch!.inventoryItemId.toString(),
-        machine: selectedMachine?.machineName ?? "", // ✅ optional
-        batchid: selectedBatch.batchId.toString(),
-        orgid: selectedOrg!.organizationId.toString(),
+        itemid: selectedProduct.inventoryItemId.toString(),
+        machine: selectedMachine?.machineName ?? '',
+        batchid: selectedProduct.row.batchId.toString(),
+        orgid: selectedOrg.organizationId.toString(),
         goodQty: goodQtyTextController.text,
         badQty: badQtyTextController.text,
         qty: quantityTextController.text,
-        // Dropdown থেকে shift change করলে changed shift save হবে.
-        // Change না করলে batch-এর current shift save হবে.
-        shiftnm: seletedShift?.shiftName ?? selectedBatch.shiftName ?? "",
-        shiftFromTime: timeTextController.text,
-        subInvCode: subInvCode,
-        locId: locId,
-        locator: locator,
+        shiftnm: selectedShift?.shiftName ?? selectedProduct.shiftName,
+        shiftFromTime: _deviceClockTime(), // Device local time at Save (HH:mm).
+        subInvCode: selectedLocator.subinventoryCode!,
+        locId: selectedLocator.secondaryLocator!,
+        locator: selectedLocator.fullLocator!,
         hr: hrTextController.text.isEmpty
-            ? 0
-            : (num.tryParse(hrTextController.text) ?? 0), // ✅ safe parse
+            ? 0 : (num.tryParse(hrTextController.text) ?? 0),
       ),
     );
   }
@@ -2626,251 +3260,177 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     return _cleanBatchNumber(batch.toString(), itemCode: batch.itemCode);
   }
 
-  // If the API still rejects a batch, use OPM-C-36's own PENDING_BATCH
-  // endpoint to identify its canonical batch_no.  Do not guess another batch.
-  Future<String?> _findBatchNoInPendingList({
-    required String baseUrl,
-    required int organizationId,
-    required UserBatch batch,
-  }) async {
-    try {
-      final uri = Uri.parse('$baseUrl/ords/rpro/batch/batch_update').replace(
-        queryParameters: <String, String>{
-          'p_organization_id': organizationId.toString(),
-          'p_batch_no': '',
-          'ptype': 'PENDING_BATCH',
-        },
-      );
-      final response = await http.get(
-        uri,
-        headers: const <String, String>{'Accept': 'application/json'},
-      ).timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map || decoded['batches'] is! List) return null;
-      if (decoded['return_status']?.toString().toUpperCase() != 'S') return null;
-
-      final rawLabel = '${batch.batchNo ?? ''} | ${batch.toString()}';
-      final found = <String>{};
-      for (final dynamic row in decoded['batches'] as List) {
-        if (row is! Map) continue;
-        final number = (row['batch_no'] ?? row['BATCH_NO'])?.toString().trim() ?? '';
-        if (number.isEmpty) continue;
-        final exactToken = RegExp(
-          r'(^|[^A-Za-z0-9])' + RegExp.escape(number) + r'($|[^A-Za-z0-9])',
-          caseSensitive: false,
-        );
-        if (exactToken.hasMatch(rawLabel)) found.add(number);
-      }
-      // Exactly one canonical match is required to avoid mixing batches.
-      return found.length == 1 ? found.single : null;
-    } catch (error) {
-      log('OPM-C-49 canonical batch lookup unavailable: $error');
-      return null;
-    }
-  }
-
+  // Select the matching product rows directly from the changed WIP Batch API.
+  // There is no extra MATERIAL request and no requirement for line_type.
   void _clearBatchProducts() {
-    _batchProductRequestId++; // Ignore delayed response for previous selection.
     _batchProductSearchController.clear();
     if (!mounted) return;
     setState(() {
       _batchProductQuery = '';
       _batchProducts = <_Opm49BatchProduct>[];
       _batchProductsError = null;
-      _isLoadingBatchProducts = false;
-      _batchProductKey = null;
+      _selectedBatchProduct = null;
     });
   }
 
-  Future<void> _loadBatchProducts(UserBatch batch, {bool force = false}) async {
-    final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    final orgId = selectedOrg?.organizationId;
-    final batchNo = _resolveBatchProductNumber(batch);
-    final key = '$orgId::$batchNo';
+  void _loadBatchProducts(UserBatch batch) {
     if (!mounted) return;
-    if (!force && _batchProductKey == key) return;
-    final requestId = ++_batchProductRequestId;
+    final selectedOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    final selectedNo = _selectedPendingBatchNo ?? _cleanBatchNumber(batch.batchNo);
+    final rows = _resolvedPendingProductRows.where((row) =>
+        _isRowForSelectedBatch(row, selectedNo,
+            selectedOrg?.organizationCode ?? '')).map((row) =>
+        _Opm49BatchProduct(row)).toList(growable: false);
+    setState(() {
+      _batchProducts = rows;
+      _batchProductsError = rows.isEmpty
+          ? 'No product rows found for the selected batch.'
+          : null;
+      _selectedBatchProduct = null;
+    });
+  }
+
+  // Current local wall-clock time supplied by the device, not the server.
+  String _deviceClockTime() {
+    final now = DateTime.now();
+    return '${now.hour.toString().padLeft(2, '0')}:'
+        '${now.minute.toString().padLeft(2, '0')}';
+  }
+
+  void _onSelectProduct(_Opm49BatchProduct product) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (identical(_selectedBatchProduct, product)) return;
+    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+    final batch = context.read<VariableStateHandlerCubit<UserBatch>>().state;
+    if (org == null || batch == null) return;
+
+    // All these values belong to the tapped product, NOT the first batch row.
+    // TOTAL_PQTY: suggested good quantity. This API has no bad_qty field,
+    // so bad starts at zero; total in the form equals good + bad.
+    goodQtyTextController.text = product.suggestedGoodQty.toString();
+    badQtyTextController.text = '0';
+    _recalculateTotal();
+    hrTextController.clear();
+    context.read<VariableStateHandlerCubit<ShiftData>>().reset();
+    context.read<SubInvListBloc>().add(SubInvListDeselect());
+    context.read<LocatorListBloc>().add(LocatorListDeselect());
 
     setState(() {
-      _batchProductKey = key;
-      _batchProducts = <_Opm49BatchProduct>[];
-      _batchProductsError = null;
-      _isLoadingBatchProducts = true;
+      _selectedBatchProduct = product;
     });
 
-    if (orgId == null || orgId <= 0 || batchNo.isEmpty) {
-      setState(() {
-        _isLoadingBatchProducts = false;
-        _batchProductsError = batchNo.isEmpty
-            ? 'Selected batch number was not found in UserBatch data.'
-            : 'Please select Organization first.';
-      });
-      return;
+    final productItemId = product.inventoryItemId;
+    if (org.organizationId != null &&
+        productItemId != null && productItemId > 0) {
+      context.read<SubInvListBloc>().add(
+        SubInvListGet(orgId: org.organizationId!, itemId: productItemId),
+      );
+    } else {
+      _showMessage('Selected product has no valid inventory item ID.');
     }
+    _persistProductionDraft();
+  }
 
-    try {
-      late final AppConfig config;
-      try {
-        config = getService<AppConfig>();
-      } catch (_) {
-        config = AppConfigImplRfl.instance;
-      }
-      final baseUrl = config.baseUrl.replaceAll(RegExp(r'/$'), '');
+  void _recalculateTotal() {
+    final good = num.tryParse(goodQtyTextController.text) ?? 0;
+    final bad = num.tryParse(badQtyTextController.text) ?? 0;
+    quantityTextController.text = (good + bad).toString();
+  }
 
-      Future<Map<String, dynamic>> getMaterials(String number) async {
-        final uri = Uri.parse('$baseUrl/ords/rpro/batch/batch_update').replace(
-          queryParameters: <String, String>{
-            'p_organization_id': orgId.toString(),
-            'p_batch_no': number,
-            'ptype': 'MATERIAL',
-          },
-        );
-        log('OPM-C-49 BATCH PRODUCTS GET: $uri');
-        final response = await http.get(
-          uri,
-          headers: const <String, String>{'Accept': 'application/json'},
-        ).timeout(const Duration(seconds: 30));
-        log('OPM-C-49 BATCH PRODUCTS HTTP: ${response.statusCode}');
-        log('OPM-C-49 BATCH PRODUCTS RESPONSE: ${response.body}');
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          throw Exception('Batch Product API failed. HTTP ${response.statusCode}');
-        }
-        final decoded = jsonDecode(response.body);
-        if (decoded is! Map) throw const FormatException('Invalid batch product response');
-        final data = Map<String, dynamic>.from(decoded);
-        final statusCode = int.tryParse(data['status_code']?.toString() ?? '') ?? response.statusCode;
-        final returnStatus = data['return_status']?.toString().trim().toUpperCase() ?? '';
-        if (statusCode != 200 || returnStatus != 'S') {
-          throw Exception(data['message']?.toString() ?? 'Unable to load batch products');
-        }
-        return data;
-      }
-
-      Map<String, dynamic> data;
-      var resolvedNo = batchNo;
-      try {
-        data = await getMaterials(batchNo);
-      } catch (error) {
-        // Only retry a known "batch not found" response.  Network and
-        // authentication errors are *not* silently swallowed or retried.
-        if (!error.toString().toLowerCase().contains('batch not found')) rethrow;
-        final canonical = await _findBatchNoInPendingList(
-          baseUrl: baseUrl,
-          organizationId: orgId,
-          batch: batch,
-        );
-        if (canonical == null || canonical == batchNo) rethrow;
-        resolvedNo = canonical;
-        log('OPM-C-49 RETRY WITH CANONICAL BATCH NO: $resolvedNo');
-        data = await getMaterials(resolvedNo);
-      }
-
-      final materials = data['materials'];
-      final products = <_Opm49BatchProduct>[];
-      if (materials is List) {
-        for (final raw in materials) {
-          if (raw is! Map) continue;
-          final item = Map<String, dynamic>.from(raw);
-          final lineTypeRaw = item['line_type'];
-          final int? lineType = lineTypeRaw is num
-              ? lineTypeRaw.toInt()
-              : int.tryParse(lineTypeRaw?.toString() ?? '');
-          if (lineType == 1) {
-            products.add(_Opm49BatchProduct.fromJson(item));
-          }
-        }
-      }
-
-      if (!mounted || requestId != _batchProductRequestId) return;
-      final currentOrg = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-      final currentBatch = context.read<VariableStateHandlerCubit<UserBatch>>().state;
-      if (currentOrg?.organizationId != orgId ||
-          currentBatch == null ||
-          currentBatch.batchId != batch.batchId ||
-          _resolveBatchProductNumber(currentBatch) != batchNo) return;
-
-      setState(() {
-        _batchProducts = products;
-        _isLoadingBatchProducts = false;
-        _batchProductsError = null;
-      });
-      log('OPM-C-49 PRODUCTS FOR $batchNo: ${products.length}');
-    } catch (error, stackTrace) {
-      log('OPM-C-49 BATCH PRODUCT ERROR', error: error, stackTrace: stackTrace);
-      if (!mounted || requestId != _batchProductRequestId) return;
-      setState(() {
-        _batchProducts = <_Opm49BatchProduct>[];
-        _isLoadingBatchProducts = false;
-        _batchProductsError = '${error.toString().replaceFirst('Exception: ', '')}\n'
-            '(Org ID: $orgId, Batch No: $batchNo)';
-      });
-    }
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   Widget _buildBatchProductList() {
-    final selectedBatch = context.watch<VariableStateHandlerCubit<UserBatch>>().state;
-    if (selectedBatch == null) return const SizedBox.shrink();
+    final selectedOrg =
+        context.watch<VariableStateHandlerCubit<UserOrg>>().state;
+    final selectedBatch =
+        context.watch<VariableStateHandlerCubit<UserBatch>>().state;
+    if (selectedOrg == null || selectedBatch == null) {
+      return const SizedBox.shrink();
+    }
 
-    final query = _batchProductQuery.trim().toLowerCase();
+    final query = _showProductSearch
+        ? _batchProductQuery.trim().toLowerCase() : '';
     final filtered = _batchProducts.where((item) =>
     query.isEmpty ||
         item.itemCode.toLowerCase().contains(query) ||
-        item.itemDescription.toLowerCase().contains(query)).toList();
+        item.itemDescription.toLowerCase().contains(query)
+    ).toList();
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_isLoadingBatchProducts) ...[
-            const LinearProgressIndicator(),
-            const SizedBox(height: 10),
-            const Text('Loading selected batch products...'),
-          ] else if (_batchProductsError != null) ...[
-            Text(_batchProductsError!, style: const TextStyle(color: Colors.red)),
-          ] else if (_batchProducts.isEmpty) ...[
-            const Text('No products found in selected batch.'),
-          ] else ...[
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 18),
+        const Text('Select Product',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        if (_batchProductsError != null) ...[
+          Text(_batchProductsError!, style: const TextStyle(color: Colors.red)),
+        ] else if (_batchProducts.isEmpty) ...[
+          const Text('No products found in selected batch.'),
+        ] else ...[
+          if (_showProductSearch) ...[
             TextField(
               controller: _batchProductSearchController,
               onChanged: (value) => setState(() => _batchProductQuery = value),
               decoration: InputDecoration(
                 hintText: 'Search Product',
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: _batchProductQuery.isEmpty ? null : IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    _batchProductSearchController.clear();
+                    setState(() => _batchProductQuery = '');
+                  },
+                ),
                 isDense: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
             const SizedBox(height: 10),
-            for (final item in filtered) ...[
-              Card(
-                elevation: 1,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Colors.grey.shade200),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-                  child: Text(
-                    item.label, // Item Code - Item Name only
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (filtered.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('No matching product found.'),
-              ),
           ],
+          for (final item in filtered)
+            Card(
+              color: identical(_selectedBatchProduct, item)
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : null,
+              elevation: 1,
+              margin: const EdgeInsets.only(bottom: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(
+                  color: identical(_selectedBatchProduct, item)
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.grey.shade300,
+                ),
+              ),
+              child: ListTile(
+                title: Text(item.label,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                trailing: Icon(
+                  identical(_selectedBatchProduct, item)
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  color: identical(_selectedBatchProduct, item)
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.grey,
+                ),
+                onTap: () {
+                  _stopRestoringDraftForManualSelection();
+                  _onSelectProduct(item);
+                },
+              ),
+            ),
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('No matching product found.'),
+            ),
         ],
-      ),
+      ],
     );
   }
 
@@ -2898,11 +3458,26 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     goodQtyTextController.clear();
     badQtyTextController.clear();
     quantityTextController.clear();
-    timeTextController.clear();
     hrTextController.clear();
 
-    // Discard products belonging to the previously selected batch.
+    // Discard any request/selection belonging to the previous Org.
+    ++_pendingBatchRequestId;
+    _resetPendingDetailLookup();
     _clearBatchProducts();
+    setState(() {
+      _pendingBatchNumbers = <String>[];
+      // _tryRestoreOrganization uses this same handler. During restoration
+      // the Org selector MUST NOT clear the saved Batch number. Manual Org
+      // changes still clear the old Batch as before.
+      _selectedPendingBatchNo = _restoringProductionDraft &&
+          _draftRestoreStep == 'batch'
+          ? _cleanBatchNumber(_draftString('batchNo'))
+          : null;
+      _pendingBatchError = null;
+      _pendingProductError = null;
+      _pendingForOrganizationId = null;
+      _isLoadingPendingBatches = false;
+    });
 
     // ✅ First update selected Org.
     context.read<VariableStateHandlerCubit<UserOrg>>().update(value);
@@ -2910,15 +3485,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     // ✅ Shift list fixed API থেকে refresh হবে.
     context.read<ShiftDataBloc>().add(GetShiftData());
 
-    // ✅ Org select করলেই ওই Org-এর ALL Batch load হবে.
-    // JO optional, তাই jobOrderNo empty পাঠানো হচ্ছে.
-    context.read<ProdBatchDataBloc>().add(
-      ProdBatchWipDataGet(
-        userId: loggedUser.userId,
-        orgid: value.organizationId?.toString() ?? "",
-        jobOrderNo: "",
-      ),
-    );
+    // Batch selector: SAME PENDING_BATCH list API used by OPM-C-36.
+    _fetchPendingBatchNumbers(force: true);
+
+    // Products/quantities load on demand with ptype=PRODUCTION.
 
     context.read<UserQrPrintBloc>().add(
       GetUserQrPrintData(
@@ -2935,6 +3505,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
         orgCode: value.organizationCode ?? "",
       ),
     );
+    _persistProductionDraft();
   }
 
   // ✅ Machine optional: null হলে reset হবে, না হলে update
@@ -2958,6 +3529,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     }
 
     _clearBatchProducts();
+    _resetPendingDetailLookup();
+    setState(() => _selectedPendingBatchNo = null);
 
     // ✅ JO optional:
     // JO clear/null হলে আবার selected Org-এর ALL Batch load হবে.
@@ -2971,7 +3544,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
       goodQtyTextController.clear();
       badQtyTextController.clear();
       quantityTextController.clear();
-      timeTextController.clear();
       hrTextController.clear();
 
       context.read<ProdBatchDataBloc>().add(
@@ -2995,7 +3567,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     goodQtyTextController.clear();
     badQtyTextController.clear();
     quantityTextController.clear();
-    timeTextController.clear();
     hrTextController.clear();
 
     // ✅ Fresh shift list fixed batchShift API থেকে load
@@ -3012,48 +3583,20 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
 
   dynamic _onSelectBatch(UserBatch? value) {
     FocusManager.instance.primaryFocus?.unfocus();
-
-    if (value == null) {
-      return;
-    }
-
-    // ✅ Selected batch update
+    if (value == null) return;
     context.read<VariableStateHandlerCubit<UserBatch>>().update(value);
-
-    // ✅ Every batch selection starts with a clean changed-shift selection
     context.read<VariableStateHandlerCubit<ShiftData>>().reset();
-    timeTextController.clear();
-    hrTextController.clear();
-
-    // ✅ IMPORTANT FIX:
-    // ShiftDataBloc কোনো কারণে Initial/Error/Reset state-এ থাকলেও
-    // batch select করলেই shift list আবার load হবে.
     context.read<ShiftDataBloc>().add(GetShiftData());
-
-    goodQtyTextController.text = value.totalPQty?.toString() ?? "0";
-    badQtyTextController.text = "0";
-    quantityTextController.text = value.totalPQty?.toString() ?? "0";
-
-    // ✅ Previous Sub Inventory + Locator clear
     context.read<SubInvListBloc>().add(SubInvListDeselect());
     context.read<LocatorListBloc>().add(LocatorListDeselect());
-
-    final selectedOrg =
-        context.read<VariableStateHandlerCubit<UserOrg>>().state;
-
-    // Load the same batch-specific Products tab shown in OPM-C-36.
+    goodQtyTextController.clear();
+    badQtyTextController.clear();
+    quantityTextController.clear();
+    hrTextController.clear();
     _batchProductSearchController.clear();
     _batchProductQuery = '';
+    // Show all rows of this batch, including ones sharing its batch_id.
     _loadBatchProducts(value);
-
-    if (selectedOrg?.organizationId != null && value.inventoryItemId != null) {
-      context.read<SubInvListBloc>().add(
-        SubInvListGet(
-          orgId: selectedOrg!.organizationId!,
-          itemId: value.inventoryItemId!,
-        ),
-      );
-    }
   }
 
   // Complete the currently selected batch; no separate batch list is needed.
@@ -3136,6 +3679,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
 
   // Run only on a successful response from the existing completeBatch API.
   void _onSelectedBatchCompleted() {
+    _clearProductionDraftAfterSuccess();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Batch completed successfully.')),
     );
@@ -3149,17 +3693,20 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     context.read<VariableStateHandlerCubit<UserBatch>>().reset();
     context.read<VariableStateHandlerCubit<ShiftData>>().reset();
     _clearBatchProducts();
+    _resetPendingDetailLookup();
+    setState(() => _selectedPendingBatchNo = null);
     context.read<SubInvListBloc>().add(SubInvListDeselect());
     context.read<LocatorListBloc>().add(LocatorListDeselect());
 
     quantityTextController.clear();
     goodQtyTextController.clear();
     badQtyTextController.clear();
-    timeTextController.clear();
     hrTextController.clear();
+    _suppressDraftWrites = false;
 
     if (selectedOrg == null) return;
 
+    _fetchPendingBatchNumbers(force: true);
     context.read<ProdBatchDataBloc>().add(
       ProdBatchWipDataGet(
         userId: loggedUser.userId,
@@ -3267,835 +3814,701 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
     }
   }
 
+  // Visible only after selecting a product from the current Org/Batch.
+  Widget _buildProductionDetails() {
+    final batch = context.watch<VariableStateHandlerCubit<UserBatch>>().state;
+    if (_selectedBatchProduct == null || batch == null) {
+      return const SizedBox.shrink();
+    }
+
+    final maxQty = _selectedBatchProduct!.suggestedGoodQty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 18),
+        const Text('Production Details',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text(_selectedBatchProduct!.label,
+            style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+        const SizedBox(height: 4),
+        Text('Current Shift: ${_selectedBatchProduct!.shiftName.isEmpty ? '-' : _selectedBatchProduct!.shiftName}',
+            style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 12),
+        Form(
+          key: _productionDetailsFormKey,
+          child: Column(
+            children: [
+              CommonLableWthTextField(
+                lableName: 'Good Qty',
+                focusNode: goodQtyFocusNode,
+                textController: goodQtyTextController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                ],
+                validator: (value) {
+                  final qty = num.tryParse(value?.trim() ?? '');
+                  if (qty == null) return 'Please Enter Good Quantity';
+                  if (qty <= 0) return 'Good Quantity must be greater than zero';
+                  if (maxQty > 0 && qty > maxQty) {
+                    return 'Good Qty cannot exceed $maxQty';
+                  }
+                  return null;
+                },
+                onChanged: (_) => _recalculateTotal(),
+              ),
+              const SizedBox(height: 10),
+              CommonLableWthTextField(
+                lableName: 'Bad Qty',
+                focusNode: badQtyFocusNode,
+                textController: badQtyTextController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                ],
+                validator: (value) {
+                  final qty = num.tryParse(value?.trim() ?? '');
+                  if (qty == null) return 'Please Enter Bad Quantity (0 if none)';
+                  if (qty < 0) return 'Bad Quantity cannot be negative';
+                  if (maxQty > 0 && qty > maxQty) {
+                    return 'Bad Qty cannot exceed $maxQty';
+                  }
+                  return null;
+                },
+                onChanged: (_) => _recalculateTotal(),
+              ),
+              const SizedBox(height: 10),
+              CommonLableWthTextField(
+                lableName: 'Total Quantity',
+                focusNode: quantityFocusNode,
+                textController: quantityTextController,
+                readOnly: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                validator: (value) {
+                  final qty = num.tryParse(value?.trim() ?? '');
+                  if (qty == null || qty <= 0) {
+                    return 'Total Quantity must be greater than zero';
+                  }
+                  // Preserve the original batch maximum, while validating the SUM
+                  // instead of allowing Good+Bad to accidentally exceed the batch.
+                  if (maxQty > 0 && qty > maxQty) {
+                    return 'Total Quantity cannot exceed $maxQty';
+                  }
+                  return null;
+                },
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
+
+        _buildInventorySelectors(),
+        const SizedBox(height: 14),
+        BlocBuilder<ShiftDataBloc, ShiftDataState>(
+          builder: (context, state) {
+            final shiftList = state is ShiftDataSuccess
+                ? state.shiftList : <ShiftData>[];
+
+            // Change Shift + Enter HR share one row; Save reads device time.
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Change Shift',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 6),
+                      CommonDropdownButton<ShiftData>(
+                        hintText: state is ShiftDataLoading
+                            ? 'Loading...'
+                            : state is ShiftDataError
+                            ? 'Unavailable'
+                            : 'Shift',
+                        value: context.watch<VariableStateHandlerCubit<ShiftData>>().state,
+                        items: shiftList,
+                        onChanged: (value) {
+                          if (value == null) return;
+                          _stopRestoringDraftForManualSelection();
+                          _shiftNameToRestore = null;
+                          context.read<VariableStateHandlerCubit<ShiftData>>().update(value);
+                          hrTextController.clear();
+                          _persistProductionDraft();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Enter HR',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 6),
+                      CommonTextFieldWidget(
+                        hintText: 'HR',
+                        controller: hrTextController,
+                        focusNode: hrFocusNode,
+                        keyboardType: TextInputType.number,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12),
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        // Inventory selections appear immediately above the ONE Save button.
+
+      ],
+    );
+  }
+
+  // Product-specific Sub Inventory and Locator selectors share one row.
+  // Locator remains dependent on the selected Sub Inventory.
+  Widget _buildInventorySelectors() {
+    if (_selectedBatchProduct == null) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // const SizedBox(height: 18),
+        // const Text(
+        //   'Sub Inventory / Locator',
+        //   style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        // ),
+        const SizedBox(height: 12),
+        Form(
+          key: fromkey,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: BlocBuilder<SubInvListBloc, SubInvListState>(
+                  builder: (context, state) => CustomDropdownSearch<SubInventory>(
+                    enabled: state.isSuccess && state.subInvList.isNotEmpty,
+                    value: state.selectedValue,
+                    hintText: 'Sub Inventory',
+                    items: state.subInvList,
+                    onChanged: (value) {
+                      _stopRestoringDraftForManualSelection();
+                      // Revalidate if the user changes the selected inventory.
+                      context.read<LocatorListBloc>().add(LocatorListDeselect());
+                      if (value == null) {
+                        context.read<SubInvListBloc>().add(SubInvListDeselect());
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _persistProductionDraft();
+                        });
+                        return;
+                      }
+                      context.read<SubInvListBloc>().add(
+                        SubInvListSelect(selectedValue: value),
+                      );
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _persistProductionDraft();
+                      });
+                      final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
+                      final product = _selectedBatchProduct;
+                      if (org?.organizationId == null ||
+                          product?.inventoryItemId == null) return;
+                      context.read<LocatorListBloc>().add(
+                        LocatorListGet(
+                          orgId: org!.organizationId!,
+                          itemId: product!.inventoryItemId!,
+                          subInvCode: value.secondaryInventory ?? '',
+                        ),
+                      );
+                    },
+                    validator: (value) =>
+                    value == null ? 'Please Select Sub Inventory' : null,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: BlocBuilder<LocatorListBloc, LocatorListState>(
+                  builder: (context, state) => CustomDropdownSearch<Locator>(
+                    enabled: state.isSuccess && state.locatorList.isNotEmpty,
+                    value: state.selectedValue,
+                    hintText: 'Inventory Locator',
+                    items: state.locatorList,
+                    onChanged: (value) {
+                      _stopRestoringDraftForManualSelection();
+                      if (value == null) {
+                        context.read<LocatorListBloc>().add(LocatorListDeselect());
+                      } else {
+                        context.read<LocatorListBloc>().add(
+                          LocatorListSelect(selectedValue: value),
+                        );
+                      }
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _persistProductionDraft();
+                      });
+                    },
+                    validator: (value) =>
+                    value == null ? 'Please Select Inventory Locator' : null,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Single primary action: validates quantity and inventory, then saves.
+  // Explicit foreground colors prevent theme overrides from hiding the label.
+  Widget _buildSaveProductionButton() {
+    if (_selectedBatchProduct == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: BlocBuilder<UserQrSaveBloc, UserQrSaveState>(
+        builder: (context, state) {
+          final isSaving = state is UserQrSaveLoading;
+          return SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: isSaving
+                  ? null
+                  : () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                if (fromkey.currentState?.validate() != true) {
+                  _showMessage('Please select Sub Inventory and Locator.');
+                  return;
+                }
+                if (_customValidator()) _userQrSave();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0753AF),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xFF0753AF),
+                disabledForegroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(52),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16, vertical: 14,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: isSaving
+                  ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  color: Colors.white,
+                ),
+              )
+                  : const Icon(Icons.save_outlined, color: Colors.white),
+              label: Text(
+                isSaving ? 'Saving...' : 'Save Production',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // Saved Production / QR History stays visible and expanded at all times.
+  // Preserve search, QR printing, and refresh-after-print behavior.
+  Widget _buildQrHistory() {
+    return BlocBuilder<UserQrPrintBloc, UserQrPrintState>(
+      builder: (context, state) {
+        final dataList = state is UserQrPrintSuccess
+            ? state.userBatchQrDataList.reversed.toList()
+            : [];
+        final results = qrSearchText.isEmpty
+            ? dataList
+            : dataList.where((entry) =>
+            _qrSearchableText(entry).contains(qrSearchText)).toList();
+        final selectedOrg =
+            context.watch<VariableStateHandlerCubit<UserOrg>>().state;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Saved Production / QR History (${dataList.length})',
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: qrSearchController,
+              decoration: const InputDecoration(
+                hintText: 'Search Job Order / Item / Locator',
+                prefixIcon: Icon(Icons.search),
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) =>
+                  setState(() => qrSearchText = value.trim().toLowerCase()),
+            ),
+            const SizedBox(height: 10),
+            if (results.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: Text(
+                    selectedOrg == null
+                        ? 'Select Org to view saved production history.'
+                        : dataList.isEmpty
+                        ? 'No saved production / QR history found.'
+                        : 'No matching QR history found.',
+                  ),
+                ),
+              )
+            else
+              SizedBox(
+                height: 320,
+                child: ListView.separated(
+                  itemCount: results.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final record = results[index];
+                    return UserQrPrintWidget(
+                      userBatchQrData: record,
+                      onPressed: () async {
+                        final selectedOrg = context
+                            .read<VariableStateHandlerCubit<UserOrg>>().state;
+                        if (selectedOrg == null) return;
+                        final isPrinted = await context.pushNamed<bool>(
+                          PrintQrScreen.routeName,
+                          extra: {
+                            'userBatchQrData': record,
+                            'userQrPrintBlocCtx': context,
+                            'userOrg': selectedOrg,
+                            'type': 'NO_LOT',
+                          },
+                        );
+                        if (!context.mounted) return;
+                        if (isPrinted == true) {
+                          context.read<UserQrPrintBloc>().add(
+                            GetUserQrPrintData(
+                              userid: loggedUser.userId,
+                              orgid: selectedOrg.organizationId.toString(),
+                              type: 'NO_LOT',
+                            ),
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MultiBlocListener(
       listeners: [
         BlocListener<UserOrgBloc, UserOrgState>(
-          listener: (context, state) => _tryApplyInitialOrganization(state),
+          listener: (context, state) {
+            _tryRestoreOrganization(state);
+            _tryApplyInitialOrganization(state);
+          },
+        ),
+        BlocListener<SubInvListBloc, SubInvListState>(
+          listener: (context, state) {
+            _tryRestoreSubInventory(state);
+            if (!state.isLoading) _persistProductionDraft();
+          },
+        ),
+        BlocListener<LocatorListBloc, LocatorListState>(
+          listener: (context, state) {
+            _tryRestoreLocator(state);
+            if (!state.isLoading) _persistProductionDraft();
+          },
+        ),
+        BlocListener<ShiftDataBloc, ShiftDataState>(
+          listener: (context, state) => _tryRestoreShift(state),
         ),
         BlocListener<ProdBatchDataBloc, ProdBatchDataState>(
-          listener: (context, state) => _tryApplyInitialBatch(state),
+          listener: (context, state) {
+            _tryApplyInitialBatch(state);
+          },
         ),
-      ],
-      child: BlocListener<UserQrSaveBloc, UserQrSaveState>(
-        listener: (context, state) {
-          if (state is UserQrSaveSuccess) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              CustomSnackBar.successSnackber(message: "Successfully Added.."),
-            );
-
-            quantityTextController.clear();
-            goodQtyTextController.clear();
-            badQtyTextController.clear();
-            hrTextController.clear();
-            timeTextController.clear();
-
-            // Read Batch No BEFORE UserBatch cubit is reset below.
-            final UserBatch? savedBatch =
-                context.read<VariableStateHandlerCubit<UserBatch>>().state;
-            final String savedBatchNo = _batchNoForCompleteHandoff(savedBatch);
-
-            final selectedOrg =
-                context.read<VariableStateHandlerCubit<UserOrg>>().state;
-
-            context.read<VariableStateHandlerCubit<UserMachine>>().reset();
-            context.read<VariableStateHandlerCubit<UserBatch>>().reset();
-            _clearBatchProducts();
-            context.read<VariableStateHandlerCubit<ShiftData>>().reset();
-            context.read<SubInvListBloc>().add(SubInvListDeselect());
-            context.read<LocatorListBloc>().add(LocatorListDeselect());
-
-            // ✅ IMPORTANT: Shift list reset করবো না.
-            // শুধু selected changed shift উপরে reset হয়েছে.
-            // এতে next batch-এ dropdown hide হবে না.
-
-            if (selectedOrg != null) {
-              context.read<UserBasicDataBloc>().add(
-                UserBasicDataGet2(
-                  userId: loggedUser.userId,
-                  orgid: selectedOrg.organizationId?.toString() ?? "",
-                  orgCode: selectedOrg.organizationCode ?? "",
-                ),
+        BlocListener<UserQrSaveBloc, UserQrSaveState>(
+          listener: (context, state) {
+            if (state is UserQrSaveSuccess) {
+              _clearProductionDraftAfterSuccess();
+              ScaffoldMessenger.of(context).showSnackBar(
+                CustomSnackBar.successSnackber(message: 'Successfully Added.'),
               );
+              final savedBatch = context
+                  .read<VariableStateHandlerCubit<UserBatch>>().state;
+              final savedBatchNo = _batchNoForCompleteHandoff(savedBatch);
+              final selectedOrg = context
+                  .read<VariableStateHandlerCubit<UserOrg>>().state;
 
-              context.read<UserQrPrintBloc>().add(
-                GetUserQrPrintData(
-                  userid: loggedUser.userId,
-                  orgid: selectedOrg.organizationId?.toString() ?? "", type: 'NO_LOT',
-                ),
+              quantityTextController.clear();
+              goodQtyTextController.clear();
+              badQtyTextController.clear();
+              hrTextController.clear();
+              context.read<VariableStateHandlerCubit<UserMachine>>().reset();
+              context.read<VariableStateHandlerCubit<UserBatch>>().reset();
+              context.read<VariableStateHandlerCubit<ShiftData>>().reset();
+              context.read<SubInvListBloc>().add(SubInvListDeselect());
+              context.read<LocatorListBloc>().add(LocatorListDeselect());
+              _clearBatchProducts();
+              _resetPendingDetailLookup();
+              setState(() => _selectedPendingBatchNo = null);
+              _suppressDraftWrites = false;
+
+              if (selectedOrg != null) {
+                _fetchPendingBatchNumbers(force: true);
+                context.read<UserBasicDataBloc>().add(
+                  UserBasicDataGet2(
+                    userId: loggedUser.userId,
+                    orgid: selectedOrg.organizationId?.toString() ?? '',
+                    orgCode: selectedOrg.organizationCode ?? '',
+                  ),
+                );
+                context.read<UserQrPrintBloc>().add(
+                  GetUserQrPrintData(
+                    userid: loggedUser.userId,
+                    orgid: selectedOrg.organizationId?.toString() ?? '',
+                    type: 'NO_LOT',
+                  ),
+                );
+              }
+              _openBatchCompleteAfterSave(savedBatchNo);
+            } else if (state is UserQrSaveError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                CustomSnackBar.errorSnackber(message: state.error.toString()),
               );
             }
-
-            // Navigate only on a successful Save; errors stay on OPM-C-49.
-            _openBatchCompleteAfterSave(savedBatchNo);
-          }
-
-          if (state is UserQrSaveError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              CustomSnackBar.errorSnackber(message: state.error.toString()),
-            );
-          }
-        },
-        child: BlocListener<BatchCompActBloc, BatchCompActState>(
+          },
+        ),
+        BlocListener<BatchCompActBloc, BatchCompActState>(
           listener: (context, state) {
             if (state.saveStatus == RequestStatus.success) {
               _onSelectedBatchCompleted();
             } else if (state.saveStatus == RequestStatus.failure) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(state.error?.toString() ?? 'Batch completion failed.'),
-                  backgroundColor: Colors.red,
-                ),
-              );
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(state.error?.toString() ?? 'Batch completion failed.'),
+                backgroundColor: Colors.red,
+              ));
             }
           },
-          child: Scaffold(
-            resizeToAvoidBottomInset: false,
-            appBar: CommonAppBar(appBartitle: "oppm49"+widget.fromName),
-            floatingActionButton: BlocBuilder<BatchCompActBloc, BatchCompActState>(
-              builder: (context, state) {
-                final bool isCompleting =
-                    state.saveStatus == RequestStatus.loading;
-                return FloatingActionButton(
-                  heroTag: 'opm49-batch-complete',
-                  tooltip: isCompleting ? 'Completing Batch...' : 'Complete Batch',
-                  onPressed: isCompleting ? null : _completeSelectedBatch,
-                  backgroundColor: Colors.teal.shade600,
-                  foregroundColor: Colors.white,
-                  shape: const CircleBorder(),
-                  child: isCompleting
-                      ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      color: Colors.white,
-                    ),
-                  )
-                      : const Icon(Icons.task_alt, size: 27),
-                );
-              },
-            ),
-            floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-            body: SingleChildScrollView(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 15),
-                child: Column(
+        ),
+      ],
+      child: PopScope(
+        canPop: true,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) _persistProductionDraft();
+        },
+        child: Scaffold(
+          resizeToAvoidBottomInset: true,
+          appBar: CommonAppBar(appBartitle: widget.fromName),
+          floatingActionButton: BlocBuilder<BatchCompActBloc, BatchCompActState>(
+            builder: (context, state) {
+              // Preserve the existing optional Complete Batch action, only when
+              // a batch is actively selected.
+              final selectedBatch =
+                  context.watch<VariableStateHandlerCubit<UserBatch>>().state;
+              if (selectedBatch == null) return const SizedBox.shrink();
+              final completing = state.saveStatus == RequestStatus.loading;
+              return FloatingActionButton(
+                heroTag: 'opm49-batch-complete',
+                tooltip: 'Complete Batch',
+                onPressed: completing ? null : _completeSelectedBatch,
+                backgroundColor: Colors.teal.shade600,
+                foregroundColor: Colors.white,
+                shape: const CircleBorder(),
+                child: completing
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Icon(Icons.task_alt),
+              );
+            },
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('New Production',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                // Organization and Batch share a single responsive row.
+                // The Batch dropdown's selected text, search results, and list
+                // entries contain ONLY the Batch Number (e.g. 41234).
+                Row(
                   children: [
-                    const SizedBox(height: 5),
-                    Form(
-                      key: fromkey,
-                      child: Column(
-                        children: [
-                          const SizedBox(height: 15),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: BlocBuilder<UserOrgBloc, UserOrgState>(
-                                  builder: (context, state) {
-                                    return CustomDropdownSearch<UserOrg>(
-                                      hintText: "Select Org",
-                                      value: context
-                                          .watch<VariableStateHandlerCubit<UserOrg>>()
-                                          .state,
-                                      enabled: state is UserOrgSuccess
-                                          ? state.userOrg.isNotEmpty
-                                          : false,
-                                      items: state is UserOrgSuccess ? state.userOrg : [],
-                                      onChanged: (value) {
-                                        setState(() {
-                                          _handoffCancelledByUser = true;
-                                          _handoffBatchUnavailable = false;
-                                        });
-                                        _onSelectOrg(value);
-                                      },
-                                    );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-
-                              // ✅ Machine dropdown optional (label updated + null safe onChanged)
-                              Expanded(
-                                child: BlocBuilder<UserBasicDataBloc, UserBasicDataState>(
-                                  builder: (context, state) {
-                                    return CustomDropdownSearch<UserMachine>(
-                                      enabled: state is UserBasicDataSuccess
-                                          ? (state.prodBasicData.userMachineData?.isNotEmpty ??
-                                          false)
-                                          : false,
-                                      value: context
-                                          .watch<VariableStateHandlerCubit<UserMachine>>()
-                                          .state,
-                                      hintText: "Select Machine",
-                                      items: state is UserBasicDataSuccess
-                                          ? (state.prodBasicData.userMachineData ?? [])
-                                          : [],
-                                      onChanged: _onSelectMachine,
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: BlocBuilder<UserBasicDataBloc, UserBasicDataState>(
-                                  builder: (context, state) {
-                                    return CustomDropdownSearch<PendingJo>(
-                                      enabled: state is UserBasicDataSuccess
-                                          ? (state.prodBasicData.pendingJoList?.isNotEmpty ??
-                                          false)
-                                          : false,
-                                      value: context
-                                          .watch<VariableStateHandlerCubit<PendingJo>>()
-                                          .state,
-                                      hintText: "Select JO (Optional)",
-                                      onChanged: (value) {
-                                        setState(() {
-                                          _handoffCancelledByUser = true;
-                                          _handoffBatchUnavailable = false;
-                                        });
-                                        _onSelectJO(value);
-                                      },
-                                      items: state is UserBasicDataSuccess
-                                          ? (state.prodBasicData.pendingJoList ?? [])
-                                          : [],
-                                    );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: BlocBuilder<ProdBatchDataBloc, ProdBatchDataState>(
-                                  builder: (context, state) {
-                                    return CustomDropdownSearch<UserBatch>(
-                                      enabled: state is ProdBatchDataSuccess
-                                          ? state.prodBatchList.isNotEmpty
-                                          : false,
-                                      value: context
-                                          .watch<VariableStateHandlerCubit<UserBatch>>()
-                                          .state,
-                                      hintText: "Select Batch",
-                                      onChanged: (value) {
-                                        setState(() {
-                                          _handoffCancelledByUser = true;
-                                          _handoffBatchUnavailable = false;
-                                        });
-                                        _onSelectBatch(value);
-                                      },
-                                      items: state is ProdBatchDataSuccess
-                                          ? state.prodBatchList
-                                          : [],
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_hasHandoffBatch &&
-                              !_handoffBatchApplied &&
-                              _handoffBatchUnavailable &&
-                              !_handoffCancelledByUser)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6, bottom: 10),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Batch ${widget.initialBatchNo} is not available '
-                                          'in the WIP batch list yet.',
-                                      style: const TextStyle(
-                                        color: Colors.deepOrange,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: _reloadHandoffBatches,
-                                    icon: const Icon(Icons.refresh, size: 17),
-                                    label: const Text('Reload'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              BlocBuilder<SubInvListBloc, SubInvListState>(
-                                builder: (context, state) {
-                                  return Expanded(
-                                    child: CustomDropdownSearch<SubInventory>(
-                                      enabled:
-                                      state.isSuccess ? state.subInvList.isNotEmpty : false,
-                                      value: state.selectedValue,
-                                      hintText: "Sub Inventory",
-                                      onChanged: (value) {
-                                        if (value != null) {
-                                          context.read<LocatorListBloc>().add(LocatorListDeselect());
-                                          context
-                                              .read<SubInvListBloc>()
-                                              .add(SubInvListSelect(selectedValue: value));
-
-                                          context.read<LocatorListBloc>().add(
-                                            LocatorListGet(
-                                              orgId: context
-                                                  .read<VariableStateHandlerCubit<UserOrg>>()
-                                                  .state!
-                                                  .organizationId ??
-                                                  0,
-                                              itemId: context
-                                                  .read<VariableStateHandlerCubit<UserBatch>>()
-                                                  .state!
-                                                  .inventoryItemId ??
-                                                  0,
-                                              subInvCode: value.secondaryInventory ?? "",
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      items: state.subInvList,
-                                      validator: (value) {
-                                        if (value == null) {
-                                          return "Please Select Sub Inventory";
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                  );
-                                },
-                              ),
-                              const SizedBox(width: 10),
-                              BlocBuilder<LocatorListBloc, LocatorListState>(
-                                builder: (context, state) {
-                                  return Expanded(
-                                    child: CustomDropdownSearch<Locator>(
-                                      enabled: state.isSuccess
-                                          ? state.locatorList.isNotEmpty
-                                          : false,
-                                      value: state.selectedValue,
-                                      hintText: "Locator",
-                                      onChanged: (value) {
-                                        if (value != null) {
-                                          context
-                                              .read<LocatorListBloc>()
-                                              .add(LocatorListSelect(selectedValue: value));
-                                        }
-                                      },
-                                      items: state.locatorList,
-                                      validator: (value) {
-                                        if (value == null) {
-                                          return "Please Select Locator";
-                                        }
-                                        return null;
-                                      },
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          CommonLableWthTextField(
-                            lableName: "Good Qty",
-                            focusNode: goodQtyFocusNode,
-                            textController: goodQtyTextController,
-                            keyboardType: TextInputType.phone,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                              NumericalRangeFormatter(
-                                min: 1.0,
-                                max: context
-                                    .watch<VariableStateHandlerCubit<UserBatch>>()
-                                    .state
-                                    ?.totalPQty ??
-                                    0,
-                              ),
-                            ],
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return "Please Enter Good Quantity";
-                              }
-                              if ((num.tryParse(value) ?? 0) <= 0) {
-                                return "Can't Be Zero";
-                              }
-                              return null;
-                            },
-                            onChanged: (value) {
-                              final goodQty = value.isEmpty ? 0 : (num.tryParse(value) ?? 0);
-                              badQtyTextController.text = "0";
-                              final badQty = badQtyTextController.text.isEmpty
-                                  ? 0
-                                  : (num.tryParse(badQtyTextController.text) ?? 0);
-                              quantityTextController.text = (goodQty + badQty).toString();
-                            },
-                          ),
-                          const SizedBox(height: 10),
-                          CommonLableWthTextField(
-                            lableName: "Bad Qty",
-                            focusNode: badQtyFocusNode,
-                            textController: badQtyTextController,
-                            keyboardType: TextInputType.phone,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                              // ✅ allow 0 for bad qty (optional fix; keeps your UI consistent)
-                              NumericalRangeFormatter(
-                                min: 0.0,
-                                max: context
-                                    .watch<VariableStateHandlerCubit<UserBatch>>()
-                                    .state
-                                    ?.totalPQty ??
-                                    0,
-                              ),
-                            ],
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return "Please Enter Bad Quantity";
-                              }
-                              return null;
-                            },
-                            onChanged: (value) {
-                              final badQty = value.isEmpty ? 0 : (num.tryParse(value) ?? 0);
-                              final goodQty = goodQtyTextController.text.isEmpty
-                                  ? 0
-                                  : (num.tryParse(goodQtyTextController.text) ?? 0);
-                              quantityTextController.text = (goodQty + badQty).toString();
-                            },
-                          ),
-                          const SizedBox(height: 10),
-                          CommonLableWthTextField(
-                            lableName: "Quantity",
-                            readOnly: true,
-                            focusNode: quantityFocusNode,
-                            textController: quantityTextController,
-                            keyboardType: TextInputType.phone,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                            ],
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return "Please Enter Quantity";
-                              }
-                              return null;
-                            },
-                            onChanged: (value) {},
-                          ),
-                          const SizedBox(height: 10),
-                        ],
+                    Expanded(
+                      child: BlocBuilder<UserOrgBloc, UserOrgState>(
+                        builder: (context, state) => CustomDropdownSearch<UserOrg>(
+                          hintText: 'Select Org',
+                          value: context.watch<VariableStateHandlerCubit<UserOrg>>().state,
+                          enabled: state is UserOrgSuccess && state.userOrg.isNotEmpty,
+                          items: state is UserOrgSuccess ? state.userOrg : <UserOrg>[],
+                          onChanged: (value) {
+                            _stopRestoringDraftForManualSelection();
+                            if (value != null) _draftClearedAfterSuccess = false;
+                            setState(() {
+                              _handoffCancelledByUser = true;
+                              _handoffBatchUnavailable = false;
+                            });
+                            _onSelectOrg(value);
+                          },
+                        ),
                       ),
                     ),
-                    // ✅ FIXED: Shift section আর ShiftDataSuccess না হলে hide হবে না.
-                    // API loading/error/reset state-এও dropdown row visible থাকবে.
-                    BlocBuilder<ShiftDataBloc, ShiftDataState>(
-                      builder: (context, state) {
-                        final List<ShiftData> shiftList = state is ShiftDataSuccess
-                            ? state.shiftList
-                            : <ShiftData>[];
-
-                        return Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: CommonDropdownButton<ShiftData>(
-                                hintText: state is ShiftDataLoading
-                                    ? "Loading Shift..."
-                                    : state is ShiftDataError
-                                    ? "Shift Load Failed"
-                                    : "Change Shift",
-                                value: context
-                                    .watch<VariableStateHandlerCubit<ShiftData>>()
-                                    .state,
-                                items: shiftList,
-                                onChanged: (value) {
-                                  if (value == null) {
-                                    return;
-                                  }
-
-                                  context
-                                      .read<VariableStateHandlerCubit<ShiftData>>()
-                                      .update(value);
-
-                                  // batchShift API-এর FROM_SHIFT এখন numeric range
-                                  // (যেমন 5000, 7001), time string না।
-                                  // তাই এটাকে Change Time field-এ বসাব না।
-                                  timeTextController.clear();
-                                  hrTextController.clear();
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: CommonTextFieldWidget(
-                                hintText: "Change Time",
-                                controller: timeTextController,
-                                readOnly: true,
-                                textAlign: TextAlign.center,
-                                onTap: () async {
-                                  try {
-                                    // Shift select না করলে default current time দিয়ে picker open হবে.
-                                    TimeOfDay initialTime = TimeOfDay.now();
-
-                                    if (timeTextController.text.trim().isNotEmpty) {
-                                      final parts =
-                                      timeTextController.text.trim().split(":");
-
-                                      if (parts.length == 2) {
-                                        final hour = int.tryParse(parts[0]);
-                                        final minute = int.tryParse(parts[1]);
-
-                                        if (hour != null &&
-                                            minute != null &&
-                                            hour >= 0 &&
-                                            hour <= 23 &&
-                                            minute >= 0 &&
-                                            minute <= 59) {
-                                          initialTime = TimeOfDay(
-                                            hour: hour,
-                                            minute: minute,
-                                          );
-                                        }
-                                      }
-                                    }
-
-                                    final pickedTime = await showTimePicker(
-                                      context: context,
-                                      initialTime: initialTime,
-                                    );
-
-                                    if (pickedTime != null && context.mounted) {
-                                      timeTextController.text =
-                                      "${pickedTime.hour.toString().padLeft(2, "0")}:${pickedTime.minute.toString().padLeft(2, "0")}";
-                                    }
-                                  } catch (e) {
-                                    log(e.toString());
-                                  }
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: CommonTextFieldWidget(
-                                hintText: "Enter Hr",
-                                controller: hrTextController,
-                                focusNode: hrFocusNode,
-                                textAlign: TextAlign.center,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                onTap: () {},
-                              ),
-                            ),
-                          ],
-                        );
-                      },
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: CustomDropdownSearch<_BatchNumberOption>(
+                        hintText: _isLoadingPendingBatches
+                            ? 'Loading Batch...'
+                            : 'Select Batch',
+                        value: _selectedPendingBatchNo == null
+                            ? null
+                            : _BatchNumberOption(_selectedPendingBatchNo!),
+                        enabled: !_isLoadingPendingBatches &&
+                            _pendingBatchNumbers.isNotEmpty,
+                        items: <String>[
+                          ..._pendingBatchNumbers,
+                          // Keep restored Batch visible in the dropdown even
+                          // when a fresh PENDING_BATCH response omits it.
+                          if (_selectedPendingBatchNo != null &&
+                              !_pendingBatchNumbers.any((number) =>
+                              _normalizeHandoffBatch(number) ==
+                                  _normalizeHandoffBatch(_selectedPendingBatchNo)))
+                            _selectedPendingBatchNo!,
+                        ].map((number) => _BatchNumberOption(number))
+                            .toList(growable: false),
+                        onChanged: (option) {
+                          _stopRestoringDraftForManualSelection();
+                          setState(() {
+                            _handoffCancelledByUser = true;
+                            _handoffBatchUnavailable = false;
+                          });
+                          _onSelectPendingBatch(option?.number);
+                        },
+                      ),
                     ),
-                    const SizedBox(height: 5),
-                    BlocBuilder<VariableStateHandlerCubit<UserBatch>, UserBatch?>(
-                      builder: (context, state) {
-                        // Dropdown-এর selected shift listen করছি।
-                        // User Cat-B select করলে blue card-এও সাথে সাথে Cat-B দেখাবে।
-                        final selectedShift = context
-                            .watch<VariableStateHandlerCubit<ShiftData>>()
-                            .state;
-
-                        if (state != null) {
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: appTheme.primary,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            "Shift:",
-                                            style: textTheme.bodyMedium!.copyWith(
-                                              color: appTheme.white,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              selectedShift?.shiftName ??
-                                                  state.shiftName ??
-                                                  "",
-                                              textAlign: TextAlign.right,
-                                              style: textTheme.bodyMedium!.copyWith(
-                                                color: appTheme.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            "Man Power:",
-                                            style: textTheme.bodyMedium!.copyWith(
-                                              color: appTheme.white,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              state.shiftManPower.toString(),
-                                              textAlign: TextAlign.right,
-                                              style: textTheme.bodyMedium!.copyWith(
-                                                color: appTheme.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            "B Qty: ",
-                                            style: textTheme.bodyMedium!.copyWith(
-                                              color: appTheme.white,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              state.originalQty.toString(),
-                                              textAlign: TextAlign.right,
-                                              style: textTheme.bodyMedium!.copyWith(
-                                                color: appTheme.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            "M Qty :",
-                                            style: textTheme.bodyMedium!.copyWith(
-                                              color: appTheme.white,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              state.totalQty.toString(),
-                                              textAlign: TextAlign.right,
-                                              style: textTheme.bodyMedium!.copyWith(
-                                                color: appTheme.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            "P Qty :",
-                                            style: textTheme.bodyMedium!.copyWith(
-                                              color: appTheme.white,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Text(
-                                              "${(state.originalQty ?? 0) - (state.totalQty ?? 0)}",
-                                              textAlign: TextAlign.right,
-                                              style: textTheme.bodyMedium!.copyWith(
-                                                color: appTheme.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-                        return Container();
-                      },
-                    ),
-                    const SizedBox(height: 5),
-                    // Same selected-batch Products list as OPM-C-36.
-                    _buildBatchProductList(),
-                    BlocBuilder<UserQrSaveBloc, UserQrSaveState>(
-                      builder: (context, state) {
-                        return ElevatedButton(
-                          onPressed: state is UserQrSaveLoading
-                              ? () {}
-                              : () {
-                            if (fromkey.currentState!.validate()) {
-                              if (_customValidator()) {
-                                _userQrSave();
-                              }
-                            }
-                          },
-                          child: Text(
-                            state is UserQrSaveLoading ? "Saving.." : "Save",
-                            style: textTheme.bodyMedium!.copyWith(color: appTheme.white),
-                          ),
-                        );
-                      },
-                    ),
-                    BlocBuilder<UserQrPrintBloc, UserQrPrintState>(
-                      builder: (context, state) {
-                        if (state is! UserQrPrintSuccess) {
-                          // ✅ List show না হলে search field hide থাকবে
-                          return const SizedBox.shrink();
-                        }
-
-                        final qrDataList = state.userBatchQrDataList.reversed.toList();
-
-                        if (qrDataList.isEmpty) {
-                          // ✅ Original list empty হলে search field hide থাকবে
-                          return const SizedBox.shrink();
-                        }
-
-                        final filteredQrDataList = qrSearchText.isEmpty
-                            ? qrDataList
-                            : qrDataList.where((data) {
-                          return _qrSearchableText(data).contains(qrSearchText);
-                        }).toList();
-
-                        return Column(
-                          children: [
-                            const SizedBox(height: 10),
-                            TextField(
-                              controller: qrSearchController,
-                              decoration: InputDecoration(
-                                hintText: "Search Job Order / Item / Locator",
-                                prefixIcon: const Icon(Icons.search),
-                                suffixIcon: qrSearchText.isNotEmpty
-                                    ? IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: () {
-                                    qrSearchController.clear();
-                                    setState(() {
-                                      qrSearchText = "";
-                                    });
-                                  },
-                                )
-                                    : null,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 10,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(color: appTheme.primary),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide(
-                                    color: appTheme.primary,
-                                    width: 1.5,
-                                  ),
-                                ),
-                              ),
-                              onChanged: (value) {
-                                setState(() {
-                                  qrSearchText = value.trim().toLowerCase();
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              height: 300,
-                              child: filteredQrDataList.isEmpty
-                                  ? const Center(
-                                child: Text(
-                                  "No data found",
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              )
-                                  : ListView.separated(
-                                itemCount: filteredQrDataList.length,
-                                separatorBuilder: (context, index) =>
-                                const SizedBox(height: 10),
-                                itemBuilder: (context, index) {
-                                  final userBatchQrData = filteredQrDataList[index];
-
-                                  return UserQrPrintWidget(
-                                    userBatchQrData: userBatchQrData,
-                                    onPressed: () async {
-                                      final userOrg = context
-                                          .read<VariableStateHandlerCubit<UserOrg>>()
-                                          .state!;
-
-                                      final bool? isPrinted =
-                                      await context.pushNamed<bool>(
-                                        PrintQrScreen.routeName,
-                                        extra: {
-                                          "userBatchQrData": userBatchQrData,
-                                          "userQrPrintBlocCtx": context,
-                                          "userOrg": userOrg,
-                                          "type": 'NO_LOT',
-                                        },
-                                      );
-
-                                      if (!context.mounted) return;
-
-                                      if (isPrinted == true) {
-                                        context.read<UserQrPrintBloc>().add(
-                                          GetUserQrPrintData(
-                                            userid: loggedUser.userId,
-                                            orgid: userOrg.organizationId
-                                                .toString(), type: 'NO_LOT',
-                                          ),
-                                        );
-                                      }
-                                    },
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 10),
                   ],
                 ),
-              ),
+                if (_hasHandoffBatch && !_handoffBatchApplied &&
+                    _handoffBatchUnavailable && !_handoffCancelledByUser)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(
+                          'Batch ${widget.initialBatchNo} is not in the Pending Batch list.',
+                          style: const TextStyle(color: Colors.deepOrange),
+                        )),
+                        TextButton.icon(
+                          onPressed: _reloadHandoffBatches,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Reload'),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_restoringProductionDraft &&
+                    _draftRestoreStep != 'batch')
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Restoring saved production draft...',
+                        style: TextStyle(color: Colors.blueGrey, fontSize: 12)),
+                  ),
+                if (_restoringProductionDraft &&
+                    _draftRestoreStep == 'batch' &&
+                    !_isLoadingPendingBatches &&
+                    _pendingForOrganizationId != null &&
+                    !_pendingBatchNumbers.any((e) =>
+                    _normalizeHandoffBatch(e) ==
+                        _normalizeHandoffBatch(_draftString('batchNo'))))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Saved draft is kept. Batch ${_draftString('batchNo')} '
+                          'is not currently in Pending Batch. Try Reload later.',
+                      style: const TextStyle(color: Colors.deepOrange),
+                    ),
+                  ),
+                if (_pendingBatchError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _pendingBatchError!,
+                      style: const TextStyle(color: Colors.red),
+                    ),
+                  ),
+                if (_selectedPendingBatchNo != null &&
+                    context.watch<VariableStateHandlerCubit<UserBatch>>().state == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_isLoadingPendingProductDetails) ...[
+                          const Padding(
+                            padding: EdgeInsets.only(top: 2, right: 8),
+                            child: SizedBox(width: 16, height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2)),
+                          ),
+                        ],
+                        Expanded(
+                          child: Text(
+                            _pendingProductError ?? 'Loading product details...',
+                            style: TextStyle(
+                              color: _pendingProductError == null
+                                  ? Colors.black54 : Colors.deepOrange,
+                            ),
+                          ),
+                        ),
+                        if (_pendingProductError != null)
+                          IconButton(
+                            tooltip: 'Retry loading batch products',
+                            icon: const Icon(Icons.refresh),
+                            onPressed: () {
+                              _pendingDetailAttemptKey = null;
+                              _fetchProductionBatchProducts();
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                _buildBatchProductList(),
+                _buildProductionDetails(),
+                _buildSaveProductionButton(),
+                const SizedBox(height: 10),
+                _buildQrHistory(),
+                const SizedBox(height: 80),
+              ],
             ),
-            bottomNavigationBar: const UserDetailsWidget(),
-          ), // Scaffold
-        ), // BatchCompActBloc listener
-      ), // UserQrSaveBloc listener
-    ); // Initial org + batch selection listeners
+          ),
+          bottomNavigationBar: const UserDetailsWidget(),
+        ),
+      ),
+    );
   }
 }
+
 
 
