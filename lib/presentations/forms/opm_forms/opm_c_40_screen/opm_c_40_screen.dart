@@ -3365,7 +3365,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
     ];
 
     if (batchNo.isNotEmpty) {
-      lines.add("Batch No: $batchNo");
+      lines.add("Firm Plan No: $batchNo");
     }
 
     final String displayOrg = org.isNotEmpty ? org : orgCode;
@@ -3580,7 +3580,7 @@ class _OpmC40BodyState extends State<_OpmC40Body> {
       _showSnackBar("Firm plan created successfully.");
 
       await _showFpoResponseDialog(
-        title: "Batch Created",
+        title: "FPO Created",
         message: successMessage,
         isSuccess: true,
       );

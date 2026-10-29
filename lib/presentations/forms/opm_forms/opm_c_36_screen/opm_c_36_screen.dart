@@ -400,6 +400,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
   final Map<int, PendingIngredient> _pendingAddedIngredients = {};
 
+  // Products added via ADD_PRODUCT are only staged locally until Save.
+  final Map<int, PendingProduct> _pendingAddedProducts = {};
+
   final Map<int, List<ProductReplacement>> _pendingProductChanges = {};
 
   // One-time deep-link handoff from OPM-C-51 FPOcreate.
@@ -2885,7 +2888,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       TextInputAction.next,
                       decoration: InputDecoration(
                         labelText:
-                        'Plan Quantity',
+                        'Quantity',
                         suffixText:
                         item.uom,
                         helperText:
@@ -3495,6 +3498,276 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
 // Inlined from opm_c_36_product_actions.dart
 // ============================================================================
 extension _OpmC36ProductActionExtension on _OpmC36BodyState {
+  // ============================================================
+  // ADD / EDIT PENDING PRODUCT
+  // The existing organization's item picker and batch_update POST are reused.
+  // ============================================================
+  Future<void> _showAddProductSheet({PendingProduct? editing}) async {
+    if (_isSubmitting || !_hasBatchData) return;
+
+    if (_selectedOrganization == null) {
+      _showMessage('Please select Organization first');
+      return;
+    }
+
+    // ADD_PRODUCT is allowed by the EBS package only for Pending batches.
+    final int? batchStatus = _toInt(_batchData?['batch_status']);
+    if (batchStatus != null && batchStatus != 1) {
+      _showMessage('Product can only be added to a Pending Batch.');
+      return;
+    }
+
+    final bool itemsReady = await _ensureOrganizationItemsLoaded();
+    if (!itemsReady || !mounted) return;
+
+    _OrgItemOption? selectedItem =
+    _findOrganizationItemById(editing?.inventoryItemId);
+    final qtyController = TextEditingController(
+      text: editing == null ? '' : _formatNumber(editing.planQty),
+    );
+    final costController = TextEditingController(
+      text: editing == null ? '' : _formatNumber(editing.costAlloc),
+    );
+    String? error;
+
+    final PendingProduct? result =
+    await showModalBottomSheet<PendingProduct>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext sheetBuildContext, StateSetter setModalState) {
+            final String uom = selectedItem?.uom.trim().toUpperCase() ?? '';
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  4,
+                  20,
+                  MediaQuery.of(sheetBuildContext).viewInsets.bottom + 20,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        editing == null ? 'Add Product' : 'Edit Pending Product',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        _selectedOrganization!.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      _buildSelectionField(
+                        labelText: 'Select Product',
+                        hintText: '',
+                        icon: Icons.inventory_2_outlined,
+                        valueText: selectedItem?.label,
+                        helperText: selectedItem == null
+                            ? null
+                            : 'Inventory Item ID: ${selectedItem!.inventoryItemId}',
+                        onTap: () async {
+                          final item = await _showItemPicker(
+                            title: 'Select Product',
+                          );
+                          if (item == null || !sheetContext.mounted) return;
+                          setModalState(() {
+                            selectedItem = item;
+                            error = null;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: qtyController,
+                              keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true),
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Plan Qty',
+                                border: OutlineInputBorder(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'UOM',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 16,
+                                ),
+                              ),
+                              child: Text(
+                                uom.isEmpty ? '-' : uom,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: costController,
+                        keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          labelText: 'Cost Allocation',
+                          hintText: 'Example: 0.3000',
+                          helperText:
+                          'All existing and new products must total 1.0000.',
+                          helperMaxLines: 2,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          error!,
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        height: 48,
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          style: _blueButtonStyle(),
+                          onPressed: () async {
+                            final int? itemId = selectedItem?.inventoryItemId;
+                            final num? qty =
+                            num.tryParse(qtyController.text.trim());
+                            final double? allocation =
+                            double.tryParse(costController.text.trim());
+
+                            String? validationError;
+                            if (itemId == null) {
+                              validationError = 'Please select a Product Item.';
+                            } else if (_products.any(
+                                  (product) => product.inventoryItemId == itemId,
+                            )) {
+                              validationError =
+                              'This product already exists in the batch. Edit it instead.';
+                            } else if (_pendingAddedProducts.containsKey(itemId) &&
+                                itemId != editing?.inventoryItemId) {
+                              validationError = 'This product is already in Pending Products.';
+                            } else if (qty == null || !qty.isFinite || qty <= 0) {
+                              validationError = 'Plan Qty must be greater than zero.';
+                            } else if (uom.isEmpty) {
+                              validationError = 'UOM not found for the selected product.';
+                            } else if (allocation == null ||
+                                !allocation.isFinite ||
+                                allocation < 0 ||
+                                allocation > 1) {
+                              validationError = 'Cost Allocation must be between 0 and 1.';
+                            }
+
+                            if (validationError != null) {
+                              setModalState(() => error = validationError);
+                              return;
+                            }
+
+                            await _safeCloseBottomSheet<PendingProduct>(
+                              sheetContext,
+                              PendingProduct(
+                                inventoryItemId: itemId!,
+                                planQty: qty!,
+                                uom: uom,
+                                costAlloc: allocation!,
+                                itemCode: selectedItem!.itemCode,
+                                itemName: selectedItem!.itemName,
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.add, color: Colors.white),
+                          label: Text(
+                            editing == null ? 'Add Product' : 'Update Product',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    // Do not dispose while Flutter is tearing down TextFields in the sheet.
+    _disposeControllersLater([qtyController, costController]);
+    if (result == null || !mounted) return;
+
+    _setAddProductAction(
+      result,
+      previousItemId: editing?.inventoryItemId,
+    );
+  }
+
+  void _setAddProductAction(
+      PendingProduct product, {
+        int? previousItemId,
+      }) {
+    setState(() {
+      // Replacing an edited draft must not leave the original ADD_PRODUCT.
+      _pendingActions.removeWhere((action) {
+        if (action['action'] != 'ADD_PRODUCT') return false;
+        final int? id = _toInt(action['inventory_item_id']);
+        return id == product.inventoryItemId || id == previousItemId;
+      });
+      if (previousItemId != null &&
+          previousItemId != product.inventoryItemId) {
+        _pendingAddedProducts.remove(previousItemId);
+      }
+      _pendingAddedProducts[product.inventoryItemId] = product;
+      _pendingActions.add({
+        'action': 'ADD_PRODUCT',
+        'inventory_item_id': product.inventoryItemId,
+        'plan_qty': product.planQty,
+        'uom': product.uom,
+        'cost_alloc': product.costAlloc,
+      });
+    });
+  }
+
+  void _removePendingProduct(int inventoryItemId) {
+    setState(() {
+      _pendingActions.removeWhere(
+            (action) => action['action'] == 'ADD_PRODUCT' &&
+            _toInt(action['inventory_item_id']) == inventoryItemId,
+      );
+      _pendingAddedProducts.remove(inventoryItemId);
+    });
+  }
+
   Future<void>
   _showProductChangeSheet(
       BatchMaterial oldProduct,
@@ -4286,38 +4559,42 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
 // ============================================================================
 extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
   bool _validateProductCostAllocationBeforeSubmit() {
-    final bool hasProductUpdate =
-    _pendingActions.any(
-          (action) =>
-      action['action'] ==
-          'UPDATE_PRODUCT',
-    );
+    final bool hasProductAction = _pendingActions.any((action) {
+      const productActions = {
+        'UPDATE_PRODUCT',
+        'ADD_PRODUCT',
+      };
+      return productActions.contains(action['action']);
+    });
 
-    if (!hasProductUpdate) {
-      return true;
-    }
+    if (!hasProductAction) return true;
 
-    if (_products.isEmpty) {
-      _showMessage(
-        'No product found for Cost Allocation validation.',
-      );
+    if (_products.isEmpty && _pendingAddedProducts.isEmpty) {
+      _showMessage('No product found for Cost Allocation validation.');
       return false;
     }
 
-    final double total =
-    _products.fold<double>(
-      0,
-          (sum, product) =>
-      sum + product.costAlloc.toDouble(),
+    // Existing products reflect any staged UPDATE_PRODUCT values. New draft
+    // products have not yet been inserted into _products or the database.
+    final double existingTotal = _products.fold<double>(
+      0.0,
+          (sum, product) => sum + product.costAlloc.toDouble(),
     );
+    final double pendingTotal = _pendingAddedProducts.values.fold<double>(
+      0.0,
+          (sum, product) => sum + product.costAlloc,
+    );
+    final double total = existingTotal + pendingTotal;
 
-    if ((total - 1.0).abs() > 0.0001) {
+    // Same tolerance as the EBS Package's final COST_ALLOC = 1 validation.
+    if (!total.isFinite || (total - 1.0).abs() > 0.000001) {
       _showMessage(
-        'Total Product Cost Allocation must be 1.0000. Current total: ${total.toStringAsFixed(4)}',
+        'Total Product Cost Allocation must be 1.0000. '
+            'Current total: ${total.toStringAsFixed(6)}. '
+            'Adjust existing Product allocation before saving.',
       );
       return false;
     }
-
     return true;
   }
 
@@ -4595,6 +4872,8 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
     _pendingActions.clear();
 
     _pendingAddedIngredients.clear();
+
+    _pendingAddedProducts.clear();
 
     _pendingProductChanges.clear();
   }
@@ -5304,11 +5583,16 @@ extension _OpmC36ProductViewExtension on _OpmC36BodyState {
     final String productQuery =
     _productSearchController.text.trim().toLowerCase();
 
+    // Total includes unsaved ADD_PRODUCT drafts as well as edited existing lines.
     final double totalCostAllocation =
-    _products.fold<double>(
-      0.0,
-          (sum, item) => sum + item.costAlloc.toDouble(),
-    );
+        _products.fold<double>(
+          0.0,
+              (sum, item) => sum + item.costAlloc.toDouble(),
+        ) +
+            _pendingAddedProducts.values.fold<double>(
+              0.0,
+                  (sum, item) => sum + item.costAlloc,
+            );
 
     // Use the same 4-decimal value that is shown in the UI, so a tiny
     // floating-point difference does not trigger a false warning.
@@ -5343,10 +5627,37 @@ extension _OpmC36ProductViewExtension on _OpmC36BodyState {
     final List<Widget> listWidgets = [];
 
     // ==========================================================
+    // PENDING NEW PRODUCTS (before the saved product list)
+    // ==========================================================
+    final List<PendingProduct> filteredPendingProducts =
+    _pendingAddedProducts.values.where((item) {
+      if (productQuery.isEmpty) return true;
+      return item.itemCode.toLowerCase().contains(productQuery) ||
+          item.itemName.toLowerCase().contains(productQuery) ||
+          item.inventoryItemId.toString().contains(productQuery);
+    }).toList();
+
+    if (filteredPendingProducts.isNotEmpty) {
+      listWidgets.add(
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Pending New Products',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
+      for (final item in filteredPendingProducts) {
+        listWidgets.add(_buildPendingProductCard(item));
+        listWidgets.add(const SizedBox(height: 8));
+      }
+    }
+
+    // ==========================================================
     // EMPTY / NO SEARCH RESULT
     // ==========================================================
 
-    if (_products.isEmpty) {
+    if (_products.isEmpty && filteredPendingProducts.isEmpty) {
       listWidgets.add(
         const SizedBox(
           height: 100,
@@ -5615,6 +5926,25 @@ extension _OpmC36ProductViewExtension on _OpmC36BodyState {
                 ),
               ),
             ],
+          ),
+        ),
+
+        // ======================================================
+        // ADD PRODUCT (fixed above the scrolling list)
+        // ======================================================
+
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _showAddProductSheet(),
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('Add Product'),
+            ),
           ),
         ),
 
@@ -5974,6 +6304,58 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // PENDING PRODUCT CARD - edit and undo before Save
+  // ============================================================
+  Widget _buildPendingProductCard(PendingProduct item) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.orange.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.orange.withOpacity(0.30)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.add_circle_outline, color: Colors.orange),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  [item.itemCode, item.itemName]
+                      .where((value) => value.trim().isNotEmpty)
+                      .join(' - '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text('Plan Qty: ${_formatNumber(item.planQty)} ${item.uom}'),
+                Text('Cost Allocation: ${item.costAlloc.toStringAsFixed(4)}'),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Edit pending product',
+            onPressed: _isSubmitting
+                ? null
+                : () => _showAddProductSheet(editing: item),
+            icon: const Icon(Icons.edit_outlined, color: _primaryColor),
+          ),
+          IconButton(
+            tooltip: 'Remove pending product',
+            onPressed: _isSubmitting
+                ? null
+                : () => _removePendingProduct(item.inventoryItemId),
+            icon: const Icon(Icons.delete_outline, color: Colors.red),
+          ),
+        ],
       ),
     );
   }
@@ -6956,6 +7338,27 @@ class PendingIngredient {
     required this.planQty,
     required this.uom,
     this.itemCode = '',
+  });
+}
+
+// =============================================================
+// NEW PRODUCT DRAFT - saved only when batch_update POST succeeds
+// =============================================================
+class PendingProduct {
+  final int inventoryItemId;
+  final num planQty;
+  final String uom;
+  final double costAlloc;
+  final String itemCode;
+  final String itemName;
+
+  const PendingProduct({
+    required this.inventoryItemId,
+    required this.planQty,
+    required this.uom,
+    required this.costAlloc,
+    this.itemCode = '',
+    this.itemName = '',
   });
 }
 
