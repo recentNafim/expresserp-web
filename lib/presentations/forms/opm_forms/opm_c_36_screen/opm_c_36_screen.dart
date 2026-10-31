@@ -512,9 +512,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
         // OPM-C-36 -> OPM-C-46 (Batch Release).
         // Keep OPM-C-36 alive so Back returns with current selections intact.
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: FloatingActionButton.extended(
           heroTag: 'opm36_batch_release_fab',
-          tooltip: 'Batch Release',
+          tooltip: 'Go to Release',
           backgroundColor: const Color(0xFF188038),
           foregroundColor: Colors.white,
           onPressed: _isSubmitting
@@ -524,13 +524,15 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
               MaterialPageRoute<void>(
                 builder: (_) => OpmC46Screen(
                   fromName: 'Batch Release',
-                  // Carry the selected Batch No to OPM-C-46 search.
                   initialBatchNo: _batchNoController.text.trim(),
                 ),
               ),
             );
           },
-          child: const Icon(Icons.play_arrow_rounded, size: 30),
+          label: const Text(
+            'Go to Release',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
         ),
 
         // ======================================================
@@ -5306,6 +5308,17 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
           itemDescription.contains(ingredientQuery);
     }).toList();
 
+    // Show low-stock ingredients first without changing the API list order.
+    // Keep the original _ingredients indexes used by material card actions.
+    final List<BatchMaterial> prioritizedIngredients = [
+      ...filteredIngredients.where(
+            (item) => item.currentStock < item.planQty,
+      ),
+      ...filteredIngredients.where(
+            (item) => item.currentStock >= item.planQty,
+      ),
+    ];
+
     final List<Widget> listWidgets = [];
 
     // ==========================================================
@@ -5380,10 +5393,10 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
     // ==========================================================
 
     for (int index = 0;
-    index < filteredIngredients.length;
+    index < prioritizedIngredients.length;
     index++) {
       final BatchMaterial item =
-      filteredIngredients[index];
+      prioritizedIngredients[index];
 
       final int originalIndex =
       _ingredients.indexOf(item);
@@ -5999,6 +6012,15 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
     // a business-approved conversion is required before comparison.
     final bool stockWarning = item.planQty > item.currentStock;
 
+    // Ingredient title: Item Code - Item Name (normal) - Current Stock (bold).
+    final String ingredientName = [
+      if (item.itemCode.trim().isNotEmpty) item.itemCode.trim(),
+      if (item.itemDescription.trim().isNotEmpty)
+        item.itemDescription.trim(),
+    ].join(' ');
+    final String ingredientStock =
+    '(Current Stock: ${_formatNumber(item.currentStock)} ${item.primaryUom})'.trim();
+
     final bool qtyEdited =
         item.materialDetailId != null &&
             _hasPendingQtyChange(
@@ -6021,6 +6043,12 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
     return Card(
       margin:
       EdgeInsets.zero,
+
+      // Highlight only ingredients whose quantity has been edited
+      // and is still pending Save / Discard.
+      color: isIngredient && qtyEdited
+          ? const Color(0xFFB3E5FC) // Slightly deeper sky blue
+          : null,
 
       elevation:
       1,
@@ -6086,46 +6114,52 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                       crossAxisAlignment:
                       CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          isIngredient
-                              ? (item.itemDescription.isEmpty
-                              ? '-'
-                              : item.itemDescription)
-                              : [
-                            if (item.itemCode.trim().isNotEmpty)
-                              item.itemCode.trim(),
-                            if (item.itemDescription.trim().isNotEmpty)
-                              item.itemDescription.trim(),
-                          ].join(' - ').isEmpty
-                              ? '-'
-                              : [
-                            if (item.itemCode.trim().isNotEmpty)
-                              item.itemCode.trim(),
-                            if (item.itemDescription.trim().isNotEmpty)
-                              item.itemDescription.trim(),
-                          ].join(' - '),
-
-                          style:
-                          const TextStyle(
-                            fontSize:
-                            15,
-                            fontWeight:
-                            FontWeight.w700,
-                            height:
-                            1.3,
+                        if (isIngredient)
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                if (ingredientName.isNotEmpty)
+                                  TextSpan(text: '$ingredientName - '),
+                                TextSpan(
+                                  text: ingredientStock,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.normal,
+                              height: 1.3,
+                              // Keep the entire ingredient title yellow when
+                              // Current Stock is less than Plan Qty.
+                              color: stockWarning
+                                  ? Colors.yellow.shade800
+                                  : null,
+                            ),
+                          )
+                        else
+                          Text(
+                            [
+                              if (item.itemCode.trim().isNotEmpty)
+                                item.itemCode.trim(),
+                              if (item.itemDescription.trim().isNotEmpty)
+                                item.itemDescription.trim(),
+                            ].join(' - ').isEmpty
+                                ? '-'
+                                : [
+                              if (item.itemCode.trim().isNotEmpty)
+                                item.itemCode.trim(),
+                              if (item.itemDescription.trim().isNotEmpty)
+                                item.itemDescription.trim(),
+                            ].join(' - '),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              height: 1.3,
+                            ),
                           ),
-                        ),
-
-                        if (qtyEdited) ...[
-                          const SizedBox(
-                            height:
-                            6,
-                          ),
-
-                          _buildPendingBadge(
-                            'Quantity Edited',
-                          ),
-                        ],
 
                         if (productEdited) ...[
                           const SizedBox(
@@ -6210,58 +6244,62 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                 ],
               ),
 
-              const SizedBox(
-                height: 10,
-              ),
+              // Ingredients already show Item Code and Current Stock in the title.
+              // Keep the stock/cost row as-is for products only.
+              if (!isIngredient) ...[
+                const SizedBox(
+                  height: 10,
+                ),
 
-              // ==================================================
-              // STOCK / ITEM CODE
-              // ==================================================
+                // ==================================================
+                // STOCK / ITEM CODE
+                // ==================================================
 
-              Row(
-                children: [
-                  Expanded(
-                    child:
-                    _buildInfoItem(
-                      title:
-                      'Current Stock',
+                Row(
+                  children: [
+                    Expanded(
+                      child:
+                      _buildInfoItem(
+                        title:
+                        'Current Stock',
 
-                      value:
-                      '${_formatNumber(item.currentStock)} ${item.primaryUom}',
+                        value:
+                        '${_formatNumber(item.currentStock)} ${item.primaryUom}',
 
-                      icon:
-                      Icons.inventory_outlined,
-                      warning: stockWarning,
+                        icon:
+                        Icons.inventory_outlined,
+                        warning: stockWarning,
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(
-                    width: 10,
-                  ),
-
-                  Expanded(
-                    child:
-                    _buildInfoItem(
-                      title:
-                      isIngredient
-                          ? 'Item Code'
-                          : 'Cost Allocation',
-
-                      value:
-                      isIngredient
-                          ? (item.itemCode.isEmpty
-                          ? '-'
-                          : item.itemCode)
-                          : _formatNumber(item.costAlloc),
-
-                      icon:
-                      isIngredient
-                          ? Icons.qr_code
-                          : Icons.account_balance_wallet_outlined,
+                    const SizedBox(
+                      width: 10,
                     ),
-                  ),
-                ],
-              ),
+
+                    Expanded(
+                      child:
+                      _buildInfoItem(
+                        title:
+                        isIngredient
+                            ? 'Item Code'
+                            : 'Cost Allocation',
+
+                        value:
+                        isIngredient
+                            ? (item.itemCode.isEmpty
+                            ? '-'
+                            : item.itemCode)
+                            : _formatNumber(item.costAlloc),
+
+                        icon:
+                        isIngredient
+                            ? Icons.qr_code
+                            : Icons.account_balance_wallet_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
 
               // ==================================================
               // PRODUCT CARD
