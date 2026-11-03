@@ -1545,7 +1545,7 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
         required String emptyMessage,
         required bool showCostAllocation,
       }) {
-    if (items.isEmpty) {
+    if (items.isEmpty && !showCostAllocation) {
       return Center(
         child: Text(
           emptyMessage,
@@ -1558,6 +1558,28 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
     final colors = Theme.of(context).colorScheme;
     final Color headingColor = colors.primary.withOpacity(0.10);
     final Color alternateRowColor = colors.primary.withOpacity(0.035);
+
+    // Only product rows contribute to the cost allocation total.
+    // Missing/non-numeric values are treated as invalid, not silently as zero.
+    double totalCostAllocation = 0.0;
+    bool hasInvalidCostAllocation = false;
+    if (showCostAllocation) {
+      for (final row in items) {
+        final allocation = double.tryParse(_materialText(row, 'cost_alloc'));
+        if (allocation == null || !allocation.isFinite) {
+          hasInvalidCostAllocation = true;
+        } else {
+          totalCostAllocation += allocation;
+        }
+      }
+    }
+    // Allow a tiny floating-point tolerance when comparing sums to 1.
+    final bool isAbnormalCostAllocation = showCostAllocation &&
+        (hasInvalidCostAllocation || (totalCostAllocation - 1.0).abs() > 0.000001);
+    final String formattedTotalCostAllocation = totalCostAllocation
+        .toStringAsFixed(6)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
 
     DataCell textCell(String value, {bool bold = false, Color? color}) {
       return DataCell(
@@ -1609,85 +1631,152 @@ class _OpmC46BodyState extends State<_OpmC46Body> {
                   scrollDirection: Axis.vertical,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                    child: DataTable(
-                      showBottomBorder: true,
-                      headingRowHeight: 38,
-                      dataRowMinHeight: 36,
-                      dataRowMaxHeight: 48,
-                      horizontalMargin: 12,
-                      columnSpacing: 18,
-                      headingRowColor: MaterialStateProperty.all(headingColor),
-                      border: TableBorder(
-                        top: BorderSide(color: colors.outline.withOpacity(0.22)),
-                        left: BorderSide(color: colors.outline.withOpacity(0.22)),
-                        right: BorderSide(color: colors.outline.withOpacity(0.22)),
-                        horizontalInside: BorderSide(
-                          color: colors.outline.withOpacity(0.16),
-                        ),
-                      ),
-                      columns: [
-                        const DataColumn(label: Text('Line No'), numeric: true),
-                        const DataColumn(label: Text('Item Code')),
-                        const DataColumn(label: Text('Item Name')),
-                        const DataColumn(label: Text('Plan Qty'), numeric: true),
-                        const DataColumn(label: Text('UOM')),
-                        const DataColumn(label: Text('Current Stock'), numeric: true),
-                        if (showCostAllocation)
-                          const DataColumn(label: Text('Cost Allocation'), numeric: true),
-                      ],
-                      rows: List<DataRow>.generate(items.length, (index) {
-                        final row = items[index];
-                        final String code = _materialText(row, 'item_code');
-                        final String description =
-                        _materialText(row, 'item_description') == '-'
-                            ? _materialText(row, 'item_name')
-                            : _materialText(row, 'item_description');
-                        final String planQty = _materialText(row, 'plan_qty');
-                        final String stock = _materialText(row, 'current_stock');
-                        final double? planned = double.tryParse(planQty);
-                        final double? available = double.tryParse(stock);
-                        final bool lowStock = _materialLineType(row) == -1 &&
-                            planned != null &&
-                            available != null &&
-                            available < planned;
-                        final String primaryUom =
-                        _materialText(row, 'primary_uom');
-                        final String stockText = primaryUom == '-'
-                            ? stock
-                            : '$stock $primaryUom';
-
-                        return DataRow(
-                          color: MaterialStateProperty.all(
-                            index.isEven ? alternateRowColor : colors.surface,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DataTable(
+                          showBottomBorder: true,
+                          headingRowHeight: 38,
+                          dataRowMinHeight: 36,
+                          dataRowMaxHeight: 48,
+                          horizontalMargin: 12,
+                          columnSpacing: 18,
+                          headingRowColor: MaterialStateProperty.all(headingColor),
+                          border: TableBorder(
+                            top: BorderSide(color: colors.outline.withOpacity(0.22)),
+                            left: BorderSide(color: colors.outline.withOpacity(0.22)),
+                            right: BorderSide(color: colors.outline.withOpacity(0.22)),
+                            horizontalInside: BorderSide(
+                              color: colors.outline.withOpacity(0.16),
+                            ),
                           ),
-                          cells: [
-                            textCell(_materialText(row, 'line_no')),
-                            textCell(code, bold: true),
-                            DataCell(
-                              SizedBox(
-                                width: 240,
-                                child: Text(
-                                  description,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12),
+                          columns: [
+                            const DataColumn(label: Text('Line No'), numeric: true),
+                            const DataColumn(label: Text('Item Code')),
+                            const DataColumn(label: Text('Item Name')),
+                            const DataColumn(label: Text('Plan Qty'), numeric: true),
+                            const DataColumn(label: Text('UOM')),
+                            const DataColumn(label: Text('Current Stock'), numeric: true),
+                            if (showCostAllocation)
+                              const DataColumn(label: Text('Cost Allocation'), numeric: true),
+                          ],
+                          rows: List<DataRow>.generate(items.length, (index) {
+                            final row = items[index];
+                            final String code = _materialText(row, 'item_code');
+                            final String description =
+                            _materialText(row, 'item_description') == '-'
+                                ? _materialText(row, 'item_name')
+                                : _materialText(row, 'item_description');
+                            final String planQty = _materialText(row, 'plan_qty');
+                            final String stock = _materialText(row, 'current_stock');
+                            final double? planned = double.tryParse(planQty);
+                            final double? available = double.tryParse(stock);
+                            final bool lowStock = _materialLineType(row) == -1 &&
+                                planned != null &&
+                                available != null &&
+                                available < planned;
+                            final String primaryUom =
+                            _materialText(row, 'primary_uom');
+                            // Current Stock: display a number with exactly 2 decimals,
+                            // without appending the stock unit / UOM.
+                            final String stockText =
+                                available?.toStringAsFixed(2) ?? stock;
+
+                            return DataRow(
+                              color: MaterialStateProperty.all(
+                                index.isEven ? alternateRowColor : colors.surface,
+                              ),
+                              cells: [
+                                textCell(_materialText(row, 'line_no')),
+                                textCell(code, bold: true),
+                                DataCell(
+                                  SizedBox(
+                                    width: 240,
+                                    child: Text(
+                                      description,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                  ),
                                 ),
+                                textCell(planQty),
+                                textCell(_materialText(row, 'uom') == '-'
+                                    ? primaryUom
+                                    : _materialText(row, 'uom')),
+                                textCell(
+                                  stockText,
+                                  bold: lowStock,
+                                  color: lowStock ? const Color(0xFFB36B00) : null,
+                                ),
+                                if (showCostAllocation)
+                                  textCell(_materialText(row, 'cost_alloc')),
+                              ],
+                            );
+                          }),
+                        ),
+                        if (items.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Text(
+                              emptyMessage,
+                              style: const TextStyle(color: Colors.grey),
+                            ),
+                          ),
+                        // This is always immediately after the Products table,
+                        // even when there are no product rows or total equals 1.
+                        if (showCostAllocation)
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(0, 8, 0, 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primary.withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: colors.outline.withOpacity(0.20),
                               ),
                             ),
-                            textCell(planQty),
-                            textCell(_materialText(row, 'uom') == '-'
-                                ? primaryUom
-                                : _materialText(row, 'uom')),
-                            textCell(
-                              stockText,
-                              bold: lowStock,
-                              color: lowStock ? const Color(0xFFB36B00) : null,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      'Total Cost Allocation',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 20),
+                                    Text(
+                                      formattedTotalCostAllocation,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (isAbnormalCostAllocation) ...[
+                                  const SizedBox(height: 7),
+                                  const Text(
+                                    'Abnormal Cost Allocation',
+                                    style: TextStyle(
+                                      color: Colors.red,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            if (showCostAllocation)
-                              textCell(_materialText(row, 'cost_alloc')),
-                          ],
-                        );
-                      }),
+                          ),
+                      ],
                     ),
                   ),
                 ),

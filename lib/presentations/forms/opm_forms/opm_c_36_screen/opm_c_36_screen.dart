@@ -2873,9 +2873,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
 
                     TextField(
                       controller: qtyController,
-                      inputFormatters: [
-                        _stockQuantityFormatter(item.currentStock),
-                      ],
+                      // Product Plan Qty is not restricted by Current Stock.
                       onChanged: (_) {
                         if (error != null) {
                           setModalState(() => error = null);
@@ -2893,9 +2891,6 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         'Quantity',
                         suffixText:
                         item.uom,
-                        helperText:
-                        'Maximum: ${_formatNumber(item.currentStock)} ${item.primaryUom}',
-                        helperMaxLines: 2,
                         border:
                         const OutlineInputBorder(),
                       ),
@@ -2957,18 +2952,13 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                                 .trim(),
                           );
 
-                          if (qty == null || qty < 0) {
+                          if (qty == null || !qty.isFinite || qty < 0) {
                             setModalState(
                                   () {
                                 error =
                                 'Enter valid Plan Quantity.';
                               },
                             );
-                            return;
-                          }
-
-                          if (qty > item.currentStock) {
-                            setModalState(() => error = _stockLimitMessage(item));
                             return;
                           }
 
@@ -3108,7 +3098,11 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     required num newQty,
     required num newCostAlloc,
   }) {
-    if (!_validateStockQuantity(item, newQty)) return;
+    // PRODUCT: permit Plan Qty above Current Stock. Keep basic quantity checks.
+    if (!newQty.isFinite || newQty < 0) {
+      _showMessage('Enter valid Plan Quantity.');
+      return;
+    }
 
     final int? materialDetailId =
         item.materialDetailId;
