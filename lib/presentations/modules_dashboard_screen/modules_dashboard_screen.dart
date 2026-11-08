@@ -694,99 +694,6 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     );
   }
 
-  // Quick links are derived from this user's accessible modules, so they
-  // always use the same permissions and routes as the module cards below.
-  Widget _buildQuickLinks(List<dynamic> menuItems) {
-    final List<String> quickLinkNames = [];
-
-    for (final item in menuItems) {
-      final String moduleName = (item.moduleName ?? '').toString().trim();
-      if (moduleName.isEmpty || quickLinkNames.contains(moduleName)) continue;
-
-      quickLinkNames.add(moduleName);
-      if (quickLinkNames.length >= 5) break;
-    }
-
-    if (quickLinkNames.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.bolt_rounded, color: _dashPrimary, size: 20),
-              const SizedBox(width: 6),
-              Text(
-                'Quick Links',
-                style: textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: _dashTextDark,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: quickLinkNames.map((moduleName) {
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Material(
-                    color: _dashModuleBg,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        context.pushNamed(
-                          ModuleScreen.routeName,
-                          extra: moduleName,
-                        );
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 11,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: _dashBorder),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.shortcut_rounded,
-                              size: 18,
-                              color: _dashPrimary,
-                            ),
-                            const SizedBox(width: 7),
-                            Text(
-                              moduleName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: _dashTextDark,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildModuleGrid(List<dynamic> menuItems) {
     if (menuItems.isEmpty) {
       return ListView(
@@ -851,8 +758,6 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
           // _buildDashboardSection(),
           const SizedBox(height: 10),
         ],
-        // Keep Quick Links above the existing scrollable module grid.
-        _buildQuickLinks(menuItems),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _loadDashboard,
@@ -1824,4 +1729,3 @@ double _toDouble(dynamic value) {
 
   return double.tryParse(value.toString()) ?? 0.0;
 }
-
