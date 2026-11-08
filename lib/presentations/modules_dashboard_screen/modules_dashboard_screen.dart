@@ -2437,25 +2437,6 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       icon: Icons.assignment_outlined,
       color: Color(0xFF2563EB),
     ),
-    _DashboardQuickLink(
-      title: 'Create Batch (General)',
-      displayTitle: 'Create Batch',
-      routeName: 'OPM-C-51-SCREEN',
-      icon: Icons.view_in_ar_outlined,
-      color: Color(0xFF9333EA),
-    ),
-    _DashboardQuickLink(
-      title: 'Batch Release',
-      routeName: 'OPM-C-46-SCREEN',
-      icon: Icons.play_circle_outline_rounded,
-      color: Color(0xFF16A34A),
-    ),
-    _DashboardQuickLink(
-      title: 'Batch Complete',
-      routeName: 'OPM-C-9-SCREEN',
-      icon: Icons.task_alt_outlined,
-      color: Color(0xFFF97316),
-    ),
     // The remaining shortcuts are retained from the earlier Quick Links menu.
     _DashboardQuickLink(
       title: 'Convert FPO to Batch',
@@ -2464,10 +2445,23 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       color: Color(0xFF0891B2),
     ),
     _DashboardQuickLink(
+      title: 'Create Batch (General)',
+      displayTitle: 'Create Batch',
+      routeName: 'OPM-C-51-SCREEN',
+      icon: Icons.view_in_ar_outlined,
+      color: Color(0xFF9333EA),
+    ),
+    _DashboardQuickLink(
       title: 'Batch Ingredient Change',
       routeName: 'OPM-C-36-SCREEN',
       icon: Icons.science_outlined,
       color: Color(0xFF7C3AED),
+    ),
+    _DashboardQuickLink(
+      title: 'Batch Release',
+      routeName: 'OPM-C-46-SCREEN',
+      icon: Icons.play_circle_outline_rounded,
+      color: Color(0xFF16A34A),
     ),
     _DashboardQuickLink(
       title: 'New Production(No Lot)',
@@ -2475,6 +2469,15 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       icon: Icons.factory_outlined,
       color: Color(0xFF2563EB),
     ),
+    _DashboardQuickLink(
+      title: 'Batch Complete',
+      routeName: 'OPM-C-9-SCREEN',
+      icon: Icons.task_alt_outlined,
+      color: Color(0xFFF97316),
+    ),
+
+
+
     _DashboardQuickLink(
       title: 'Batch Close',
       routeName: 'OPM-C-10-SCREEN',

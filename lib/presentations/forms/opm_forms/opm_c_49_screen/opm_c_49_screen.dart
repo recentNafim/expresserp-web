@@ -2136,7 +2136,6 @@ import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_2_screen/bloc/u
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_2_screen/bloc/user_basic_data_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_2_screen/widgets/user_qr_print_widget.dart';
 import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_49_screen/user_qr_save_no_lot_bloc.dart';
 import 'package:pran_rfl_erp/presentations/print_qr_screen/print_qr_screen.dart';
 
@@ -5661,44 +5660,52 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // OPM-C-36 product title.
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.label,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              height: 1.3,
-                            ),
-                          ),
-                          if (isSelected || staged != null) ...[
-                            const SizedBox(height: 4),
-                            Text(isSelected ? '' : 'Pending Edit',
-                              style: TextStyle(
-                                color: isSelected ? _uiTeal : _uiBlue,
-                                fontSize: 11,
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8E1), // Light amber: title area only
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.label,
+                              style: const TextStyle(
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
+                                height: 1.3,
                               ),
                             ),
+                            if (isSelected || staged != null) ...[
+                              const SizedBox(height: 4),
+                              Text(isSelected ? '' : 'Pending Edit',
+                                style: TextStyle(
+                                  color: isSelected ? _uiTeal : _uiBlue,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: 'Edit Product Qty & Cost Allocation',
-                      onPressed: _canModifyBatchProducts
-                          ? () => _editExistingBatchProduct(item) : null,
-                      icon: const Icon(Icons.edit_outlined, color: _uiBlue),
-                    ),
-                    // Icon(isSelected ? Icons.check_circle_rounded :
-                    // Icons.radio_button_unchecked_rounded,
-                    //     color: isSelected ? _uiTeal : _uiMuted),
-                  ],
+                      IconButton(
+                        tooltip: 'Edit Product Qty & Cost Allocation',
+                        onPressed: _canModifyBatchProducts
+                            ? () => _editExistingBatchProduct(item) : null,
+                        icon: const Icon(Icons.edit_outlined, color: _uiBlue),
+                      ),
+                      // Icon(isSelected ? Icons.check_circle_rounded :
+                      // Icons.radio_button_unchecked_rounded,
+                      //     color: isSelected ? _uiTeal : _uiMuted),
+                    ],
+                  ),
                 ),
 
                 // Divider(height: 1, color: Colors.grey.shade200),
@@ -6815,6 +6822,318 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     );
   }
 
+  // Dedicated compact history tile: presentation only. The API data, search,
+  // Print QR navigation and refresh callbacks remain unchanged.
+  String _qrHistoryDisplayValue(dynamic Function() getter,
+      {String fallback = '—'}) {
+    try {
+      final value = getter()?.toString().trim() ?? '';
+      if (value.isEmpty || value.toLowerCase() == 'null') return fallback;
+      return value;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  // QR history lists records from several batches of the selected Org.
+  // Read the batch number from EACH record, never from the currently selected
+  // production form batch, which could belong to a different history entry.
+  String _qrHistoryRecordField(
+      dynamic record, {
+        required List<String> keys,
+        required List<dynamic Function()> getters,
+        String fallback = '—',
+      }) {
+    for (final getter in getters) {
+      final text = _qrHistoryDisplayValue(getter, fallback: '');
+      if (text.isNotEmpty && text != '—') return text;
+    }
+
+    final normalizedKeys = keys
+        .map((key) => key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), ''))
+        .toSet();
+
+    for (final getMap in <dynamic Function()>[
+          () => record,
+          () => record.toJson(),
+          () => record.toMap(),
+    ]) {
+      try {
+        dynamic raw = getMap();
+        if (raw is String) raw = jsonDecode(raw);
+        if (raw is! Map) continue;
+        for (final entry in raw.entries) {
+          final key = entry.key.toString().toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9]'), '');
+          if (!normalizedKeys.contains(key)) continue;
+          if (entry.value is Map || entry.value is List) continue;
+          final value = entry.value?.toString().trim() ?? '';
+          if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+        }
+      } catch (_) {
+        // Some model versions do not implement toMap/toJson.
+      }
+    }
+    return fallback;
+  }
+
+  Widget _qrHistoryMetaChip({
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 280),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFDDE7F4)),
+      ),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '$label  ', style: const TextStyle(
+              color: _uiMuted, fontWeight: FontWeight.w700,
+            )),
+            TextSpan(text: value, style: const TextStyle(
+              color: _uiNavy, fontWeight: FontWeight.w800,
+            )),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 11.5),
+      ),
+    );
+  }
+
+  Widget _buildEnhancedQrHistoryTile({
+    required dynamic record,
+    required String selectedOrgCode,
+    required VoidCallback onPrint,
+  }) {
+    final jobNo = _qrHistoryDisplayValue(() => record.jobno);
+    final itemName = _qrHistoryDisplayValue(
+          () => record.itemname,
+      fallback: 'Item name unavailable',
+    );
+    // Some QR-history responses already combine item code + description
+    // in itemname; others expose the code in its own field.
+    final itemCode = _qrHistoryDisplayValue(
+          () => record.itemcode,
+      fallback: _qrHistoryDisplayValue(() => record.itemCode, fallback: ''),
+    );
+    final itemLabel = itemCode.isEmpty ||
+        itemName.toLowerCase().startsWith(itemCode.toLowerCase())
+        ? itemName
+        : '$itemCode - $itemName';
+    final goodQty = _qrHistoryDisplayValue(() => record.goodQty);
+    final locator = _qrHistoryDisplayValue(
+          () => record.locLocator,
+      fallback: 'Not assigned',
+    );
+    final batchNo = _qrHistoryRecordField(
+      record,
+      keys: const [
+        'batch_no', 'batchNo', 'batchNumber', 'batch_num', 'batch_num_display',
+      ],
+      getters: [
+            () => record.batchNo,
+            () => record.batchno,
+            () => record.batch_no,
+            () => record.batchNumber,
+      ],
+    );
+    final orgCode = _qrHistoryRecordField(
+      record,
+      keys: const [
+        'organization_code', 'organizationCode', 'org_code', 'orgCode',
+        'organization_name', 'orgName',
+      ],
+      getters: [
+            () => record.organizationCode,
+            () => record.orgCode,
+            () => record.orgcode,
+            () => record.organizationName,
+      ],
+      // The QR history request is scoped by the selected Organization.
+      fallback: selectedOrgCode.trim().isEmpty ? '—' : selectedOrgCode.trim(),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFDDE7F4)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0B17365E),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Only item code + description: no icon or record number.
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
+            color: const Color(0xFFF1F6FD),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  itemLabel,
+                  style: const TextStyle(
+                    color: _uiNavy,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    _qrHistoryMetaChip(label: 'ORG', value: orgCode),
+                    _qrHistoryMetaChip(label: 'BATCH NO', value: batchNo),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // First row: Good Qty (left) and Job Order (right).
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: _qrHistoryMetric(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: 'GOOD QTY',
+                        value: goodQty,
+                        background: const Color(0xFFECFDF5),
+                        foreground: const Color(0xFF047857),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: _qrHistoryMetric(
+                        icon: Icons.assignment_outlined,
+                        label: 'JOB ORDER',
+                        value: jobNo,
+                        background: const Color(0xFFEFF6FF),
+                        foreground: const Color(0xFF1D4ED8),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                // Second row: Locator (left) and Print QR (right).
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: _qrHistoryMetric(
+                        icon: Icons.place_outlined,
+                        label: 'LOCATOR',
+                        value: locator,
+                        background: const Color(0xFFF3F6FA),
+                        foreground: _uiNavy,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: SizedBox(
+                        height: 58,
+                        child: TextButton.icon(
+                          onPressed: onPrint,
+                          icon: const Icon(Icons.qr_code_2_rounded, size: 20),
+                          label: const Text(
+                            'Print QR',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF1D4ED8),
+                            backgroundColor: const Color(0xFFF1F6FD),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                              side: const BorderSide(color: Color(0xFFD5E3F7)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _qrHistoryMetric({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color background,
+    required Color foreground,
+  }) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: foreground, size: 17),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      color: _uiMuted,
+                    )),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Saved Production / QR History stays visible and expanded at all times.
   // Preserve search, QR printing, and refresh-after-print behavior.
   Widget _buildQrHistory() {
@@ -6911,9 +7230,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                       separatorBuilder: (_, __) => const SizedBox(height: 9),
                       itemBuilder: (context, index) {
                         final record = results[index];
-                        return UserQrPrintWidget(
-                          userBatchQrData: record,
-                          onPressed: () async {
+                        return _buildEnhancedQrHistoryTile(
+                          record: record,
+                          selectedOrgCode: selectedOrg?.organizationCode ?? '',
+                          onPrint: () async {
                             final selectedOrg = context
                                 .read<VariableStateHandlerCubit<UserOrg>>().state;
                             if (selectedOrg == null) return;
