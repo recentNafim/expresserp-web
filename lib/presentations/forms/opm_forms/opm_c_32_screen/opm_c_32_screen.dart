@@ -2622,7 +2622,6 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
       _showMessage('Product material details have not loaded. Try again.');
       return;
     }
-    final stock = _materialDetailNumber(details, 'current_stock');
     final originalQty = _materialDetailNumber(details, 'WIP_PLAN_QTY') ??
         _materialDetailNumber(details, 'plan_qty') ??
         _materialDetailNumber(details, 'ORIGINAL_QTY') ?? product.originalQty;
@@ -2684,8 +2683,6 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
                   String? validation;
                   if (qty == null || !qty.isFinite || qty < 0) {
                     validation = 'Plan Qty must be zero or greater.';
-                  } else if (stock != null && qty > stock) {
-                    validation = 'Plan Qty exceeds Current Stock ($stock).';
                   } else if (allocation == null || !allocation.isFinite ||
                       allocation < 0 || allocation > 1) {
                     validation = 'Cost Allocation must be between 0 and 1.';
@@ -2776,7 +2773,7 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
                 controller: qtyController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
-                  labelText: 'Plan Qty', border: OutlineInputBorder(),
+                  labelText: 'Quantity', border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
@@ -3091,6 +3088,8 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
     // MultiBlocProvider. Pass through the SAME Bloc instances, not new Blocs.
     final subInvBloc = context.read<SubInvListBloc>();
     final locatorBloc = context.read<LocatorListBloc>();
+    // Locator selection needs the current Organization inside this modal route.
+    final userOrgCubit = context.read<VariableStateHandlerCubit<UserOrg>>();
     final saveBloc = context.read<UserQrSaveBloc>();
     final shiftBloc = context.read<ShiftDataBloc>();
     final selectedShiftCubit =
@@ -3111,6 +3110,9 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
         providers: [
           BlocProvider<SubInvListBloc>.value(value: subInvBloc),
           BlocProvider<LocatorListBloc>.value(value: locatorBloc),
+          BlocProvider<VariableStateHandlerCubit<UserOrg>>.value(
+            value: userOrgCubit,
+          ),
           BlocProvider<UserQrSaveBloc>.value(value: saveBloc),
           BlocProvider<ShiftDataBloc>.value(value: shiftBloc),
           BlocProvider<VariableStateHandlerCubit<ShiftData>>.value(
@@ -3524,6 +3526,7 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
         item.originalQty;
     final num actualQty = _materialDetailNumber(details, 'actual_qty') ??
         item.previouslyProducedQty;
+    // Display-only: current stock does not affect editing or production.
     final stock = _materialDetailNumber(details, 'current_stock');
     final allocation = _materialDetailNumber(details, 'cost_alloc');
     final effectiveDetailId = item.materialDetailId ?? (details == null
@@ -3531,9 +3534,7 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
         const ['material_detail_id', 'materialDetailId']));
     final staged = effectiveDetailId == null
         ? null : _pendingEditedBatchProducts[effectiveDetailId];
-    final shownPlanQty = staged?['plan_qty'] ?? planQty;
     final shownAllocation = staged?['cost_alloc'] ?? allocation;
-    final bool stockWarning = stock != null && shownPlanQty > stock;
     final bool isSelected = identical(_selectedBatchProduct, item);
 
     return Padding(
@@ -3622,7 +3623,7 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
                   ],
                 ),
                 const SizedBox(height: 10),
-                // OPM-C-36 second row: Current Stock / Cost Allocation.
+                // Current Stock is informational only: no stock warnings.
                 Row(
                   children: [
                     Expanded(
@@ -3630,7 +3631,6 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
                         title: 'Current Stock',
                         value: _displayProductQuantity(stock, stockUom),
                         icon: Icons.inventory_outlined,
-                        highlightStock: stockWarning,
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -3654,6 +3654,21 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
     );
   }
 
+  // Use the same effective Cost Allocation shown on the Batch Product card.
+  // Unsaved edits should immediately affect display order, not the saved API data.
+  num? _batchProductShownCostAllocation(_Opm32BatchProduct item) {
+    final details = _materialDetailsFor(item);
+    final effectiveDetailId = item.materialDetailId ?? (details == null
+        ? null : _productionInt(details,
+        const ['material_detail_id', 'materialDetailId']));
+    final staged = effectiveDetailId == null
+        ? null : _pendingEditedBatchProducts[effectiveDetailId];
+    final allocation = staged?['cost_alloc'] ??
+        _materialDetailNumber(details, 'cost_alloc');
+    return allocation != null && allocation.toDouble().isFinite
+        ? allocation : null;
+  }
+
   Widget _buildBatchProductList() {
     final selectedOrg = context.watch<VariableStateHandlerCubit<UserOrg>>().state;
     final selectedBatch = context.watch<VariableStateHandlerCubit<UserBatch>>().state;
@@ -3667,6 +3682,24 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
         item.itemCode.toLowerCase().contains(query) ||
         item.itemDescription.toLowerCase().contains(query)).toList();
 
+    // Highest Cost Allocation first; missing MATERIAL values stay at the end.
+    // Keep the API order for equal values, and never reorder _batchProducts
+    // itself (selection, Save Production and API payloads stay unchanged).
+    final originalOrder = <_Opm32BatchProduct, int>{
+      for (var i = 0; i < filtered.length; i++) filtered[i]: i,
+    };
+    filtered.sort((a, b) {
+      final aCost = _batchProductShownCostAllocation(a);
+      final bCost = _batchProductShownCostAllocation(b);
+      if (aCost == null && bCost != null) return 1;
+      if (aCost != null && bCost == null) return -1;
+      if (aCost != null && bCost != null) {
+        final difference = bCost.compareTo(aCost);
+        if (difference != 0) return difference;
+      }
+      return originalOrder[a]!.compareTo(originalOrder[b]!);
+    });
+
     return Padding(
       padding: const EdgeInsets.only(top: 15),
       child: _sectionCard(
@@ -3675,7 +3708,7 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
           children: [
             _sectionHeading(
               icon: Icons.widgets_outlined,
-              title: 'Batch Products',
+              title: 'Products',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -3706,7 +3739,8 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
               const Text('Pending Added Products', style: TextStyle(
                   fontSize: 13, fontWeight: FontWeight.w700, color: _uiNavy)),
               const SizedBox(height: 7),
-              for (final item in _pendingAddedBatchProducts.values)
+              for (final item in (_pendingAddedBatchProducts.values.toList()
+                ..sort((a, b) => b.costAlloc.compareTo(a.costAlloc))))
                 _buildPendingBatchProductCard(item),
             ],
             if (_hasPendingBatchProductChanges) ...[
@@ -4380,8 +4414,8 @@ class _OpmC32ScreenBodyState extends State<OpmC32ScreenBody> with WidgetsBinding
                   const SizedBox(height: 7),
                   TextFormField(
 
-                    focusNode: hrFocusNode,
-                    keyboardType: TextInputType.number,
+                    // focusNode: hrFocusNode,
+                    // keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     style: const TextStyle(color: _uiNavy,
