@@ -2870,7 +2870,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         continue; // Do not enable Save with incomplete API identifiers.
       }
       final remainingQty = planQty - actualQty;
-      if (remainingQty <= 0) continue; // Same rule as PRODUCTION's pending-qty filter.
+      // Keep products even if the remaining quantity is zero or negative.
+      // A quantity greater than the pending amount is permitted for Save.
       if (!seen.add('$materialDetailId::$inventoryItemId')) continue;
 
       products.add(UserBatch.fromMap(<String, dynamic>{
@@ -2890,7 +2891,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     }
     if (products.isEmpty) {
       throw const FormatException(
-          'MATERIAL API has no products with remaining production quantity');
+          'MATERIAL API has no valid product rows');
     }
     return products;
   }
@@ -3190,12 +3191,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       _showMessage('Good/Bad quantities are invalid.');
       return false;
     }
-    final remaining = product.suggestedGoodQty;
-    if (remaining <= 0 || total > remaining + 0.0000001) {
-      _showMessage('Quantity $total exceeds pending quantity $remaining '
-          'for ${product.label}.');
-      return false;
-    }
+    // Pending Quantity is information only; do not reject Production Save
+    // when the quantity entered is greater than the suggested/pending amount.
     if (context.read<SubInvListBloc>().state.selectedValue == null) {
       _showMessage('Please Select Sub Inventory');
       return false;
@@ -3689,7 +3686,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     final stock = _productionNumber(
       row, const ['current_stock', 'onhand_qty', 'on_hand_qty'],
     );
-    final stockWarning = planQty != null && stock != null && stock < planQty;
+    // Current Stock is display-only. It never limits editing or production.
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -3767,7 +3764,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
             title: 'Current Stock',
             value: _displayProductQuantity(stock, uom),
             icon: Icons.inventory_2_outlined,
-            highlightStock: stockWarning,
+            // Neutral display regardless of Current Stock vs Plan Qty.
           ),
         ],
       ),
@@ -5739,7 +5736,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     }
   }
 
-  // New form presentation; business rules, fields and validation are unchanged.
+  // New form presentation; quantity values are not capped by Pending Quantity.
   Widget _quantityField({
     required String label,
     required TextEditingController controller,
@@ -5973,7 +5970,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       return const SizedBox.shrink();
     }
 
-    final num maxQty = selectedProduct.suggestedGoodQty;
+    // No max quantity based on Pending Quantity or Current Stock.
     return Padding(
       padding: const EdgeInsets.only(top: 15),
       child: Column(
@@ -6006,9 +6003,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                                 final qty = num.tryParse(value?.trim() ?? '');
                                 if (qty == null) return 'Please Enter Good Quantity';
                                 if (qty <= 0) return 'Good Quantity must be greater than zero';
-                                if (maxQty > 0 && qty > maxQty) {
-                                  return 'Good Qty cannot exceed $maxQty';
-                                }
                                 return null;
                               },
                               onChanged: (_) => _recalculateTotal(),
@@ -6025,9 +6019,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                                 final qty = num.tryParse(value?.trim() ?? '');
                                 if (qty == null) return 'Please Enter Bad Quantity (0 if none)';
                                 if (qty < 0) return 'Bad Quantity cannot be negative';
-                                if (maxQty > 0 && qty > maxQty) {
-                                  return 'Bad Qty cannot exceed $maxQty';
-                                }
                                 return null;
                               },
                               onChanged: (_) => _recalculateTotal(),
@@ -6045,9 +6036,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                                 final qty = num.tryParse(value?.trim() ?? '');
                                 if (qty == null || qty <= 0) {
                                   return 'Total Quantity must be greater than zero';
-                                }
-                                if (maxQty > 0 && qty > maxQty) {
-                                  return 'Total Quantity cannot exceed $maxQty';
                                 }
                                 return null;
                               },
