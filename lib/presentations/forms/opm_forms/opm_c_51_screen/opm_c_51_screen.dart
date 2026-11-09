@@ -4212,10 +4212,10 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
                 ),
               ],
             ),
-            if (_isPranCompany) ...[
-              const SizedBox(height: 12),
-              _sublineDropdownField(),
-            ],
+            // if (_isPranCompany) ...[
+            //   const SizedBox(height: 12),
+            //   _sublineDropdownField(),
+            // ],
             const SizedBox(height: 14),
             SizedBox(
               height: 48,
