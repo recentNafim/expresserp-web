@@ -392,6 +392,10 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   List<BatchMaterial> _ingredients = [];
   List<BatchMaterial> _products = [];
 
+  // Ingredient page supports both the existing card view and a compact table.
+  // View choice stays in this screen's State; data and save actions are shared.
+  bool _ingredientTableView = false;
+
   // ============================================================
   // PENDING ACTIONS
   // ============================================================
@@ -3173,8 +3177,9 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
   // ADD INGREDIENT
   // ============================================================
 
-  Future<void>
-  _showAddIngredientSheet() async {
+  Future<void> _showAddIngredientSheet({
+    PendingIngredient? editing,
+  }) async {
     if (_selectedOrganization == null) {
       _showMessage('Please select Organization first');
       return;
@@ -3187,10 +3192,19 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
       return;
     }
 
-    _OrgItemOption? selectedItem;
+    _OrgItemOption? selectedItem = editing == null
+        ? null
+        : (_findOrganizationItemById(editing.inventoryItemId) ??
+        _OrgItemOption(
+          inventoryItemId: editing.inventoryItemId,
+          itemCode: editing.itemCode,
+          itemName: '',
+          uom: editing.uom,
+        ));
 
-    final TextEditingController qtyController =
-    TextEditingController();
+    final TextEditingController qtyController = TextEditingController(
+      text: editing == null ? '' : _formatNumber(editing.planQty),
+    );
 
     String? error;
 
@@ -3220,8 +3234,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Add Ingredient',
+                    Text(
+                      editing == null ? 'Add Ingredient' : 'Edit Pending Ingredient',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
@@ -3248,7 +3262,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       helperText: selectedItem == null
                           ? null
                           : 'Inventory Item ID: ${selectedItem!.inventoryItemId}',
-                      onTap: () async {
+                      onTap: editing != null ? null : () async {
                         final _OrgItemOption? item =
                         await _showItemPicker(
                           title: 'Select Ingredient',
@@ -3385,12 +3399,12 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             ),
                           );
                         },
-                        icon: const Icon(
-                          Icons.add,
+                        icon: Icon(
+                          editing == null ? Icons.add : Icons.check,
                           color: Colors.white,
                         ),
-                        label: const Text(
-                          'Add Ingredient',
+                        label: Text(
+                          editing == null ? 'Add Ingredient' : 'Apply Change',
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
@@ -5543,36 +5557,290 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
                   ),
                 ),
               ),
+
+              const SizedBox(width: 4),
+
+              // Tap the view icon to choose Tile View or Table View.
+              // This only changes presentation; data/edit/save stay shared.
+              PopupMenuButton<bool>(
+                tooltip: 'Change ingredient view',
+                initialValue: _ingredientTableView,
+                icon: Icon(
+                  _ingredientTableView
+                      ? Icons.table_rows_outlined
+                      : Icons.view_agenda_outlined,
+                  color: _primaryColor,
+                ),
+                onSelected: (showTable) {
+                  setState(() => _ingredientTableView = showTable);
+                },
+                itemBuilder: (context) => [
+                  CheckedPopupMenuItem<bool>(
+                    value: false,
+                    checked: !_ingredientTableView,
+                    child: const Row(
+                      children: [
+                        Icon(Icons.view_agenda_outlined, size: 18),
+                        SizedBox(width: 10),
+                        Text('Tile View'),
+                      ],
+                    ),
+                  ),
+                  CheckedPopupMenuItem<bool>(
+                    value: true,
+                    checked: _ingredientTableView,
+                    child: const Row(
+                      children: [
+                        Icon(Icons.table_rows_outlined, size: 18),
+                        SizedBox(width: 10),
+                        Text('Table View'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
 
-        // ======================================================
-        // ONLY THIS SECTION SCROLLS
-        // ======================================================
-
+        // Both views use the same filtered/sorted ingredient items.
         Expanded(
-          child:
-          RefreshIndicator(
-            onRefresh:
-            _refreshBatchData,
-            child:
-            ListView(
-              physics:
-              const AlwaysScrollableScrollPhysics(),
-              padding:
-              const EdgeInsets.fromLTRB(
-                12,
-                4,
-                12,
-                30,
-              ),
-              children:
-              listWidgets,
+          child: _ingredientTableView
+              ? _buildIngredientTable(prioritizedIngredients)
+              : RefreshIndicator(
+            onRefresh: _refreshBatchData,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 30),
+              children: listWidgets,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  // Columns are built with the same BatchMaterial values used in the cards.
+  // On phones the table scrolls horizontally, while its header and rows
+  // scroll together. The vertical scrolling list retains pull-to-refresh.
+  Widget _buildIngredientTable(List<BatchMaterial> items) {
+    const double tableWidth = 1070;
+    final List<Widget> rows = [];
+
+    for (final pending in _pendingAddedIngredients.values) {
+      final _OrgItemOption? orgItem =
+      _findOrganizationItemById(pending.inventoryItemId);
+      rows.add(_buildIngredientTableRow(
+        pending: pending,
+        itemName: orgItem?.itemName ?? '',
+      ));
+    }
+
+    for (final item in items) {
+      rows.add(_buildIngredientTableRow(item: item));
+    }
+
+    if (rows.isEmpty) {
+      rows.add(
+        SizedBox(
+          height: 125,
+          child: Center(
+            child: Text(
+              _ingredients.isEmpty
+                  ? 'No ingredient found'
+                  : 'No matching ingredient found',
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: tableWidth,
+          height: constraints.maxHeight,
+          child: Column(
+            children: [
+              // Header stays visible during vertical scrolling.
+              _buildIngredientTableHeader(),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _refreshBatchData,
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 30),
+                    itemCount: rows.length,
+                    itemBuilder: (context, index) => rows[index],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ingredientTableCell(
+      String value,
+      double width, {
+        bool header = false,
+        TextAlign textAlign = TextAlign.left,
+        Color? color,
+        FontWeight? weight,
+      }) {
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Align(
+          alignment: textAlign == TextAlign.right
+              ? Alignment.centerRight
+              : Alignment.centerLeft,
+          child: Tooltip(
+            message: value,
+            child: Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: textAlign,
+              style: TextStyle(
+                fontSize: header ? 12 : 12.5,
+                fontWeight:
+                weight ?? (header ? FontWeight.w700 : FontWeight.w400),
+                color: color ?? (header ? const Color(0xFF174574) : null),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIngredientTableHeader() {
+    return Container(
+      height: 44,
+      decoration: const BoxDecoration(
+        color: Color(0xFFE7F1FF),
+        border: Border(
+          top: BorderSide(color: Color(0xFFBDD4F0)),
+          bottom: BorderSide(color: Color(0xFFBDD4F0)),
+        ),
+      ),
+      child: Row(
+        children: [
+          _ingredientTableCell('Line No', 75, header: true),
+          _ingredientTableCell('Item Code', 145, header: true),
+          _ingredientTableCell('Item Name', 280, header: true),
+          _ingredientTableCell('Current Stock', 160, header: true,
+              textAlign: TextAlign.right),
+          _ingredientTableCell('Plan Qty', 120, header: true,
+              textAlign: TextAlign.right),
+          _ingredientTableCell('Actual Qty', 120, header: true,
+              textAlign: TextAlign.right),
+          _ingredientTableCell('UOM', 90, header: true),
+          _ingredientTableCell('Edit', 80, header: true),
+        ],
+      ),
+    );
+  }
+
+  // Exactly one of item and pending is supplied.
+  Widget _buildIngredientTableRow({
+    BatchMaterial? item,
+    PendingIngredient? pending,
+    String itemName = '',
+  }) {
+    assert((item == null) != (pending == null));
+
+    final bool isPending = pending != null;
+    final bool qtyEdited = item?.materialDetailId != null &&
+        _hasPendingQtyChange(item!.materialDetailId!);
+    final bool stockWarning = item != null &&
+        item.planQty > item.currentStock;
+    final Color background = isPending
+        ? const Color(0xFFFFF7E9)
+        : qtyEdited
+        ? const Color(0xFFB3E5FC)
+        : Colors.white;
+
+    final String code = item?.itemCode ?? pending!.itemCode;
+    final String name = item?.itemDescription ?? itemName;
+    final String lineNo = item?.lineNo?.toString() ?? '-';
+    final String stock = item == null
+        ? '-'
+        : '${_formatNumber(item.currentStock)} ${item.primaryUom}'.trim();
+    final String planQty =
+    _formatNumber(item?.planQty ?? pending!.planQty);
+    final String actualQty =
+    item == null ? '-' : _formatNumber(item.actualQty);
+    final String uom = item?.uom ?? pending!.uom;
+
+    return Material(
+      color: background,
+      child: InkWell(
+        onTap: _isSubmitting
+            ? null
+            : () {
+          if (item != null) {
+            _editQuantity(item);
+          } else {
+            _showAddIngredientSheet(editing: pending);
+          }
+        },
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+          ),
+          child: Row(
+            children: [
+              _ingredientTableCell(lineNo, 75),
+              _ingredientTableCell(code.isEmpty ? '-' : code, 145,
+                  weight: FontWeight.w600),
+              _ingredientTableCell(
+                  name.isEmpty ? (isPending ? 'Pending new ingredient' : '-') : name,
+                  280),
+              _ingredientTableCell(stock, 160,
+                  textAlign: TextAlign.right,
+                  weight: FontWeight.w700,
+                  color: stockWarning ? Colors.amber.shade800 : null),
+              _ingredientTableCell(planQty, 120,
+                  textAlign: TextAlign.right,
+                  weight: qtyEdited ? FontWeight.w700 : null),
+              _ingredientTableCell(actualQty, 120,
+                  textAlign: TextAlign.right),
+              _ingredientTableCell(uom.isEmpty ? '-' : uom, 90),
+              SizedBox(
+                width: 80,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.edit_outlined, size: 18,
+                        color: _isSubmitting ? Colors.grey : _primaryColor),
+                    if (isPending)
+                      IconButton(
+                        tooltip: 'Remove pending ingredient',
+                        constraints: const BoxConstraints(
+                            minWidth: 38, minHeight: 38),
+                        padding: EdgeInsets.zero,
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => _removePendingIngredient(
+                            pending!.inventoryItemId),
+                        icon: const Icon(Icons.close, size: 17,
+                            color: Colors.redAccent),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
