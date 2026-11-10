@@ -9,9 +9,7 @@ import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 
-// =====================================================
-// SAMPLE TYPES
-// =====================================================
+
 
 enum SampleType {
   inventory,
