@@ -3,8 +3,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
+import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
+import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
+import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
@@ -45,6 +51,54 @@ class _SampleField {
   final bool required;
 }
 
+// Item model maps the OrgWiseStock itemStock response (including UOM).
+class _OpmC52Item {
+  const _OpmC52Item({
+    required this.itemCode,
+    required this.itemName,
+    this.inventoryItemId,
+    this.uom,
+  });
+
+  final String itemCode;
+  final String itemName;
+  final int? inventoryItemId;
+  final String? uom;
+
+  String get displayText => itemName.isEmpty
+      ? itemCode
+      : '$itemCode — $itemName${uom?.isNotEmpty == true ? ' ($uom)' : ''}';
+
+  factory _OpmC52Item.fromJson(Map<dynamic, dynamic> json) {
+    final values = <String, dynamic>{};
+    json.forEach((key, value) => values[key.toString().toLowerCase()] = value);
+
+    String read(List<String> keys) {
+      for (final key in keys) {
+        final value = values[key.toLowerCase()];
+        if (value != null &&
+            value.toString().trim().isNotEmpty &&
+            value.toString().toLowerCase() != 'null') {
+          return value.toString().trim();
+        }
+      }
+      return '';
+    }
+
+    return _OpmC52Item(
+      itemCode: read(const ['item_code', 'itemcode', 'code']),
+      itemName: read(const ['item_name', 'itemname', 'description']),
+      inventoryItemId: int.tryParse(
+        read(const ['inventory_item_id', 'inventoryitemid', 'item_id']),
+      ),
+      uom: read(const [
+        'uom', 'uom_code', 'item_uom', 'primary_uom_code',
+        'primary_uom', 'unit_of_measure',
+      ]),
+    );
+  }
+}
+
 // =====================================================
 // MAIN SCREEN
 // =====================================================
@@ -71,10 +125,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
   late final AppConfig _config;
   late final String _baseUrl;
+  late final UserInfoModel? loggedUser;
 
   // Set your deployed ORDS endpoint here.
   static const String _apiPath =
-      '/ords/rpro/qc/sample_create';
+      '/ords/rpro/quality_management/quality_management';
 
   bool _loading = false;
 
@@ -90,7 +145,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     ),
     _SampleField(
       'sample_qty_uom',
-      'Sample Quantity UOM',
+      'Sample Quantity UOM', // Auto-filled from selected item.
     ),
     _SampleField(
       'inventory_item_id',
@@ -101,10 +156,6 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       'organization_id',
       'Organization ID',
       numeric: true,
-    ),
-    _SampleField(
-      'sampler_id',
-      'Sampler ID',
     ),
   ];
 
@@ -176,6 +227,15 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
   final Map<SampleType, Map<String, dynamic>> _results = {};
 
+  // Keep selections independent for Inventory, Batch and Supplier tabs.
+  late final Map<SampleType, UserOrg?> _selectedOrganizations;
+  late final Map<SampleType, List<_OpmC52Item>> _itemLists;
+  late final Map<SampleType, _OpmC52Item?> _selectedItems;
+  late final Map<SampleType, bool> _itemLoading;
+  late final Map<SampleType, String?> _itemErrors;
+  late final Map<SampleType, int> _itemRequestVersion;
+
+
   // =====================================================
   // GET FIELDS BASED ON SELECTED SAMPLE TYPE
   // =====================================================
@@ -201,6 +261,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   @override
   void initState() {
     super.initState();
+
+    loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel;
 
     _tabController = TabController(
       length: SampleType.values.length,
@@ -231,6 +293,13 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       for (final type in SampleType.values)
         type: GlobalKey<FormState>(),
     };
+
+    _selectedOrganizations = {for (final type in SampleType.values) type: null};
+    _itemLists = {for (final type in SampleType.values) type: <_OpmC52Item>[]};
+    _selectedItems = {for (final type in SampleType.values) type: null};
+    _itemLoading = {for (final type in SampleType.values) type: false};
+    _itemErrors = {for (final type in SampleType.values) type: null};
+    _itemRequestVersion = {for (final type in SampleType.values) type: 0};
   }
 
   @override
@@ -294,10 +363,20 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       ) {
     final colors = Theme.of(context).colorScheme;
 
+    final bool isQuantity = field.key == 'sample_qty';
+    final bool isUom = field.key == 'sample_qty_uom';
+    final bool hasItem = _selectedItems[type] != null;
+
     return TextFormField(
       controller: _controllers[type]![field.key],
-      enabled: !_loading,
-      validator: (value) => _validate(value, field),
+      enabled: !_loading && (!isQuantity || hasItem),
+      readOnly: isUom, // Always populated from the selected item.
+      validator: (value) {
+        if (isUom && (value?.trim().isEmpty ?? true)) {
+          return 'UOM unavailable for selected item';
+        }
+        return _validate(value, field);
+      },
       keyboardType: field.numeric || field.decimal
           ? TextInputType.numberWithOptions(
         decimal: field.decimal,
@@ -310,7 +389,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       ),
       cursorColor: colors.primary,
       decoration: InputDecoration(
-        hintText: field.label,
+        hintText: isUom && !hasItem
+            ? 'UOM (select item first)'
+            : field.label,
+        suffixIcon: isUom
+            ? const Icon(Icons.lock_outline, size: 18)
+            : null,
         hintStyle: TextStyle(
           color: colors.onSurfaceVariant,
           fontSize: 13,
@@ -356,103 +440,354 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   }
 
   // =====================================================
-  // PAIRED FIELD ROW
+  // USER ORG DROPDOWN (same Bloc + widget as OPM-C-51)
   // =====================================================
 
-  Widget _buildPairedRow(
+  Widget _buildOrganizationDropdown(SampleType type) {
+    return BlocBuilder<UserOrgBloc, UserOrgState>(
+      builder: (context, state) {
+        return CustomDropdownSearch<UserOrg>(
+          hintText: 'Select Org',
+          value: _selectedOrganizations[type],
+          enabled: !_loading &&
+              state is UserOrgSuccess &&
+              state.userOrg.isNotEmpty,
+          items: state is UserOrgSuccess ? state.userOrg : [],
+          onChanged: (value) => _onOrganizationChanged(type, value),
+          validator: (value) =>
+          value == null ? 'Please Select Organization' : null,
+        );
+      },
+    );
+  }
+
+  // One organization change invalidates its previously selected item.
+  Future<void> _onOrganizationChanged(SampleType type, UserOrg? value) async {
+    if (_loading) return;
+
+    final request = (_itemRequestVersion[type] ?? 0) + 1;
+    _itemRequestVersion[type] = request;
+
+    setState(() {
+      _selectedOrganizations[type] = value;
+      _controllers[type]!['organization_id']!.text =
+          value?.organizationId?.toString() ?? '';
+      _controllers[type]!['inventory_item_id']!.clear();
+      _controllers[type]!['sample_qty_uom']!.clear();
+      _controllers[type]!['sample_qty']!.clear();
+      _selectedItems[type] = null;
+      _itemLists[type] = [];
+      _itemErrors[type] = null;
+      _itemLoading[type] = false;
+      _results.remove(type);
+    });
+
+    final organizationId = value?.organizationId;
+    if (organizationId == null || organizationId <= 0) return;
+
+    await _loadItemsForOrganization(type, organizationId, request);
+  }
+
+  // Load the selected organization's items from the same API used by
+  // INV-C-20's manual item selection (DELETE /OrgWiseStock).
+  Future<void> _loadItemsForOrganization(
       SampleType type,
-      _SampleField first,
-      _SampleField second,
-      ) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: _buildField(type, first),
-        ),
+      int organizationId,
+      int request,
+      ) async {
+    if (!mounted) return;
+    setState(() => _itemLoading[type] = true);
 
-        const SizedBox(width: 12),
+    try {
+      final uri = Uri.parse(
+        '$_baseUrl/ords/rpro/invtran/OrgWiseStock',
+      ).replace(queryParameters: {'orgId': organizationId.toString()});
 
-        Expanded(
-          child: _buildField(type, second),
-        ),
-      ],
+      // This item-list endpoint deliberately uses DELETE, not GET.
+      final requestHttp = http.Request('DELETE', uri);
+      requestHttp.headers['Accept'] = 'application/json';
+      final response = await requestHttp
+          .send()
+          .timeout(const Duration(seconds: 30));
+      final responseBody = await response.stream
+          .bytesToString()
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Item API failed (HTTP ${response.statusCode}).');
+      }
+      if (responseBody.trim().isEmpty) {
+        throw Exception('Item API returned an empty response.');
+      }
+
+      final decoded = jsonDecode(responseBody);
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception('Invalid item API response format.');
+      }
+
+      final statusCode = int.tryParse('${decoded['status_code'] ?? ''}');
+      if (statusCode != null && statusCode != 200) {
+        final message = (decoded['error_message'] ?? decoded['message'] ??
+            'Could not load organization items.')
+            .toString()
+            .trim();
+        throw Exception(message);
+      }
+
+      // Actual OrgWiseStock response uses the `itemStock` list.
+      final rawItems = decoded['itemStock'];
+      if (rawItems is! List) {
+        throw Exception('itemStock list was not found in the API response.');
+      }
+
+      // fromJson handles INVENTORY_ITEM_ID, Item_Code, Item_Name, UOM.
+      final items = rawItems
+          .whereType<Map>()
+          .map(_OpmC52Item.fromJson)
+          .where((item) =>
+      item.itemCode.isNotEmpty &&
+          item.inventoryItemId != null &&
+          item.inventoryItemId! > 0)
+          .toList();
+
+      // Discard late responses after a user changes organization.
+      if (!mounted || _itemRequestVersion[type] != request) return;
+      setState(() {
+        _itemLists[type] = items;
+        _itemErrors[type] = items.isEmpty
+            ? 'No items with a valid Inventory Item ID found for this org.'
+            : null;
+      });
+    } catch (error) {
+      if (!mounted || _itemRequestVersion[type] != request) return;
+      setState(() {
+        _itemErrors[type] =
+            error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted && _itemRequestVersion[type] == request) {
+        setState(() => _itemLoading[type] = false);
+      }
+    }
+  }
+
+  // =====================================================
+  // SEARCHABLE ITEM SELECTOR (same dialog flow as OPM-C-51)
+  // =====================================================
+
+  Widget _buildItemDropdown(SampleType type) {
+    final colors = Theme.of(context).colorScheme;
+    final items = _itemLists[type] ?? [];
+    final isLoading = _itemLoading[type] ?? false;
+    final hasOrganization =
+        (_selectedOrganizations[type]?.organizationId ?? 0) > 0;
+    // Item is selectable only after an org is picked AND its items loaded.
+    final canSelectItem =
+        !_loading && hasOrganization && !isLoading && items.isNotEmpty;
+
+    return FormField<_OpmC52Item>(
+      key: ValueKey('item_${type.apiValue}_${_selectedOrganizations[type]?.organizationId}'),
+      initialValue: _selectedItems[type],
+      validator: (_) {
+        if (_selectedOrganizations[type] == null) {
+          return 'Select Organization first';
+        }
+        if (_selectedItems[type]?.inventoryItemId == null) {
+          return 'Please Select Item';
+        }
+        return null;
+      },
+      builder: (field) {
+        return InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: canSelectItem
+              ? () async {
+            String searchQuery = '';
+            final picked = await showDialog<_OpmC52Item>(
+              context: context,
+              builder: (dialogContext) => StatefulBuilder(
+                builder: (dialogContext, setDialogState) {
+                  final query = searchQuery.trim().toLowerCase();
+                  final filtered = items
+                      .where((item) =>
+                      item.displayText.toLowerCase().contains(query))
+                      .toList();
+                  final dialogHeight =
+                  (MediaQuery.of(dialogContext).size.height * 0.4)
+                      .clamp(220.0, 340.0)
+                      .toDouble();
+
+                  return AlertDialog(
+                    title: const Text('Select Item'),
+                    content: SizedBox(
+                      width: double.maxFinite,
+                      height: dialogHeight,
+                      child: Column(
+                        children: [
+                          TextField(
+                            autofocus: true,
+                            decoration: const InputDecoration(
+                              hintText: 'Search item code or name',
+                              prefixIcon: Icon(Icons.search),
+                              border: OutlineInputBorder(),
+                            ),
+                            onChanged: (v) => setDialogState(
+                                  () => searchQuery = v,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: filtered.isEmpty
+                                ? const Center(child: Text('No matching items'))
+                                : ListView.builder(
+                              itemCount: filtered.length,
+                              itemBuilder: (_, index) {
+                                final item = filtered[index];
+                                return ListTile(
+                                  title: Text(item.itemCode),
+                                  subtitle: Text(item.itemName),
+                                  trailing: item.uom?.isNotEmpty == true
+                                      ? Text(item.uom!)
+                                      : null,
+                                  onTap: () => Navigator.pop(
+                                    dialogContext, item,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            );
+
+            if (!mounted || picked == null) return;
+            // Do not apply a result from a dialog opened for an old org.
+            final currentItems = _itemLists[type] ?? [];
+            if (!currentItems.contains(picked)) return;
+            setState(() {
+              _selectedItems[type] = picked;
+              _controllers[type]!['inventory_item_id']!.text =
+                  picked.inventoryItemId.toString();
+              // The item API provides the UOM; users cannot edit it.
+              _controllers[type]!['sample_qty_uom']!.text =
+                  picked.uom?.trim() ?? '';
+              // Item/UOM changes invalidate the previously entered qty.
+              _controllers[type]!['sample_qty']!.clear();
+              _results.remove(type);
+            });
+            field.didChange(picked);
+          }
+              : null,
+          child: InputDecorator(
+            isEmpty: _selectedItems[type] == null,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: colors.surface,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 13,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(20),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              errorText: field.errorText ?? (isLoading ? null : _itemErrors[type]),
+              suffixIcon: isLoading
+                  ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                  width: 17,
+                  height: 17,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+                  : Icon(
+                hasOrganization
+                    ? Icons.arrow_drop_down
+                    : Icons.lock_outline,
+              ),
+            ),
+            child: Text(
+              _selectedItems[type]?.displayText ??
+                  (!hasOrganization
+                      ? 'Select Org First'
+                      : isLoading
+                      ? 'Loading items...'
+                      : items.isEmpty
+                      ? 'No Items Available'
+                      : 'Select Item'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: _selectedItems[type] == null
+                    ? colors.onSurfaceVariant
+                    : colors.onSurface,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
   // =====================================================
-  // FIELD LAYOUT
+  // FORM LAYOUT
   // =====================================================
 
   Widget _buildFields(SampleType type) {
-    final fields = _fieldsFor(type);
-
-    _SampleField getField(String key) {
-      return fields.firstWhere(
-            (field) => field.key == key,
-      );
-    }
-
-    final otherFields = fields.where((field) {
-      return !{
-        'sample_qty',
-        'sample_qty_uom',
-        'inventory_item_id',
-        'organization_id',
-      }.contains(field.key);
-    }).toList();
+    final otherFields = _fieldsFor(type).where((field) =>
+    field.key != 'sample_qty' &&
+        field.key != 'sample_qty_uom' &&
+        field.key != 'inventory_item_id' &&
+        field.key != 'organization_id').toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ===========================================
-        // ROW 1: SAMPLE QTY + SAMPLE QTY UOM
-        // ===========================================
-
-        _buildPairedRow(
-          type,
-          getField('sample_qty'),
-          getField('sample_qty_uom'),
+        // STEP 1: Organization, STEP 2: Item (enabled after org items load).
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _buildOrganizationDropdown(type)),
+            const SizedBox(width: 12),
+            Expanded(child: _buildItemDropdown(type)),
+          ],
         ),
-
         const SizedBox(height: 16),
-
-        // ===========================================
-        // ROW 2: ITEM ID + ORGANIZATION ID
-        // ===========================================
-
-        _buildPairedRow(
-          type,
-          getField('inventory_item_id'),
-          getField('organization_id'),
+        // STEP 3: Enter Quantity; UOM is read-only and filled from item API.
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: _buildField(type, _commonFields[0])),
+            const SizedBox(width: 12),
+            Expanded(child: _buildField(type, _commonFields[1])),
+          ],
         ),
-
-        const SizedBox(height: 16),
-
-        // ===========================================
-        // REMAINING FIELDS
-        // ===========================================
-
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final isWide = constraints.maxWidth >= 550;
-
-            final fieldWidth = isWide
-                ? (constraints.maxWidth - 12) / 2
-                : constraints.maxWidth;
-
-            return Wrap(
-              spacing: 12,
-              runSpacing: 16,
-              children: otherFields.map((field) {
-                return SizedBox(
-                  width: fieldWidth,
+        if (otherFields.isNotEmpty) const SizedBox(height: 16),
+        if (otherFields.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth >= 550
+                  ? (constraints.maxWidth - 12) / 2
+                  : constraints.maxWidth;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 16,
+                children: otherFields.map((field) => SizedBox(
+                  width: width,
                   child: _buildField(type, field),
-                );
-              }).toList(),
-            );
-          },
-        ),
+                )).toList(),
+              );
+            },
+          ),
       ],
     );
   }
@@ -461,17 +796,24 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   // BUILD API PAYLOAD
   // =====================================================
 
-  Map<String, dynamic> _buildPayload(
-      SampleType type,
-      ) {
+  Map<String, dynamic> _buildPayload(SampleType type) {
+    final organizationId = _selectedOrganizations[type]!.organizationId!;
+    final inventoryItemId = _selectedItems[type]!.inventoryItemId!;
+
     final payload = <String, dynamic>{
       'sample_type': type.apiValue,
+      'sampler_id': loggedUser!.userId.toString(),
+      'organization_id': organizationId,
+      'inventory_item_id': inventoryItemId,
+      'sample_qty_uom': _selectedItems[type]!.uom!.trim(),
     };
 
     for (final field in _fieldsFor(type)) {
-      final text =
-      _controllers[type]![field.key]!.text.trim();
+      if (field.key == 'organization_id' ||
+          field.key == 'inventory_item_id' ||
+          field.key == 'sample_qty_uom') continue;
 
+      final text = _controllers[type]![field.key]!.text.trim();
       if (text.isEmpty) {
         payload[field.key] = null;
       } else if (field.numeric) {
@@ -482,7 +824,6 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         payload[field.key] = text;
       }
     }
-
     return payload;
   }
 
@@ -493,11 +834,33 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   Future<void> _createSample(SampleType type) async {
     if (_loading) return;
 
+    final samplerId = loggedUser?.userId.toString().trim() ?? '';
+    if (samplerId.isEmpty || samplerId.toLowerCase() == 'null') {
+      _setError(type, 'Logged-in user ID not found. Please log in again.');
+      return;
+    }
+
     final formState = _formKeys[type]!.currentState;
 
     if (formState?.validate() != true) {
       return;
     }
+
+    if (_selectedOrganizations[type]?.organizationId == null) {
+      _setError(type, 'Please select Organization.');
+      return;
+    }
+    if (_selectedItems[type]?.inventoryItemId == null) {
+      _setError(type, 'Please select an Item with a valid Inventory Item ID.');
+      return;
+    }
+    final itemUom = _selectedItems[type]?.uom?.trim() ?? '';
+    if (itemUom.isEmpty) {
+      _setError(type, 'Selected item has no UOM in the item API response.');
+      return;
+    }
+    // Avoid sending an outdated or manually supplied UOM.
+    _controllers[type]!['sample_qty_uom']!.text = itemUom;
 
     FocusScope.of(context).unfocus();
 
@@ -586,17 +949,23 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         };
       });
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(message),
-            backgroundColor: success
-                ? Colors.green.shade700
-                : Colors.red.shade700,
-            behavior: SnackBarBehavior.floating,
-          ),
+      if (success) {
+        // Show both Sample ID and Sample No in the success dialog.
+        await _showSampleIdDialog(
+          sampleId: data['sample_id'],
+          sampleNo: data['sample_no'],
         );
+      } else {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(message),
+              backgroundColor: Colors.red.shade700,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
     } on TimeoutException {
       _setError(
         type,
@@ -614,6 +983,67 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         });
       }
     }
+  }
+
+  // =====================================================
+  // SUCCESS ALERT: SAMPLE ID AND SAMPLE NO
+  // =====================================================
+
+  Future<void> _showSampleIdDialog({
+    required dynamic sampleId,
+    required dynamic sampleNo,
+  }) async {
+    if (!mounted) return;
+
+    final colors = Theme.of(context).colorScheme;
+    final idText = sampleId?.toString().trim() ?? '';
+    final noText = sampleNo?.toString().trim() ?? '';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green),
+            SizedBox(width: 10),
+            Expanded(child: Text('Sample Created Successfully')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Sample ID'),
+            const SizedBox(height: 8),
+            SelectableText(
+              idText.isEmpty ? '-' : idText,
+              style: TextStyle(
+                color: colors.primary,
+                fontSize: 25,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text('Sample No'),
+            const SizedBox(height: 8),
+            SelectableText(
+              noText.isEmpty ? '-' : noText,
+              style: TextStyle(
+                color: colors.primary,
+                fontSize: 25,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   // =====================================================
@@ -915,3 +1345,4 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     );
   }
 }
+
