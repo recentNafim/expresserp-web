@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -97,6 +96,39 @@ class _OpmC52Item {
       ]),
     );
   }
+}
+
+// =====================================================
+// PO HEADER MODEL (same API fields as PO-C-8)
+// =====================================================
+
+class _OpmC52PoHeader {
+  const _OpmC52PoHeader({
+    required this.poHeaderId,
+    required this.poNumber,
+    required this.supplier,
+  });
+
+  final int poHeaderId;
+  final String poNumber;
+  final String supplier;
+
+  factory _OpmC52PoHeader.fromJson(Map<dynamic, dynamic> json) {
+    // PO-C-8 returns po_header_id, po_number and Supplier/supplier.
+    final fields = <String, dynamic>{};
+    json.forEach((key, value) => fields[key.toString().toLowerCase()] = value);
+
+    return _OpmC52PoHeader(
+      poHeaderId: int.tryParse('${fields['po_header_id'] ?? ''}') ?? 0,
+      poNumber: (fields['po_number'] ?? '').toString().trim(),
+      supplier: (fields['supplier'] ?? fields['supplier_name'] ?? '')
+          .toString()
+          .trim(),
+    );
+  }
+
+  @override
+  String toString() => supplier.isEmpty ? poNumber : '$poNumber - $supplier';
 }
 
 // =====================================================
@@ -234,6 +266,13 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   late final Map<SampleType, bool> _itemLoading;
   late final Map<SampleType, String?> _itemErrors;
   late final Map<SampleType, int> _itemRequestVersion;
+
+  // Supplier tab PO list is loaded automatically after organization selection.
+  List<_OpmC52PoHeader> _poHeaderList = [];
+  _OpmC52PoHeader? _selectedPoHeader;
+  bool _poHeaderLoading = false;
+  String? _poHeaderError;
+  int _poRequestVersion = 0;
 
 
   // =====================================================
@@ -467,6 +506,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
     final request = (_itemRequestVersion[type] ?? 0) + 1;
     _itemRequestVersion[type] = request;
+    // Invalidate any in-flight Supplier PO request before changing org.
+    if (type == SampleType.supplier) _poRequestVersion++;
 
     setState(() {
       _selectedOrganizations[type] = value;
@@ -479,13 +520,29 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       _itemLists[type] = [];
       _itemErrors[type] = null;
       _itemLoading[type] = false;
+      if (type == SampleType.supplier) {
+        // Changing org must also invalidate previously selected PO.
+        _poHeaderList = [];
+        _selectedPoHeader = null;
+        _poHeaderError = null;
+        _poHeaderLoading = false;
+        _controllers[type]!['po_number']!.clear();
+      }
       _results.remove(type);
     });
 
     final organizationId = value?.organizationId;
     if (organizationId == null || organizationId <= 0) return;
 
-    await _loadItemsForOrganization(type, organizationId, request);
+    final pendingLoads = <Future<void>>[
+      _loadItemsForOrganization(type, organizationId, request),
+    ];
+    if (type == SampleType.supplier) {
+      pendingLoads.add(
+        _loadPoHeadersForOrganization(organizationId, _poRequestVersion),
+      );
+    }
+    await Future.wait(pendingLoads);
   }
 
   // Load the selected organization's items from the same API used by
@@ -569,6 +626,203 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         setState(() => _itemLoading[type] = false);
       }
     }
+  }
+
+  // =====================================================
+  // SUPPLIER PO NUMBER LIST (same DELETE endpoint as PO-C-8)
+  // =====================================================
+
+  Future<void> _loadPoHeadersForOrganization(
+      int organizationId,
+      int requestVersion,
+      ) async {
+    bool isCurrent() => mounted &&
+        requestVersion == _poRequestVersion &&
+        _selectedOrganizations[SampleType.supplier]?.organizationId ==
+            organizationId;
+
+    if (!isCurrent()) return;
+    setState(() {
+      _poHeaderLoading = true;
+      _poHeaderError = null;
+      _poHeaderList = [];
+      _selectedPoHeader = null;
+      _controllers[SampleType.supplier]!['po_number']!.clear();
+    });
+
+    try {
+      // AppConfig can contain just the host or already end with /ords/rpro.
+      final poBaseUrl = _baseUrl.toLowerCase().endsWith('/ords/rpro')
+          ? _baseUrl
+          : '$_baseUrl/ords/rpro';
+      final uri = Uri.parse('$poBaseUrl/po/Multiple_Item_GRN_List').replace(
+        queryParameters: {
+          'p_organization_id': organizationId.toString(),
+        },
+      );
+
+      debugPrint('OPM-C-52 Supplier PO list DELETE: $uri');
+      final response = await http.delete(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 30));
+
+      if (!isCurrent()) return;
+      final body = utf8.decode(response.bodyBytes).trim();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(
+          'PO list API failed (HTTP ${response.statusCode}): '
+              '${body.length > 240 ? body.substring(0, 240) : body}',
+        );
+      }
+      if (body.isEmpty) throw Exception('PO list API returned an empty response.');
+
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception('Invalid PO list response format.');
+      }
+
+      final statusCode = int.tryParse('${decoded['status_code'] ?? ''}');
+      final returnStatus =
+      (decoded['return_status'] ?? '').toString().trim().toUpperCase();
+      if (statusCode != 200 ||
+          (returnStatus.isNotEmpty && returnStatus != 'S')) {
+        throw Exception(
+          (decoded['error_message'] ?? decoded['message'] ??
+              'Unable to load PO list.')
+              .toString(),
+        );
+      }
+
+      final rawItems = decoded['items'];
+      if (rawItems is! List) {
+        throw Exception('PO list items array was not found in response.');
+      }
+
+      final poHeaders = rawItems
+          .whereType<Map>()
+          .map(_OpmC52PoHeader.fromJson)
+          .where((po) => po.poHeaderId > 0 && po.poNumber.isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.poNumber.compareTo(b.poNumber));
+
+      debugPrint('OPM-C-52 Supplier PO: org=$organizationId, '
+          'raw=${rawItems.length}, parsed=${poHeaders.length}');
+
+      if (rawItems.isNotEmpty && poHeaders.isEmpty) {
+        throw Exception('PO records found, but po_header_id / po_number could not be parsed.');
+      }
+      if (!isCurrent()) return;
+      setState(() {
+        _poHeaderList = poHeaders;
+        // _poHeaderError = poHeaders.isEmpty
+        //     ? 'No PO found for selected organization.'
+        //     : null;
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      setState(() {
+        _poHeaderList = [];
+        _selectedPoHeader = null;
+        _controllers[SampleType.supplier]!['po_number']!.clear();
+        _poHeaderError = error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (isCurrent()) {
+        setState(() => _poHeaderLoading = false);
+      }
+    }
+  }
+
+  Widget _buildPoNumberDropdown() {
+    final type = SampleType.supplier;
+    final organizationId = _selectedOrganizations[type]?.organizationId;
+    final hasOrganization = (organizationId ?? 0) > 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        KeyedSubtree(
+          key: ValueKey('supplier_po_$organizationId'),
+          child: CustomDropdownSearch<_OpmC52PoHeader>(
+            hintText: !hasOrganization
+                ? 'Select Org First'
+                : _poHeaderLoading
+                ? 'Loading PO numbers...'
+                : 'Select PO Number',
+            value: _selectedPoHeader,
+            enabled: !_loading &&
+                hasOrganization &&
+                !_poHeaderLoading &&
+                _poHeaderList.isNotEmpty,
+            items: _poHeaderList,
+            onChanged: (value) {
+              setState(() {
+                _selectedPoHeader = value;
+                // Keep the existing Supplier POST payload: po_number only.
+                _controllers[type]!['po_number']!.text = value?.poNumber ?? '';
+                _results.remove(type);
+              });
+            },
+            validator: (_) {
+              if (!hasOrganization) return 'Select Organization first';
+              if (_selectedPoHeader == null) return 'Please Select PO Number';
+              return null;
+            },
+          ),
+        ),
+        if (_poHeaderLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 8),
+                Flexible(
+                  child: Text('Loading PO numbers...',
+                      style: TextStyle(fontSize: 12)),
+                ),
+              ],
+            ),
+          ),
+        if (_poHeaderError != null && !_poHeaderLoading)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _poHeaderError!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+                // if (hasOrganization)
+                //   IconButton(
+                //     tooltip: 'Retry loading PO numbers',
+                //     icon: const Icon(Icons.refresh, size: 19),
+                //     onPressed: _loading
+                //         ? null
+                //         : () {
+                //       final newVersion = ++_poRequestVersion;
+                //       _loadPoHeadersForOrganization(
+                //         organizationId!,
+                //         newVersion,
+                //       );
+                //     },
+                //   ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   // =====================================================
@@ -783,7 +1037,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                 runSpacing: 16,
                 children: otherFields.map((field) => SizedBox(
                   width: width,
-                  child: _buildField(type, field),
+                  child: type == SampleType.supplier && field.key == 'po_number'
+                      ? _buildPoNumberDropdown()
+                      : _buildField(type, field),
                 )).toList(),
               );
             },
@@ -843,6 +1099,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     final formState = _formKeys[type]!.currentState;
 
     if (formState?.validate() != true) {
+      return;
+    }
+
+    if (type == SampleType.supplier && _selectedPoHeader == null) {
+      _setError(type, 'Please select a PO Number.');
       return;
     }
 
@@ -1322,6 +1583,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                 Expanded(
                   child: TabBarView(
                     controller: _tabController,
+                    physics: const NeverScrollableScrollPhysics(),
                     children: [
                       _buildForm(
                         SampleType.inventory,
@@ -1345,4 +1607,3 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     );
   }
 }
-

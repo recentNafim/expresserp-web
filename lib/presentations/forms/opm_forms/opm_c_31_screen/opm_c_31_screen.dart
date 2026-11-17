@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,8 +16,8 @@ import '../../../../config/app_config.dart';
 /// Optional: p_sample_id, p_organization_id.
 ///
 /// GET results: /ords/rpro/quality_management/quality_management.
-/// GET organizations + DELETE sample IDs + PUT submit:
-/// /ords/rpro/quality_management/org_management.
+/// GET sample IDs/item details/test results: /ords/rpro/quality_management/quality_management.
+/// GET organizations + PUT submit: /ords/rpro/quality_management/org_management.
 /// Selected dropdown R values / numeric results are submitted via the PUT API.
 class OpmC31Screen extends StatelessWidget {
   const OpmC31Screen({super.key, required this.fromName});
@@ -123,15 +124,41 @@ class _QualityOrganization {
   String toString() => displayName;
 }
 
-/// A sample ID returned by the DELETE endpoint.
+/// A distinct SAMPLE_ID returned by the Quality Management GET API.
+/// Item details come from the same result row(s).
 /// The null ID represents the "All Samples" dropdown option.
 class _QualitySampleId {
-  const _QualitySampleId(this.sampleId);
+  const _QualitySampleId(
+      this.sampleId, {
+        this.sampleNo = '',
+        this.itemCode = '',
+        this.itemName = '',
+        this.itemQty = '',
+        this.itemQtyUom = '',
+      });
 
   final int? sampleId;
+  final String sampleNo;
+  final String itemCode;
+  final String itemName;
+  // These values come from SAMPLE_QTY and SAMPLE_QTY_UOM in the GET response.
+  final String itemQty;
+  final String itemQtyUom;
 
   @override
-  String toString() => sampleId == null ? 'All Samples' : sampleId.toString();
+  String toString() {
+    // if (sampleId == null) return 'All Samples';
+    final quantity = itemQty.trim();
+    final uom = itemQtyUom.trim();
+    return [
+      // sampleId.toString(),
+      if (sampleNo.trim().isNotEmpty) ' ${sampleNo.trim()}: ${itemCode.trim()}',
+      // if (itemCode.trim().isNotEmpty) itemCode.trim(),
+      if (itemName.trim().isNotEmpty) itemName.trim(),
+      if (quantity.isNotEmpty)
+        'Qty: $quantity${uom.isNotEmpty ? ' $uom' : ''}',
+    ].join(' - ');
+  }
 }
 
 class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
@@ -139,8 +166,8 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
       '/ords/rpro/quality_management/quality_management';
   static const String _organizationApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
-  // The same resource handles GET (orgs), DELETE (sample IDs), PUT (submit).
-  static const String _sampleIdsApiUrl = _organizationApiUrl;
+  // The organization resource handles GET (orgs) and PUT (submit).
+  // The sample dropdown uses GET quality_management, not DELETE org_management.
   static const String _submitApiUrl = _organizationApiUrl;
 
   _QualityOrganization? _selectedOrganization;
@@ -283,7 +310,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     final newId = organization?.organizationId;
     if (oldId == newId) return;
 
-    // Invalidate any DELETE response from the previously selected org.
+    // Invalidate any sample-lookup response from the previously selected org.
     ++_sampleFetchToken;
     setState(() {
       _selectedOrganization = organization;
@@ -301,8 +328,11 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     }
   }
 
-  /// DELETE /org_management?p_organization_id=<selected-org>
-  /// This server handler returns IDs; it does not delete samples.
+  /// GET /quality_management?p_organization_id=<selected-org>
+  /// The API returns test/result rows (e.g. 79 rows), not one row per
+  /// sample. Deduplicate by SAMPLE_ID and collect item metadata so each
+  /// sample appears exactly once in the dropdown.
+  /// No DELETE request is needed to build the sample list.
   Future<void> _loadSampleIds(int organizationId) async {
     final requestToken = ++_sampleFetchToken;
     setState(() {
@@ -311,10 +341,10 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     });
 
     try {
-      final uri = Uri.parse(_sampleIdsApiUrl).replace(
+      final uri = Uri.parse('$_baseUrl$_apiPath').replace(
         queryParameters: {'p_organization_id': organizationId.toString()},
       );
-      final response = await http.delete(
+      final response = await http.get(
         uri,
         headers: const {'Accept': 'application/json'},
       ).timeout(const Duration(seconds: 45));
@@ -322,41 +352,63 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
       final body = utf8.decode(response.bodyBytes);
       final trimmed = body.trimLeft().toLowerCase();
       if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
-        throw const FormatException('Sample ID API returned HTML instead of JSON.');
+        throw const FormatException('Sample API returned HTML instead of JSON.');
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('DELETE HTTP ${response.statusCode}: ${_shortError(body)}');
+        throw Exception('GET HTTP ${response.statusCode}: ${_shortError(body)}');
       }
 
       final decoded = jsonDecode(body);
       if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Invalid sample ID response.');
+        throw const FormatException('Invalid sample API response.');
       }
       if (int.tryParse('${decoded['status_code']}') != 200) {
-        throw Exception(decoded['error_message'] ?? decoded['message'] ?? 'Sample ID API error');
+        throw Exception(
+          decoded['error_message'] ?? decoded['message'] ?? 'Sample API error',
+        );
       }
-      final rawIds = decoded['sample_ids'];
-      if (rawIds is! List) {
-        throw const FormatException('Sample ID response has no sample_ids array.');
+      final rows = decoded['data'];
+      if (rows is! List) {
+        throw const FormatException('Sample API response has no data array.');
       }
 
-      final ids = <int>{};
-      for (final rawId in rawIds) {
-        final id = int.tryParse('$rawId');
-        if (id != null) ids.add(id);
+      // One sample may have many TEST_ID / RESULT_ID records.
+      final samplesById = <int, _QualitySampleId>{};
+      for (final row in rows) {
+        if (row is! Map) continue;
+        final sampleId = int.tryParse('${row['SAMPLE_ID'] ?? ''}');
+        if (sampleId == null) continue;
+
+        final existing = samplesById[sampleId];
+        final no = (row['SAMPLE_NO'] ?? '').toString().trim();
+        final code = (row['ITEM_CODE'] ?? '').toString().trim();
+        final name = (row['DESCRIPTION'] ?? row['ITEM_NAME'] ?? '')
+            .toString()
+            .trim();
+        final qty = (row['SAMPLE_QTY'] ?? '').toString().trim();
+        final uom = (row['SAMPLE_QTY_UOM'] ?? '').toString().trim();
+        // If one test row lacks e.g. SAMPLE_QTY, use a later row that has it.
+        samplesById[sampleId] = _QualitySampleId(
+          sampleId,
+          sampleNo: existing?.sampleNo.isNotEmpty == true ? existing!.sampleNo : no,
+          itemCode: existing?.itemCode.isNotEmpty == true ? existing!.itemCode : code,
+          itemName: existing?.itemName.isNotEmpty == true ? existing!.itemName : name,
+          itemQty: existing?.itemQty.isNotEmpty == true ? existing!.itemQty : qty,
+          itemQtyUom: existing?.itemQtyUom.isNotEmpty == true ? existing!.itemQtyUom : uom,
+        );
       }
-      final sortedIds = ids.toList()..sort();
+
       if (!mounted || requestToken != _sampleFetchToken ||
           _selectedOrganization?.organizationId != organizationId) {
         return;
       }
+      final sampleIds = samplesById.keys.toList()..sort();
+      final priorId = _selectedSample?.sampleId;
       setState(() {
         _sampleIds = [
-          const _QualitySampleId(null),
-          ...sortedIds.map(_QualitySampleId.new),
+          ...sampleIds.map((id) => samplesById[id]!),
         ];
-        // Preserve selection when reloading this same organization's IDs.
-        final priorId = _selectedSample?.sampleId;
+        // Retain the selected ID when refreshing the same organization.
         _selectedSample = null;
         if (priorId != null) {
           for (final option in _sampleIds) {
@@ -533,7 +585,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     final controller = _valueControllers[id];
     if (controller == null) return;
     final value = controller.text.trim();
-    if (value == (_originalValues[id] ?? '').trim()) return;
+    // Allow saving the current value even if it has not changed.
 
     final orgId = int.tryParse(item.organizationId);
     final testId = int.tryParse(item.testId);
@@ -545,7 +597,12 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     }
 
     if (item.testType == 'V') {
-      if (!item.dropdownOptions.any((option) => option.value == value)) {
+      // Keep validation for newly chosen values, but allow re-saving an
+      // unchanged value previously returned by Oracle.
+      final unchangedValue = value.isNotEmpty &&
+          value == (_originalValues[id] ?? '').trim();
+      if (!unchangedValue &&
+          !item.dropdownOptions.any((option) => option.value == value)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Select a valid option for ${item.testName}.')),
         );
@@ -729,13 +786,13 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
               //   _resultToolbar(visible.length),
               //   const SizedBox(height: 9),
               // ] else
-                const SizedBox(height: 8),
+              const SizedBox(height: 8),
               Expanded(
                 child: RefreshIndicator(
                   color: _blue,
                   onRefresh: _loadResults,
                   child: visible.isEmpty
-                      ? _emptyResults(hasFilters)
+                      ? Text('')//_emptyResults(hasFilters)
                       : ListView.separated(
                     key: const PageStorageKey<String>(
                         'opm-c31-original-template-list'),
@@ -851,135 +908,102 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            onChanged: (value) => setState(() => _search = value),
-            onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            style: const TextStyle(fontSize: 13.5, color: _ink),
-            decoration: InputDecoration(
-              hintText: 'Search sample, item, test...',
-              hintStyle: const TextStyle(fontSize: 13, color: _muted),
-              prefixIcon: const Icon(Icons.search_rounded, color: _blue, size: 22),
-              suffixIcon: _search.isNotEmpty
-                  ? IconButton(
-                tooltip: 'Clear search',
-                icon: const Icon(Icons.close_rounded, size: 19),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _search = '');
-                },
-              )
-                  : null,
-              filled: true,
-              fillColor: _canvas,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              isDense: true,
-              border: _inputBorder(_line),
-              enabledBorder: _inputBorder(_line),
-              focusedBorder: _inputBorder(_blue, width: 1.5),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+
+
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _fieldHeading('ORGANIZATION', Icons.apartment_rounded),
-                    const SizedBox(height: 6),
-                    CustomDropdownSearch<_QualityOrganization>(
-                      hintText: _isOrgLoading
-                          ? 'Loading Orgs...'
-                          : _orgLoadError != null
-                          ? 'Org load failed'
-                          : _organizations.isEmpty
-                          ? 'No Orgs'
-                          : 'Select Org',
-                      value: _selectedOrganization,
-                      enabled: _organizations.isNotEmpty &&
-                          !_isOrgLoading &&
-                          !_isLoading &&
-                          !_isSubmitting,
-                      items: _organizations,
-                      onChanged: (org) {
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        _onOrganizationChanged(org);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _fieldHeading('SAMPLE ID', Icons.science_outlined),
-                    const SizedBox(height: 6),
-                    CustomDropdownSearch<_QualitySampleId>(
-                      hintText: _selectedOrganization == null
-                          ? 'Select Org first'
-                          : _isSampleLoading
-                          ? 'Loading...'
-                          : _sampleLoadError != null
-                          ? 'Load failed'
-                          : _sampleIds.length <= 1
-                          ? 'All Samples'
-                          : 'Select Sample',
-                      value: _selectedSample,
-                      enabled: _selectedOrganization != null &&
-                          _sampleIds.isNotEmpty &&
-                          !_isSampleLoading &&
-                          !_isLoading &&
-                          !_isSubmitting,
-                      items: _sampleIds,
-                      onChanged: (sample) {
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        setState(() {
-                          _selectedSample = sample;
-                          _results = [];
-                          _totalRecords = 0;
-                          _error = null;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                height: 48,
-                width: 46,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(13),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x271D66DA),
-                      blurRadius: 9,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: IconButton.filled(
-                  tooltip: 'Load test results',
-                  style: IconButton.styleFrom(
-                    backgroundColor: _blue,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
-                  onPressed: (_isLoading || _isSubmitting ||
-                      _selectedOrganization == null)
-                      ? null
-                      : _loadResults,
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 23),
-                ),
+              // _fieldHeading('ORGANIZATION', Icons.apartment_rounded),
+              // const SizedBox(height: 6),
+              CustomDropdownSearch<_QualityOrganization>(
+                hintText: _isOrgLoading
+                    ? 'Loading Orgs...'
+                    : _orgLoadError != null
+                    ? 'Org load failed'
+                    : _organizations.isEmpty
+                    ? 'No Orgs'
+                    : 'Select Org',
+                value: _selectedOrganization,
+                enabled: _organizations.isNotEmpty &&
+                    !_isOrgLoading &&
+                    !_isLoading &&
+                    !_isSubmitting,
+                items: _organizations,
+                onChanged: (org) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  _onOrganizationChanged(org);
+                },
               ),
             ],
           ),
+
+          // Selecting a sample loads its test list immediately.
+          // The separate arrow/load button is no longer needed.
+          const SizedBox(height: 6),
+          CustomDropdownSearch<_QualitySampleId>(
+            hintText: _selectedOrganization == null
+                ? 'Select Sample No'
+                : _isSampleLoading
+                ? 'Loading...'
+                : _sampleLoadError != null
+                ? 'Load failed'
+            // : _sampleIds.length <= 1
+            // ? 'All Samples'
+                : 'Select Sample',
+            value: _selectedSample,
+            enabled: _selectedOrganization != null &&
+                _sampleIds.isNotEmpty &&
+                !_isSampleLoading &&
+                !_isLoading &&
+                !_isSubmitting,
+            items: _sampleIds,
+            onChanged: (sample) {
+              FocusManager.instance.primaryFocus?.unfocus();
+              setState(() {
+                _selectedSample = sample;
+                _results = [];
+                _totalRecords = 0;
+                _error = null;
+              });
+              // Uses the existing GET API with the newly selected sample ID.
+              _loadResults();
+            },
+          ),
+          // if (_selectedSample?.sampleId != null) ...[
+          //   const SizedBox(height: 12),
+          //   _selectedItemDetails(),
+          // ],
+          // const SizedBox(height: 12),
+          // TextField(
+          //   controller: _searchController,
+          //   textInputAction: TextInputAction.search,
+          //   onChanged: (value) => setState(() => _search = value),
+          //   onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          //   style: const TextStyle(fontSize: 13.5, color: _ink),
+          //   decoration: InputDecoration(
+          //     hintText: 'Search sample, item, test...',
+          //     hintStyle: const TextStyle(fontSize: 13, color: _muted),
+          //     prefixIcon: const Icon(Icons.search_rounded, color: _blue, size: 22),
+          //     suffixIcon: _search.isNotEmpty
+          //         ? IconButton(
+          //       tooltip: 'Clear search',
+          //       icon: const Icon(Icons.close_rounded, size: 19),
+          //       onPressed: () {
+          //         _searchController.clear();
+          //         setState(() => _search = '');
+          //       },
+          //     )
+          //         : null,
+          //     filled: true,
+          //     fillColor: _canvas,
+          //     contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          //     isDense: true,
+          //     border: _inputBorder(_line),
+          //     enabledBorder: _inputBorder(_line),
+          //     focusedBorder: _inputBorder(_blue, width: 1.5),
+          //   ),
+          // ),
+
           if (_orgLoadError != null)
             _retryMessage(
               'Organization list failed: $_orgLoadError',
@@ -992,23 +1016,86 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
                   ? null
                   : () => _loadSampleIds(_selectedOrganization!.organizationId),
             ),
-          if (_selectedOrganization != null && !keyboardOpen)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 27),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: _muted,
-                ),
-                onPressed: (_isLoading || _isSubmitting)
-                    ? null
-                    : () => _onOrganizationChanged(null),
-                icon: const Icon(Icons.restart_alt_rounded, size: 16),
-                label: const Text('Clear filters', style: TextStyle(fontSize: 11)),
+          // if (_selectedOrganization != null && !keyboardOpen)
+          //   Align(
+          //     alignment: Alignment.centerRight,
+          //     child: TextButton.icon(
+          //       style: TextButton.styleFrom(
+          //         minimumSize: const Size(0, 27),
+          //         padding: const EdgeInsets.symmetric(horizontal: 4),
+          //         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          //         foregroundColor: _muted,
+          //       ),
+          //       onPressed: (_isLoading || _isSubmitting)
+          //           ? null
+          //           : () => _onOrganizationChanged(null),
+          //       icon: const Icon(Icons.restart_alt_rounded, size: 16),
+          //       label: const Text('Clear filters', style: TextStyle(fontSize: 11)),
+          //     ),
+          //   ),
+        ],
+      ),
+    );
+  }
+
+  // Show the selected sample's item name, code and quantity together
+  // in one text sentence above the search bar. Long names wrap naturally.
+  Widget _selectedItemDetails() {
+    final selected = _selectedSample!;
+    _QualityTestResult? matchingResult;
+    for (final result in _results) {
+      if (result.sampleId == selected.sampleId.toString()) {
+        matchingResult = result;
+        break;
+      }
+    }
+
+    final itemName = selected.itemName.trim().isNotEmpty
+        ? selected.itemName.trim()
+        : (matchingResult?.itemName ?? '').trim();
+    final itemCode = selected.itemCode.trim().isNotEmpty
+        ? selected.itemCode.trim()
+        : (matchingResult?.itemCode ?? '').trim();
+    final quantity = selected.itemQty.trim().isNotEmpty
+        ? selected.itemQty.trim()
+        : (matchingResult?.sampleQty ?? '').trim();
+    final quantityUom = selected.itemQtyUom.trim().isNotEmpty
+        ? selected.itemQtyUom.trim()
+        : (matchingResult?.sampleQtyUom ?? '').trim();
+    final quantityText = quantity.isEmpty
+        ? 'Not available'
+        : quantityUom.isEmpty ? quantity : '$quantity $quantityUom';
+
+    final detailText = 'Selected Item: '
+        '${itemName.isEmpty ? 'Not available' : itemName}  |  '
+        'Item Code: ${itemCode.isEmpty ? 'Not available' : itemCode}  |  '
+        'Quantity: $quantityText';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _canvas,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _line),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.inventory_2_outlined, size: 18, color: _blue),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              detailText,
+              softWrap: true,
+              style: const TextStyle(
+                color: _ink,
+                fontSize: 12,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          ),
         ],
       ),
     );
@@ -1139,7 +1226,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
         Center(
           child: Text(
             !hasFilters
-                ? 'Select Org and Sample ID, then tap the arrow'
+                ? 'Select organization and sample to load tests'
                 : 'Try another sample or refresh the list',
             textAlign: TextAlign.center,
             style: const TextStyle(color: _muted, fontSize: 11),
@@ -1186,313 +1273,296 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
       statusIcon = Icons.schedule_rounded;
     }
 
-    return Container(
-      key: ValueKey<String>('qc-result-$id'),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: edited ? _blue : _line,
-            width: edited ? 1.5 : 1),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F253C5A),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
-            child: Row(
-              children: [
-                Container(
-                  height: 33,
-                  width: 33,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8F0FF),
-                    borderRadius: BorderRadius.circular(9),
+    return _SwipeToSaveCard(
+      key: ValueKey<String>('qc-swipe-card-$id'),
+      enabled: supported && !_isSubmitting && !_isLoading,
+      loading: _submittingResultId == id,
+      onSave: () => _submitResult(item),
+      child: Container(
+        key: ValueKey<String>('qc-result-$id'),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE6F5FF), // Restore the previous light sky blue card.
+          borderRadius: BorderRadius.circular(14),
+          // Always show a blue border, even when the result is unchanged.
+          border: Border.all(color: _blue, width: 1.5),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F253C5A),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
+              child: Row(
+                children: [
+                  Container(
+                    height: 33,
+                    width: 33,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F0FF),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(Icons.biotech_rounded,
+                        color: _blue, size: 19),
                   ),
-                  child: const Icon(Icons.biotech_rounded,
-                      color: _blue, size: 19),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.testName.isEmpty ? item.testCode : item.testName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _ink,
-                          fontSize: 14,
-                          height: 1.1,
-                          fontWeight: FontWeight.w800,
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.testName.isEmpty ? item.testCode : item.testName,
+                          //maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 18, // WhatsApp-style chat title.
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${item.testCode}   ·   Result #$id',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: _muted, fontSize: 10),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          item.status,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _muted,
+                            fontSize: 14, // WhatsApp-style chat subtitle.
+                            height: 1.2,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 5),
-                if (supported)
-                  FilledButton.icon(
-                    onPressed: edited && !_isSubmitting && !_isLoading
-                        ? () => _submitResult(item)
-                        : null,
-                    icon: _submittingResultId == id
-                        ? const SizedBox(
-                      width: 13,
-                      height: 13,
+                  const SizedBox(width: 5),
+                  if (supported && _submittingResultId == id)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                        : const Icon(Icons.cloud_upload_outlined, size: 15),
-                    label: Text(
-                      _submittingResultId == id ? 'Saving' : 'Submit',
-                      style: const TextStyle(
-                          fontSize: 11, fontWeight: FontWeight.w800),
+                  else if (supported)
+                    const Icon(
+                      Icons.swipe_right_alt_rounded,
+                      size: 24,
+                      color: _blue,
+                    )
+                  else
+                    _tag(
+                      item.testType.isEmpty ? 'Unknown' : item.testType,
+                      const Color(0xFFF1F2F6),
+                      _muted,
                     ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _blue,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFFE7EDF5),
-                      disabledForegroundColor: const Color(0xFF929FB1),
-                      minimumSize: const Size(0, 30),
-                      padding: const EdgeInsets.symmetric(horizontal: 9),
-                      visualDensity: VisualDensity.compact,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(9)),
-                    ),
-                  )
-                else
-                  _tag(
-                    item.testType.isEmpty ? 'Unknown' : item.testType,
-                    const Color(0xFFF1F2F6),
-                    _muted,
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const Divider(height: 1, thickness: 1, color: _line),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 5,
-                  runSpacing: 4,
-                  children: [
-                    _tag('Sample ${item.sampleNo}  ·  ID ${item.sampleId}',
-                        const Color(0xFFF1F4F9), _ink,
-                        icon: Icons.layers_outlined),
-                    if (item.organizationId.isNotEmpty)
-                      _tag('Org ${item.organizationId}',
-                          const Color(0xFFF1F4F9), _ink,
-                          icon: Icons.apartment_outlined),
-                    if (item.status.isNotEmpty)
-                      _tag(item.status, statusBg, statusFg, icon: statusIcon),
-                  ],
-                ),
-                const SizedBox(height: 7),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F9FD),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.inventory_2_outlined,
-                          color: _blue, size: 16),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${item.itemCode}  ·  ${item.itemName}',
-                              style: const TextStyle(
-                                color: _ink,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                height: 1.25,
-                              ),
-                            ),
-                            if (item.sampleQty.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                'Sample Qty: ${item.sampleQty} ${item.sampleQtyUom}',
-                                style: const TextStyle(
-                                  color: _muted,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    const Icon(Icons.edit_note_rounded, color: _blue, size: 16),
-                    const SizedBox(width: 5),
-                    const Text(
-                      'TEST RESULT',
-                      style: TextStyle(
-                        color: _ink,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        fontSize: 10,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (edited)
-                      const Text(
-                        'UNSAVED CHANGE',
-                        style: TextStyle(
-                          color: Color(0xFFB97820),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                if (isDropdown)
-                  DropdownButtonFormField<String>(
-                    key: ValueKey<String>(
-                        'qc-dropdown-$id-${selectedDropdownValue ?? 'none'}'),
-                    initialValue: selectedDropdownValue,
-                    isExpanded: true,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                        color: _blue),
-                    items: dropdownOptions.map((option) {
-                      return DropdownMenuItem<String>(
-                        value: option.value,
-                        child: Text(option.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: _ink, fontSize: 12)),
-                      );
-                    }).toList(),
-                    onChanged: (dropdownOptions.isEmpty || _isSubmitting)
-                        ? null
-                        : (String? value) {
-                      if (value == null) return;
-                      setState(() =>
-                      _valueControllers[id]!.text = value);
-                    },
-                    hint: const Text('Choose test result',
-                        style: TextStyle(color: _muted, fontSize: 12)),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFE),
-                      prefixIcon: const Icon(Icons.fact_check_outlined,
-                          color: _blue, size: 18),
-                      suffixIcon: currentValue.isNotEmpty && !_isSubmitting
-                          ? IconButton(
-                        tooltip: 'Clear test result',
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                        onPressed: () => setState(() =>
-                            _valueControllers[id]!.clear()),
-                      )
-                          : null,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 9),
-                      prefixIconConstraints: const BoxConstraints(
-                          minWidth: 36, minHeight: 36),
-                      suffixIconConstraints: const BoxConstraints(
-                          minWidth: 36, minHeight: 36),
-                      border: _inputBorder(_line),
-                      enabledBorder: _inputBorder(_line),
-                      focusedBorder: _inputBorder(_blue, width: 1.5),
-                      helperText: dropdownOptions.isEmpty
-                          ? 'No options returned for Test ID ${item.testId}'
-                          : currentValue.isNotEmpty &&
-                          selectedDropdownValue == null
-                          ? 'Current value "$currentValue" is not in the options'
-                          : null,
-                      helperMaxLines: 2,
-                    ),
-                  )
-                else
-                  TextField(
-                    key: ValueKey<String>('qc-input-$id'),
-                    controller: _valueControllers[id],
-                    enabled: isNumber && !_isSubmitting,
-                    keyboardType: isNumber
-                        ? const TextInputType.numberWithOptions(
-                        decimal: true, signed: true)
-                        : TextInputType.text,
-                    inputFormatters: isNumber
-                        ? [
-                      TextInputFormatter.withFunction(
-                              (oldValue, newValue) {
-                            return RegExp(r'^-?\d*(\.\d*)?$')
-                                .hasMatch(newValue.text)
-                                ? newValue
-                                : oldValue;
-                          }),
-                    ]
-                        : null,
-                    onChanged: (_) => setState(() {}),
-                    style: const TextStyle(color: _ink, fontSize: 12),
-                    decoration: InputDecoration(
-                      labelText: isNumber ? 'Numeric Result' : 'Result',
-                      labelStyle: const TextStyle(color: _muted),
-                      hintText: isNumber
-                          ? 'Enter a number'
-                          : 'Unsupported test type',
-                      isDense: true,
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFE),
-                      prefixIcon: Icon(
-                          isNumber ? Icons.pin_outlined : Icons.edit_note_rounded,
+            const Divider(height: 1, thickness: 1, color: _line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Wrap(
+                  //   spacing: 5,
+                  //   runSpacing: 4,
+                  //   children: [
+                  //     _tag('Sample ${item.sampleNo}  ·  ID ${item.sampleId}',
+                  //         const Color(0xFFF1F4F9), _ink,
+                  //         icon: Icons.layers_outlined),
+                  //     if (item.organizationId.isNotEmpty)
+                  //       _tag('Org ${item.organizationId}',
+                  //           const Color(0xFFF1F4F9), _ink,
+                  //           icon: Icons.apartment_outlined),
+                  //     if (item.status.isNotEmpty)
+                  //       _tag(item.status, statusBg, statusFg, icon: statusIcon),
+                  //   ],
+                  // ),
+                  const SizedBox(height: 7),
+                  // Container(
+                  //   width: double.infinity,
+                  //   padding: const EdgeInsets.all(8),
+                  //   decoration: BoxDecoration(
+                  //     color: const Color(0xFFF7F9FD),
+                  //     borderRadius: BorderRadius.circular(9),
+                  //   ),
+                  //   child: Row(
+                  //     crossAxisAlignment: CrossAxisAlignment.start,
+                  //     children: [
+                  //       const Icon(Icons.inventory_2_outlined,
+                  //           color: _blue, size: 16),
+                  //       const SizedBox(width: 5),
+                  //       Expanded(
+                  //         child: Column(
+                  //           crossAxisAlignment: CrossAxisAlignment.start,
+                  //           children: [
+                  //             Text(
+                  //               '${item.itemCode}  ·  ${item.itemName}',
+                  //               style: const TextStyle(
+                  //                 color: _ink,
+                  //                 fontSize: 11.5,
+                  //                 fontWeight: FontWeight.w700,
+                  //                 height: 1.25,
+                  //               ),
+                  //             ),
+                  //             if (item.sampleQty.isNotEmpty) ...[
+                  //               const SizedBox(height: 2),
+                  //               Text(
+                  //                 'Sample Qty: ${item.sampleQty} ${item.sampleQtyUom}',
+                  //                 style: const TextStyle(
+                  //                   color: _muted,
+                  //                   fontSize: 10,
+                  //                 ),
+                  //               ),
+                  //             ],
+                  //           ],
+                  //         ),
+                  //       ),
+                  //     ],
+                  //   ),
+                  // ),
+                  // const SizedBox(height: 5),
+                  // Keep the unsaved indicator, without the TEST RESULT title.
+                  // if (edited) ...[
+                  //   const Align(
+                  //     alignment: Alignment.centerRight,
+                  //     child: Text(
+                  //       'UNSAVED CHANGE',
+                  //       style: TextStyle(
+                  //         color: Color(0xFFB97820),
+                  //         fontSize: 9,
+                  //         fontWeight: FontWeight.w800,
+                  //       ),
+                  //     ),
+                  //   ),
+                  //   const SizedBox(height: 5),
+                  // ],
+                  if (isDropdown)
+                    DropdownButtonFormField<String>(
+                      key: ValueKey<String>(
+                          'qc-dropdown-$id-${selectedDropdownValue ?? 'none'}'),
+                      initialValue: selectedDropdownValue,
+                      isExpanded: true,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
                           color: _blue),
-                      suffixIcon: edited
-                          ? const Icon(Icons.edit_rounded, color: _blue, size: 17)
+                      items: dropdownOptions.map((option) {
+                        return DropdownMenuItem<String>(
+                          value: option.value,
+                          child: Text(option.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w600)),
+                        );
+                      }).toList(),
+                      onChanged: (dropdownOptions.isEmpty || _isSubmitting)
+                          ? null
+                          : (String? value) {
+                        if (value == null) return;
+                        setState(() =>
+                        _valueControllers[id]!.text = value);
+                      },
+                      hint: const Text('Choose test result',
+                          style: TextStyle(color: _muted, fontSize: 16)),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFE),
+                        prefixIcon: const Icon(Icons.fact_check_outlined,
+                            color: _blue, size: 18),
+                        suffixIcon: currentValue.isNotEmpty && !_isSubmitting
+                            ? IconButton(
+                          tooltip: 'Clear test result',
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: () => setState(() =>
+                              _valueControllers[id]!.clear()),
+                        )
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 9),
+                        prefixIconConstraints: const BoxConstraints(
+                            minWidth: 36, minHeight: 36),
+                        suffixIconConstraints: const BoxConstraints(
+                            minWidth: 36, minHeight: 36),
+                        border: _inputBorder(_line),
+                        enabledBorder: _inputBorder(_line),
+                        focusedBorder: _inputBorder(_blue, width: 1.5),
+                        // helperText: dropdownOptions.isEmpty
+                        //     ? 'No options returned for Test ID ${item.testId}'
+                        //     : currentValue.isNotEmpty &&
+                        //     selectedDropdownValue == null
+                        //     ? 'Current value "$currentValue" is not in the options'
+                        //     : null,
+                        // helperMaxLines: 2,
+                      ),
+                    )
+                  else
+                    TextField(
+                      key: ValueKey<String>('qc-input-$id'),
+                      controller: _valueControllers[id],
+                      enabled: isNumber && !_isSubmitting,
+                      keyboardType: isNumber
+                          ? const TextInputType.numberWithOptions(
+                          decimal: true, signed: true)
+                          : TextInputType.text,
+                      inputFormatters: isNumber
+                          ? [
+                        TextInputFormatter.withFunction(
+                                (oldValue, newValue) {
+                              return RegExp(r'^-?\d*(\.\d*)?$')
+                                  .hasMatch(newValue.text)
+                                  ? newValue
+                                  : oldValue;
+                            }),
+                      ]
                           : null,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 9),
-                      prefixIconConstraints: const BoxConstraints(
-                          minWidth: 36, minHeight: 36),
-                      suffixIconConstraints: const BoxConstraints(
-                          minWidth: 36, minHeight: 36),
-                      border: _inputBorder(_line),
-                      enabledBorder: _inputBorder(_line),
-                      focusedBorder: _inputBorder(_blue, width: 1.5),
-                      helperText: !supported
-                          ? 'Unsupported TEST_TYPE: ${item.testType}'
-                          : isNumber &&
-                          (item.minValue.isNotEmpty ||
-                              item.maxValue.isNotEmpty)
-                          ? 'Specification: ${item.minValue.isEmpty ? '—' : item.minValue} '
-                          'to ${item.maxValue.isEmpty ? '—' : item.maxValue}'
-                          '${item.unit.isEmpty ? '' : ' ${item.unit}'}'
-                          : null,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(color: _ink, fontSize: 12),
+                      decoration: InputDecoration(
+                        labelText: isNumber ? 'Numeric Result' : 'Result',
+                        labelStyle: const TextStyle(color: _muted),
+                        hintText: isNumber
+                            ? 'Enter a number'
+                            : 'Unsupported test type',
+                        isDense: true,
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFE),
+                        prefixIcon: Icon(
+                            isNumber ? Icons.pin_outlined : Icons.edit_note_rounded,
+                            color: _blue),
+                        suffixIcon: edited
+                            ? const Icon(Icons.edit_rounded, color: _blue, size: 17)
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 9),
+                        prefixIconConstraints: const BoxConstraints(
+                            minWidth: 36, minHeight: 36),
+                        suffixIconConstraints: const BoxConstraints(
+                            minWidth: 36, minHeight: 36),
+                        border: _inputBorder(_line),
+                        enabledBorder: _inputBorder(_line),
+                        focusedBorder: _inputBorder(_blue, width: 1.5),
+                        helperText: !supported
+                            ? 'Unsupported TEST_TYPE: ${item.testType}'
+                            : isNumber &&
+                            (item.minValue.isNotEmpty ||
+                                item.maxValue.isNotEmpty)
+                            ? 'Specification: ${item.minValue.isEmpty ? '—' : item.minValue} '
+                            'to ${item.maxValue.isEmpty ? '—' : item.maxValue}'
+                            '${item.unit.isEmpty ? '' : ' ${item.unit}'}'
+                            : null,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1531,3 +1601,161 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     );
   }
 }
+
+/// Drag the ENTIRE test-result card from left to right to save a single result.
+/// No separate slider or submit button is rendered.
+class _SwipeToSaveCard extends StatefulWidget {
+  const _SwipeToSaveCard({
+    super.key,
+    required this.child,
+    required this.enabled,
+    required this.loading,
+    required this.onSave,
+  });
+
+  final Widget child;
+  final bool enabled;
+  final bool loading;
+  final Future<void> Function() onSave;
+
+  @override
+  State<_SwipeToSaveCard> createState() => _SwipeToSaveCardState();
+}
+
+class _SwipeToSaveCardState extends State<_SwipeToSaveCard> {
+  double _offset = 0;
+  bool _isDragging = false;
+  bool _saving = false;
+
+  bool get _canSwipe => widget.enabled && !widget.loading && !_saving;
+
+  @override
+  void didUpdateWidget(covariant _SwipeToSaveCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled || widget.loading) {
+      _offset = 0;
+      _isDragging = false;
+    }
+  }
+
+  void _dragStart(DragStartDetails details) {
+    if (!_canSwipe) return;
+    setState(() => _isDragging = true);
+  }
+
+  void _dragUpdate(DragUpdateDetails details, double width) {
+    if (!_canSwipe || !_isDragging) return;
+    setState(() {
+      // Let the card itself slide; no track/thumb is involved.
+      _offset = (_offset + details.delta.dx)
+          .clamp(0.0, width * 0.85)
+          .toDouble();
+    });
+  }
+
+  Future<void> _dragEnd(DragEndDetails details, double width) async {
+    if (!_isDragging) return;
+    // Require a deliberate swipe of most of the card's width.
+    final shouldSave = _canSwipe && _offset >= width * 0.60;
+    setState(() {
+      _isDragging = false;
+      _offset = 0; // Animate the whole card back to its starting position.
+      if (shouldSave) _saving = true;
+    });
+    if (!shouldSave) return;
+
+    try {
+      await widget.onSave(); // Existing per-result PUT API and validation.
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _dragCancel() {
+    if (!mounted) return;
+    setState(() {
+      _isDragging = false;
+      _offset = 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const amberInk = Color(0xFF9A6100);
+    final canSwipe = _canSwipe;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final progress = width <= 0 ? 0.0 : (_offset / width).clamp(0.0, 1.0);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
+                children: [
+                  // Revealed when the whole card moves to the right.
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: canSwipe
+                            ? const Color(0xFFFFF0CF) // Light amber behind the card.
+                            : const Color(0xFFFFF8EA),
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                progress >= 0.60
+                                    ? Icons.check_circle_rounded
+                                    : Icons.save_outlined,
+                                color: amberInk,
+                                size: 27,
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                progress >= 0.60 ? 'Release' : 'Save',
+                                style: const TextStyle(
+                                  color: amberInk,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragStart: canSwipe ? _dragStart : null,
+                    onHorizontalDragUpdate:
+                    canSwipe ? (d) => _dragUpdate(d, width) : null,
+                    onHorizontalDragEnd:
+                    canSwipe ? (d) => _dragEnd(d, width) : null,
+                    onHorizontalDragCancel: canSwipe ? _dragCancel : null,
+                    child: AnimatedContainer(
+                      duration: _isDragging
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      transform: Matrix4.translationValues(_offset, 0, 0),
+                      child: widget.child,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+

@@ -424,20 +424,17 @@
 
 
 
+import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
-import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/prod_qr_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/prod_qr_info_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/temp_batch_data_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/user_machine_bloc.dart';
-import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/widgets/prod_table_widget.dart';
 
+/// OPM-C-1: Organization-wise Batch Status only.
+/// Production Data and its Blocs have intentionally been removed.
 class OpmC1Screen extends StatelessWidget {
   const OpmC1Screen({
     super.key,
@@ -451,35 +448,12 @@ class OpmC1Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider<ProdQrBloc>(
-          create: (_) => ProdQrBloc(),
-        ),
-        BlocProvider<ProdQrInfoBloc>(
-          create: (_) => ProdQrInfoBloc(
-            getService(),
-          ),
-        ),
-        BlocProvider<TempBatchDataBloc>(
-          create: (_) => TempBatchDataBloc(
-            getService(),
-          ),
-        ),
-        BlocProvider<UserMachineBloc>(
-          create: (_) => UserMachineBloc(
-            getService(),
-          ),
-        ),
-      ],
-      child: ProductionScreenBody(
-        fromName: fromName,
-      ),
-    );
+    return ProductionScreenBody(fromName: fromName);
   }
 }
 
-class ProductionScreenBody extends StatefulWidget {
+/// Keeps the existing public widget name for compatibility with other screens.
+class ProductionScreenBody extends StatelessWidget {
   const ProductionScreenBody({
     super.key,
     required this.fromName,
@@ -488,397 +462,685 @@ class ProductionScreenBody extends StatefulWidget {
   final String fromName;
 
   @override
-  State<ProductionScreenBody> createState() =>
-      _ProductionScreenBodyState();
-}
-
-class _ProductionScreenBodyState
-    extends State<ProductionScreenBody> {
-  UserInfoModel? _loggedUser;
-
-  String? _screenError;
-
-  bool _initialRequestSent = false;
-
-  String get _screenTitle {
-    final title = widget.fromName.trim();
-
-    if (title.isEmpty) {
-      return 'Batch Status';
-    }
-
-    return title;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-
-    WidgetsBinding.instance.addPostFrameCallback(
-          (_) {
-        _loadInitialData();
-      },
-    );
-  }
-
-  void _loadInitialData() {
-    if (!mounted) {
-      return;
-    }
-
-    final userInfo = context
-        .read<LoggedUserInfoCubit>()
-        .state
-        .userInfoModel;
-
-    if (userInfo == null ||
-        userInfo.userId.trim().isEmpty) {
-      setState(() {
-        _screenError =
-        'Logged user information not found.';
-
-        _initialRequestSent = true;
-      });
-
-      return;
-    }
-
-    setState(() {
-      _loggedUser = userInfo;
-      _screenError = null;
-      _initialRequestSent = true;
-    });
-
-    context.read<UserMachineBloc>().add(
-      UserMachineGet(
-        userId: userInfo.userId,
-      ),
-    );
-
-    context.read<TempBatchDataBloc>().add(
-      TempBatchDataGet(
-        userId: userInfo.userId,
-      ),
-    );
-  }
-
-  void _reloadBatchData() {
-    final userId =
-        _loggedUser?.userId.trim() ?? '';
-
-    if (userId.isEmpty) {
-      _showMessage(
-        'Logged user information not found.',
-        isError: true,
-      );
-
-      return;
-    }
-
-    context.read<TempBatchDataBloc>().add(
-      TempBatchDataGet(
-        userId: userId,
-      ),
-    );
-  }
-
-  void _showMessage(
-      String message, {
-        bool isError = false,
-      }) {
-    if (!mounted) {
-      return;
-    }
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: isError
-              ? Colors.red
-              : Colors.green,
-        ),
-      );
-  }
-
-  String _readableError(Object error) {
-    return error
-        .toString()
-        .replaceFirst(
-      'Exception: ',
-      '',
-    )
-        .replaceFirst(
-      'FormatException: ',
-      '',
-    )
-        .trim();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final title = fromName.trim();
     return Scaffold(
       resizeToAvoidBottomInset: false,
-
       appBar: CommonAppBar(
-        appBartitle: _screenTitle,
+        appBartitle: title.isEmpty ? 'Batch Status' : title,
       ),
-
-      body: SafeArea(
+      body: const SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            15,
-            15,
-            15,
-            10,
-          ),
-          child: _buildScreenBody(),
+          padding: EdgeInsets.fromLTRB(15, 15, 15, 10),
+          child: _OrgBatchStatusPanel(),
         ),
       ),
-
       bottomNavigationBar: const SafeArea(
         top: false,
         child: UserDetailsWidget(),
       ),
     );
   }
+}
 
-  Widget _buildScreenBody() {
-    /*
-     * Logged user information read হওয়ার আগ পর্যন্ত
-     * loading indicator দেখানো হবে।
-     */
-    if (!_initialRequestSent) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+/// Org-wise Batch Status GET API panel.
+/// Uses the e501 URL supplied for this implementation.
+class _OrgBatchStatusPanel extends StatefulWidget {
+  const _OrgBatchStatusPanel();
+
+  @override
+  State<_OrgBatchStatusPanel> createState() => _OrgBatchStatusPanelState();
+}
+
+class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
+  // If the app selects its environment dynamically, replace this constant
+  // with the existing AppConfig base URL. This is the URL you supplied.
+  static const String _apiUrl =
+      'https://e501.sihirbox.com:8071/ords/rpro/batch/batch_status';
+
+  final TextEditingController _orgController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+
+  bool _isLoading = false;
+  String? _error;
+  String? _loadedOrgId;
+  int _requestId = 0;
+
+  List<_BatchRecord> _batches = <_BatchRecord>[];
+  _BatchSummary _summary = const _BatchSummary();
+  String _statusFilter = 'all';
+
+  @override
+  void dispose() {
+    _requestId++;
+    _orgController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadBatchStatus() async {
+    final orgId = _orgController.text.trim();
+    final parsed = int.tryParse(orgId);
+
+    if (parsed == null || parsed <= 0) {
+      setState(() {
+        _error = 'Please enter a valid Organization ID.';
+        _loadedOrgId = null;
+        _batches = <_BatchRecord>[];
+        _summary = const _BatchSummary();
+      });
+      return;
     }
 
-    /*
-     * Logged user না পাওয়া গেলে সুন্দর error UI
-     * এবং Retry button দেখানো হবে।
-     */
-    if (_screenError != null) {
-      return _MessageView(
-        icon: Icons.person_off_outlined,
-        title:
-        'Unable to load user information',
-        message: _screenError!,
-        buttonText: 'Retry',
-        onPressed: _loadInitialData,
-      );
-    }
+    FocusScope.of(context).unfocus();
+    final thisRequest = ++_requestId;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _loadedOrgId = null;
+      _batches = <_BatchRecord>[];
+      _summary = const _BatchSummary();
+      _statusFilter = 'all';
+      _searchController.clear();
+    });
 
-    return BlocBuilder<
-        TempBatchDataBloc,
-        TempBatchDataState>(
-      builder: (context, state) {
-        /*
-         * Initial এবং Loading state।
-         */
-        if (state is TempBatchDataInitial ||
-            state is TempBatchDataLoading) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
+    try {
+      final uri = Uri.parse(_apiUrl).replace(
+        queryParameters: <String, String>{
+          'p_organization_id': orgId,
+        },
+      );
+
+      final response = await http.get(
+        uri,
+        headers: const <String, String>{
+          'Accept': 'application/json',
+        },
+      ).timeout(const Duration(seconds: 45));
+
+      if (!mounted || thisRequest != _requestId) return;
+
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      } on FormatException {
+        throw const FormatException(
+          'The server did not return valid JSON. '
+              'Check the ORDS handler or HTTP 555 error.',
+        );
+      }
+
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Unexpected API response format.');
+      }
+
+      final apiStatus = int.tryParse('${decoded['status_code'] ?? ''}');
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          (apiStatus != null && apiStatus != 200)) {
+        final apiMessage = (decoded['message'] ??
+            decoded['error_message'] ??
+            decoded['error'] ??
+            'Request failed')
+            .toString();
+        final errorCode = decoded['error_code'];
+        throw Exception(
+          '$apiMessage${errorCode == null ? '' : ' (Code: $errorCode)'}',
+        );
+      }
+
+      final rawBatches = decoded['batches'];
+      if (rawBatches is! List) {
+        throw const FormatException('API response is missing the batches list.');
+      }
+
+      final records = rawBatches.map((item) {
+        if (item is! Map<String, dynamic>) {
+          throw const FormatException('Invalid batch record in response.');
         }
+        return _BatchRecord.fromJson(item);
+      }).toList(growable: false);
 
-        /*
-         * API অথবা parsing error হলে
-         * actual error message দেখানো হবে।
-         */
-        if (state is TempBatchDataError) {
-          return _MessageView(
-            icon: Icons.error_outline,
-            title:
-            'Unable to load batch data',
-            message: _readableError(
-              state.error,
+      final rawSummary = decoded['status_summary'];
+      final summary = rawSummary is Map<String, dynamic>
+          ? _BatchSummary.fromJson(rawSummary, records.length)
+          : _BatchSummary.fromBatches(records);
+
+      setState(() {
+        _batches = records;
+        _summary = summary;
+        _loadedOrgId = orgId;
+        _isLoading = false;
+      });
+    } on TimeoutException {
+      if (!mounted || thisRequest != _requestId) return;
+      setState(() {
+        _isLoading = false;
+        _error = 'Request timed out. Check your connection and try again.';
+      });
+    } catch (error) {
+      if (!mounted || thisRequest != _requestId) return;
+      setState(() {
+        _isLoading = false;
+        _error = error.toString()
+            .replaceFirst('Exception: ', '')
+            .replaceFirst('FormatException: ', '');
+      });
+    }
+  }
+
+  List<_BatchRecord> get _visibleBatches {
+    final search = _searchController.text.trim().toLowerCase();
+    return _batches.where((record) {
+      final matchesStatus = _statusFilter == 'all' ||
+          (_statusFilter == 'other'
+              ? !<int>{1, 2, 3, 4, -1}.contains(record.statusCode)
+              : record.statusCode.toString() == _statusFilter);
+      final matchesSearch = search.isEmpty ||
+          record.batchNo.toLowerCase().contains(search) ||
+          record.batchId.toLowerCase().contains(search) ||
+          record.statusName.toLowerCase().contains(search);
+      return matchesStatus && matchesSearch;
+    }).toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _organizationInput(),
+        if (_isLoading) ...[
+          const SizedBox(height: 8),
+          const LinearProgressIndicator(),
+        ],
+        const SizedBox(height: 8),
+        Expanded(child: _resultBody()),
+      ],
+    );
+  }
+
+  Widget _organizationInput() {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _orgController,
+            enabled: !_isLoading,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              labelText: 'Organization ID',
+              hintText: 'e.g. 383',
+              prefixIcon: const Icon(Icons.business_outlined),
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
-            buttonText: 'Retry',
-            onPressed: _reloadBatchData,
-          );
-        }
+            onSubmitted: (_) => _loadBatchStatus(),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton.icon(
+          onPressed: _isLoading ? null : _loadBatchStatus,
+          icon: const Icon(Icons.search),
+          label: const Text('Get'),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Refresh batch status',
+          onPressed: _isLoading ? null : _loadBatchStatus,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    );
+  }
 
-        /*
-         * API থেকে data successfully পাওয়া গেলে।
-         */
-        if (state is TempBatchDataSuccess) {
-          final batchList =
-              state.tempBatchDataList;
+  Widget _resultBody() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
-          /*
-           * Empty list হলে DataGrid তৈরি করা হবে না।
-           *
-           * Empty list-এর উপর grouping বা firstWhere
-           * চালালে Bad state: No element আসতে পারে।
-           */
-          if (batchList.isEmpty) {
-            return _MessageView(
-              icon:
-              Icons.inventory_2_outlined,
-              title: 'No batch data found',
-              message:
-              'There is no batch information available for this user.',
-              buttonText: 'Refresh',
-              onPressed: _reloadBatchData,
-            );
-          }
+    if (_error != null) {
+      return _StatusMessage(
+        icon: Icons.error_outline,
+        title: 'Unable to load batch status',
+        message: _error!,
+        actionLabel: 'Retry',
+        onPressed: _loadBatchStatus,
+      );
+    }
 
-          /*
-           * List empty না হলেই DataSource তৈরি হবে।
-           */
-          final TempBatchDataSource
-          tempBatchDataSource =
-          TempBatchDataSource(
-            tempBatchData: batchList,
-          );
+    if (_loadedOrgId == null) {
+      return const _StatusMessage(
+        icon: Icons.inventory_2_outlined,
+        title: 'Batch Status',
+        message: 'Enter an Organization ID and tap Get to view all batches.',
+      );
+    }
 
-          /*
-           * IMPORTANT:
-           *
-           * আগের code-এ নিচের grouping ছিল:
-           *
-           * tempBatchDataSource.addColumnGroup(
-           *   ColumnGroup(
-           *     name: 'Organization',
-           *     sortGroupRows: false,
-           *   ),
-           * );
-           *
-           * এটি এখন remove করা হয়েছে।
-           *
-           * কারণ GridColumn, DataGridCell এবং
-           * ColumnGroup-এর name exact match না করলে:
-           *
-           * Bad state: No element
-           *
-           * error আসতে পারে।
-           */
+    if (_batches.isEmpty) {
+      return _StatusMessage(
+        icon: Icons.inbox_outlined,
+        title: 'No batches found',
+        message: 'No batch data was returned for Organization $_loadedOrgId.',
+        actionLabel: 'Refresh',
+        onPressed: _loadBatchStatus,
+      );
+    }
 
-          return Column(
+    final visible = _visibleBatches;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Organization $_loadedOrgId',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Text(
+              'Total: ${_summary.total}',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 42,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
             children: [
-              /*
-               * Manual refresh button।
-               */
-              Align(
-                alignment:
-                Alignment.centerRight,
-                child: IconButton(
-                  tooltip: 'Refresh',
-                  onPressed:
-                  _reloadBatchData,
-                  icon: const Icon(
-                    Icons.refresh,
+              _filterChip('all', 'All', _summary.total),
+              _filterChip('1', 'Pending', _summary.pending),
+              _filterChip('2', 'WIP', _summary.wip),
+              _filterChip('3', 'Completed', _summary.completed),
+              _filterChip('4', 'Closed', _summary.closed),
+              _filterChip('-1', 'Cancelled', _summary.cancelled),
+              _filterChip('other', 'Other', _summary.other),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _searchController,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: 'Search by batch no, ID or status',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+              onPressed: () {
+                _searchController.clear();
+                setState(() {});
+              },
+              icon: const Icon(Icons.close),
+            ),
+            isDense: true,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          'Showing ${visible.length} of ${_batches.length} batches',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 5),
+        Expanded(
+          child: visible.isEmpty
+              ? const Center(child: Text('No batches match your filter.'))
+              : ListView.separated(
+            keyboardDismissBehavior:
+            ScrollViewKeyboardDismissBehavior.onDrag,
+            itemCount: visible.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 6),
+            itemBuilder: (context, index) => _batchTile(visible[index]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _filterChip(String key, String label, int count) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: ChoiceChip(
+        selected: _statusFilter == key,
+        onSelected: (_) => setState(() => _statusFilter = key),
+        label: Text('$label ($count)'),
+        visualDensity: VisualDensity.compact,
+      ),
+    );
+  }
+
+  Color _statusColor(int status, ColorScheme scheme) {
+    switch (status) {
+      case 1:
+        return Colors.orange.shade800;
+      case 2:
+        return Colors.blue.shade700;
+      case 3:
+        return Colors.green.shade700;
+      case 4:
+        return Colors.teal.shade700;
+      case -1:
+        return scheme.error;
+      default:
+        return scheme.onSurfaceVariant;
+    }
+  }
+
+  Widget _batchTile(_BatchRecord batch) {
+    final theme = Theme.of(context);
+    final color = _statusColor(batch.statusCode, theme.colorScheme);
+
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: theme.dividerColor),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _showDetails(batch),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      batch.batchNo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'ID: ${batch.batchId}  •  '
+                          'Start: ${_shortDate(batch.actualStartDate.isNotEmpty ? batch.actualStartDate : batch.planStartDate)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  batch.statusName,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-
-              /*
-               * Available screen space-এর মধ্যে
-               * DataGrid দেখানো হবে।
-               */
-              Expanded(
-                child: ProdTableWidget(
-                  source:
-                  tempBatchDataSource,
-                ),
-              ),
+              const SizedBox(width: 3),
+              const Icon(Icons.chevron_right, size: 18),
             ],
-          );
-        }
+          ),
+        ),
+      ),
+    );
+  }
 
-        /*
-         * Unknown state fallback।
-         */
-        return _MessageView(
-          icon: Icons.info_outline,
-          title:
-          'Batch data unavailable',
-          message:
-          'The batch data could not be displayed.',
-          buttonText: 'Retry',
-          onPressed: _reloadBatchData,
-        );
-      },
+  String _shortDate(String value) {
+    if (value.isEmpty) return '-';
+    return value.length >= 10 ? value.substring(0, 10) : value;
+  }
+
+  void _showDetails(_BatchRecord batch) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Batch ${batch.batchNo}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                _detailRow('Batch ID', batch.batchId),
+                _detailRow('Organization ID', batch.organizationId),
+                _detailRow('Batch Status',
+                    '${batch.statusName} (${batch.statusCode})'),
+                _detailRow('Batch Type', batch.batchType),
+                _detailRow('Delete Mark', batch.deleteMark),
+                _detailRow('Terminated Ind.', batch.terminatedInd),
+                const Divider(height: 24),
+                _detailRow('Plan Start', batch.planStartDate),
+                _detailRow('Actual Start', batch.actualStartDate),
+                _detailRow('Plan Complete', batch.planCompleteDate),
+                _detailRow('Actual Complete', batch.actualCompleteDate),
+                _detailRow('Batch Close', batch.batchCloseDate),
+                _detailRow('Created', batch.creationDate),
+                _detailRow('Last Updated', batch.lastUpdateDate),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 132,
+            child: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Expanded(child: SelectableText(value.isEmpty ? '-' : value)),
+        ],
+      ),
     );
   }
 }
 
-class _MessageView extends StatelessWidget {
-  const _MessageView({
+class _BatchRecord {
+  const _BatchRecord({
+    required this.batchId,
+    required this.batchNo,
+    required this.organizationId,
+    required this.statusCode,
+    required this.statusName,
+    required this.batchType,
+    required this.deleteMark,
+    required this.terminatedInd,
+    required this.planStartDate,
+    required this.actualStartDate,
+    required this.planCompleteDate,
+    required this.actualCompleteDate,
+    required this.batchCloseDate,
+    required this.creationDate,
+    required this.lastUpdateDate,
+  });
+
+  final String batchId;
+  final String batchNo;
+  final String organizationId;
+  final int statusCode;
+  final String statusName;
+  final String batchType;
+  final String deleteMark;
+  final String terminatedInd;
+  final String planStartDate;
+  final String actualStartDate;
+  final String planCompleteDate;
+  final String actualCompleteDate;
+  final String batchCloseDate;
+  final String creationDate;
+  final String lastUpdateDate;
+
+  static String _field(Map<String, dynamic> json, String key) =>
+      json[key]?.toString() ?? '';
+
+  factory _BatchRecord.fromJson(Map<String, dynamic> json) {
+    final code = int.tryParse(_field(json, 'batch_status')) ?? 0;
+    const fallbackNames = <int, String>{
+      -3: 'Converted FPO',
+      -1: 'Cancelled',
+      1: 'Pending',
+      2: 'WIP',
+      3: 'Completed',
+      4: 'Closed',
+    };
+    return _BatchRecord(
+      batchId: _field(json, 'batch_id'),
+      batchNo: _field(json, 'batch_no'),
+      organizationId: _field(json, 'organization_id'),
+      statusCode: code,
+      statusName: _field(json, 'status_name').isNotEmpty
+          ? _field(json, 'status_name')
+          : (fallbackNames[code] ?? 'Unknown'),
+      batchType: _field(json, 'batch_type'),
+      deleteMark: _field(json, 'delete_mark'),
+      terminatedInd: _field(json, 'terminated_ind'),
+      planStartDate: _field(json, 'plan_start_date'),
+      actualStartDate: _field(json, 'actual_start_date'),
+      planCompleteDate: _field(json, 'plan_cmplt_date'),
+      actualCompleteDate: _field(json, 'actual_cmplt_date'),
+      batchCloseDate: _field(json, 'batch_close_date'),
+      creationDate: _field(json, 'creation_date'),
+      lastUpdateDate: _field(json, 'last_update_date'),
+    );
+  }
+}
+
+class _BatchSummary {
+  const _BatchSummary({
+    this.total = 0,
+    this.pending = 0,
+    this.wip = 0,
+    this.completed = 0,
+    this.closed = 0,
+    this.cancelled = 0,
+    this.other = 0,
+  });
+
+  final int total;
+  final int pending;
+  final int wip;
+  final int completed;
+  final int closed;
+  final int cancelled;
+  final int other;
+
+  static int _value(Map<String, dynamic> json, String field) =>
+      int.tryParse('${json[field] ?? 0}') ?? 0;
+
+  factory _BatchSummary.fromJson(Map<String, dynamic> json, int total) {
+    return _BatchSummary(
+      total: total,
+      pending: _value(json, 'pending'),
+      wip: _value(json, 'wip'),
+      completed: _value(json, 'completed'),
+      closed: _value(json, 'closed'),
+      cancelled: _value(json, 'cancelled'),
+      other: _value(json, 'other'),
+    );
+  }
+
+  factory _BatchSummary.fromBatches(List<_BatchRecord> batches) {
+    int count(int status) =>
+        batches.where((batch) => batch.statusCode == status).length;
+    return _BatchSummary(
+      total: batches.length,
+      pending: count(1),
+      wip: count(2),
+      completed: count(3),
+      closed: count(4),
+      cancelled: count(-1),
+      other: batches
+          .where((batch) =>
+      !<int>{1, 2, 3, 4, -1}.contains(batch.statusCode))
+          .length,
+    );
+  }
+}
+
+class _StatusMessage extends StatelessWidget {
+  const _StatusMessage({
     required this.icon,
     required this.title,
     required this.message,
-    required this.buttonText,
-    required this.onPressed,
+    this.actionLabel,
+    this.onPressed,
   });
 
   final IconData icon;
   final String title;
   final String message;
-  final String buttonText;
-  final VoidCallback onPressed;
+  final String? actionLabel;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize:
-          MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 56,
-              color:
-              theme.colorScheme.outline,
-            ),
-
-            const SizedBox(height: 14),
-
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: theme
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(
-                fontWeight:
-                FontWeight.w700,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 52, color: theme.colorScheme.outline),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
               ),
-            ),
-
-            const SizedBox(height: 8),
-
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: theme
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(
-                color: theme
-                    .colorScheme
-                    .onSurfaceVariant,
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            ElevatedButton.icon(
-              onPressed: onPressed,
-              icon: const Icon(
-                Icons.refresh,
-              ),
-              label: Text(buttonText),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center),
+              if (actionLabel != null && onPressed != null) ...[
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: onPressed,
+                  icon: const Icon(Icons.refresh),
+                  label: Text(actionLabel!),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
