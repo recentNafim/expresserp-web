@@ -355,6 +355,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   final TextEditingController _productSearchController =
   TextEditingController();
 
+  final TextEditingController _byProductSearchController =
+  TextEditingController();
+
   // ============================================================
   // ORGANIZATION + ORGANIZATION-WISE ITEM STATE
   // ============================================================
@@ -391,6 +394,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
   List<BatchMaterial> _ingredients = [];
   List<BatchMaterial> _products = [];
+  List<BatchMaterial> _byProducts = [];
 
   // Ingredient page supports both the existing card view and a compact table.
   // View choice stays in this screen's State; data and save actions are shared.
@@ -458,6 +462,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
     _batchNoController.dispose();
     _ingredientSearchController.dispose();
     _productSearchController.dispose();
+    _byProductSearchController.dispose();
 
     super.dispose();
   }
@@ -470,7 +475,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         resizeToAvoidBottomInset:
         true,
@@ -1636,6 +1641,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
       _batchData = null;
       _ingredients = [];
       _products = [];
+      _byProducts = [];
       _errorMessage = null;
 
       _organizationItems = [];
@@ -2459,6 +2465,12 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
       )
           .toList();
 
+      // By Products are returned by the same MATERIAL GET response.
+      final List<BatchMaterial> byProducts =
+      allMaterials
+          .where((item) => item.lineType == 2)
+          .toList();
+
       if (!mounted) {
         return;
       }
@@ -2468,6 +2480,7 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 
         _ingredients = ingredients;
         _products = products;
+        _byProducts = byProducts;
 
         _isLoading = false;
         _errorMessage = null;
@@ -2479,6 +2492,9 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 
       log(
         'Products: ${products.length}',
+      );
+      log(
+        'By Products: ${byProducts.length}',
       );
     } catch (e, stackTrace) {
       log(
@@ -2498,6 +2514,7 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 
         _ingredients = [];
         _products = [];
+        _byProducts = [];
 
         _errorMessage = e
             .toString()
@@ -5142,6 +5159,10 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
           Colors.white,
           child:
           TabBar(
+            // Three tabs do not fit reliably on narrow mobile screens.
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
             labelColor:
             _primaryColor,
 
@@ -5178,6 +5199,7 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
               Tab(
                 child:
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment:
                   MainAxisAlignment
                       .center,
@@ -5194,16 +5216,13 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
                       6,
                     ),
 
-                    Flexible(
-                      child:
-                      Text(
-                        'Ingredients (${_ingredients.length})',
-                        maxLines:
-                        1,
-                        overflow:
-                        TextOverflow
-                            .ellipsis,
-                      ),
+                    Text(
+                      'Ingredients (${_ingredients.length})',
+                      maxLines:
+                      1,
+                      overflow:
+                      TextOverflow
+                          .ellipsis,
                     ),
                   ],
                 ),
@@ -5216,6 +5235,7 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
               Tab(
                 child:
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment:
                   MainAxisAlignment
                       .center,
@@ -5232,17 +5252,29 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
                       6,
                     ),
 
-                    Flexible(
-                      child:
-                      Text(
-                        'Products (${_products.length})',
-                        maxLines:
-                        1,
-                        overflow:
-                        TextOverflow
-                            .ellipsis,
-                      ),
+                    Text(
+                      'Products (${_products.length})',
+                      maxLines:
+                      1,
+                      overflow:
+                      TextOverflow
+                          .ellipsis,
                     ),
+                  ],
+                ),
+              ),
+
+              // ================================================
+              // BY PRODUCT (line_type = 2)
+              // ================================================
+              Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.layers_outlined, size: 18),
+                    const SizedBox(width: 6),
+                    Text('By Product (${_byProducts.length})'),
                   ],
                 ),
               ),
@@ -5282,6 +5314,7 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
       children: [
         _buildIngredientList(),
         _buildProductList(),
+        _buildByProductList(),
       ],
     );
   }
@@ -6259,13 +6292,85 @@ extension _OpmC36ProductViewExtension on _OpmC36BodyState {
 }
 
 // ============================================================================
+// By Product tab (line_type = 2). Uses the existing material card in view-only
+// mode, so it cannot trigger Ingredient/Product editing or pending-save actions.
+// ============================================================================
+extension _OpmC36ByProductViewExtension on _OpmC36BodyState {
+  Widget _buildByProductList() {
+    final String query = _byProductSearchController.text.trim().toLowerCase();
+    final List<BatchMaterial> filtered = _byProducts.where((item) {
+      if (query.isEmpty) return true;
+      return item.itemCode.toLowerCase().contains(query) ||
+          item.itemDescription.toLowerCase().contains(query) ||
+          (item.lineNo?.toString().contains(query) ?? false);
+    }).toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: SizedBox(
+            height: 46,
+            child: TextField(
+              controller: _byProductSearchController,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Search By Product',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _refreshBatchData,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 30),
+              itemCount: filtered.isEmpty ? 1 : filtered.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 9),
+              itemBuilder: (context, index) {
+                if (filtered.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 90),
+                    child: Center(
+                      child: Text(
+                        _byProducts.isEmpty
+                            ? 'No By Product found'
+                            : 'No matching By Product found',
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                    ),
+                  );
+                }
+                return _buildMaterialCard(
+                  filtered[index],
+                  index,
+                  readOnly: true,
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
 // Inlined from opm_c_36_view_cards.dart
 // ============================================================================
 extension _OpmC36CardViewExtension on _OpmC36BodyState {
   Widget _buildMaterialCard(
       BatchMaterial item,
-      int index,
-      ) {
+      int index, {
+        bool readOnly = false,
+      }) {
     final bool isIngredient =
         item.lineType == -1;
 
@@ -6339,7 +6444,7 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
 
       child:
       InkWell(
-        onTap: !_isSubmitting
+        onTap: !readOnly && !_isSubmitting
             ? () {
           _editQuantity(
             item,
@@ -6573,7 +6678,7 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
               // UNDO PRODUCT CHANGE
               // ==================================================
 
-              if (productChange != null) ...[
+              if (!readOnly && productChange != null) ...[
                 const SizedBox(
                   height: 5,
                 ),
