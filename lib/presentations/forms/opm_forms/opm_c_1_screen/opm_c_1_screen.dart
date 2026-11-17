@@ -1,440 +1,18 @@
-// import 'package:flutter/material.dart';
-// import 'package:flutter_bloc/flutter_bloc.dart';
-// import 'package:pran_rfl_erp/app_data/models/prod_basic_data_response.dart';
-// import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
-// import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
-// import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
-// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/user_machine_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/prod_qr_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/prod_qr_info_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/bloc/temp_batch_data_bloc.dart';
-// import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_1_screen/widgets/prod_table_widget.dart';
-// import 'package:syncfusion_flutter_datagrid/datagrid.dart';
-//
-// class OpmC1Screen extends StatelessWidget {
-//   const OpmC1Screen({super.key, required this.fromName});
-//   static const String routeName = "OPM-C-1-SCREEN";
-//   static const String routePath = "/OPM-C-1-SCREEN";
-//
-//   final String fromName;
-//   @override
-//   Widget build(BuildContext context) {
-//     return MultiBlocProvider(
-//       providers: [
-//         BlocProvider(create: (context) => ProdQrBloc()),
-//         BlocProvider(create: (context) => ProdQrInfoBloc(getService())),
-//         BlocProvider(create: (context) => TempBatchDataBloc(getService())),
-//         BlocProvider(create: (context) => UserMachineBloc(getService())),
-//       ],
-//       child: ProductionScreenBody(fromName: fromName),
-//     );
-//   }
-// }
-//
-// class ProductionScreenBody extends StatefulWidget {
-//   const ProductionScreenBody({super.key, required this.fromName});
-//   final String fromName;
-//   @override
-//   State<ProductionScreenBody> createState() => _ProductionScreenBodyState();
-// }
-//
-// class _ProductionScreenBodyState extends State<ProductionScreenBody> {
-//   TextEditingController quantityTextController = TextEditingController();
-//   FocusNode quantityFocusNode = FocusNode();
-//   TextEditingController goodQtyTextController = TextEditingController();
-//   FocusNode goodQtyFocusNode = FocusNode();
-//   TextEditingController badQtyTextController = TextEditingController();
-//   FocusNode badQtyFocusNode = FocusNode();
-//   TextEditingController dropDownTextController = TextEditingController();
-//
-//   final String _locatorId = "";
-//   final String _itemId = "";
-//   UserInfoModel? loggedUser;
-//   UserMachine? selectedMachine;
-//   List<UserMachine> userMachineList = [];
-//   GlobalKey<FormState> fromkey = GlobalKey();
-//
-//   @override
-//   void initState() {
-//     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-//     context.read<UserMachineBloc>().add(
-//       UserMachineGet(userId: loggedUser!.userId),
-//     );
-//     context.read<TempBatchDataBloc>().add(
-//       TempBatchDataGet(userId: loggedUser!.userId),
-//     );
-//     super.initState();
-//   }
-//
-//   @override
-//   void dispose() {
-//     quantityTextController.dispose();
-//     goodQtyTextController.dispose();
-//     badQtyTextController.dispose();
-//     quantityFocusNode.dispose();
-//     goodQtyFocusNode.dispose();
-//     badQtyFocusNode.dispose();
-//     dropDownTextController.dispose();
-//     super.dispose();
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       resizeToAvoidBottomInset: false,
-//       appBar: CommonAppBar(appBartitle: 'opm1'+widget.fromName),
-//       body: SingleChildScrollView(
-//         child: Container(
-//           padding: const EdgeInsets.symmetric(horizontal: 15),
-//           child: Column(
-//             children: [
-//               // const SizedBox(
-//               //   height: 5,
-//               // ),
-//               // const UserDetailsWidget(),
-//               const SizedBox(height: 15),
-//               // BlocListener<ProdQrBloc, ProdQrState>(
-//               //   listener: (context, state) {
-//               //     if (state is ProdQrError) {
-//               //       ScaffoldMessenger.of(context).showSnackBar(
-//               //         const SnackBar(
-//               //           content: Text(
-//               //             "Unable to get locator Id",
-//               //           ),
-//               //           backgroundColor: Colors.red,
-//               //         ),
-//               //       );
-//               //     }
-//               //   },
-//               //   child: ReadQrWidget(
-//               //     qrType: "Scan QR",
-//               //     onPressed: () async {
-//               //       var data = await buildScanner(context, controller);
-//               //       if (context.mounted) {
-//               //         context.read<ProdQrBloc>().add(
-//               //               ProdQrDataGet(
-//               //                 qrData: data,
-//               //               ),
-//               //             );
-//               //       }
-//               //     },
-//               //   ),
-//               // ),
-//               // BlocBuilder<ProdQrBloc, ProdQrState>(
-//               //   buildWhen: (previous, current) => previous != current,
-//               //   builder: (context, state) {
-//               //     if (state is ProdQrLoaded) {
-//               //       _locatorId = state.batchId;
-//               //       _itemId = state.itemId;
-//               //       return Container(
-//               //         padding: const EdgeInsets.all(8.0),
-//               //         decoration: BoxDecoration(
-//               //             color: appTheme.primary.withOpacity(
-//               //               0.5,
-//               //             ),
-//               //             borderRadius: BorderRadius.circular(5)),
-//               //         child: Column(
-//               //           children: [
-//               //             Row(
-//               //               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-//               //               children: [
-//               //                 Text(
-//               //                   "Batch Id",
-//               //                   style: textTheme.bodyMedium,
-//               //                 ),
-//               //                 const SizedBox(
-//               //                   width: 10,
-//               //                 ),
-//               //                 Text(
-//               //                   state.batchId,
-//               //                   style: textTheme.bodyMedium,
-//               //                 )
-//               //               ],
-//               //             ),
-//               //             Row(
-//               //               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-//               //               children: [
-//               //                 Text(
-//               //                   "Item Id",
-//               //                   style: textTheme.bodyMedium,
-//               //                 ),
-//               //                 const SizedBox(
-//               //                   width: 10,
-//               //                 ),
-//               //                 Text(
-//               //                   state.itemId,
-//               //                   style: textTheme.bodyMedium,
-//               //                 )
-//               //               ],
-//               //             ),
-//               //           ],
-//               //         ),
-//               //       );
-//               //     }
-//               //     return Container();
-//               //   },
-//               // ),
-//               // const SizedBox(
-//               //   height: 10,
-//               // ),
-//               // Form(
-//               //   key: fromkey,
-//               //   child: Column(
-//               //     children: [
-//               //       const SizedBox(
-//               //         height: 10,
-//               //       ),
-//               //       CommonLableWthTextField(
-//               //         lableName: "Good Qty",
-//               //         focusNode: goodQtyFocusNode,
-//               //         textController: goodQtyTextController,
-//               //         keyboardType: TextInputType.phone,
-//               //         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-//               //         onChanged: (value) {
-//               //           var goodQty = value.isEmpty ? 0 : int.parse(value);
-//               //           badQtyTextController.text = "0";
-//               //           var badQty = badQtyTextController.text.isEmpty
-//               //               ? 0
-//               //               : int.parse(badQtyTextController.text);
-//               //           quantityTextController.text =
-//               //               (goodQty + badQty).toString();
-//               //         },
-//               //         validator: (value) {
-//               //           if (value == null || value.isEmpty) {
-//               //             return "Please Enter Good Quantity";
-//               //           }
-//               //           if (int.parse(value) <= 0) {
-//               //             return "Can't Be Zero";
-//               //           }
-//               //           return null;
-//               //         },
-//               //       ),
-//               //       const SizedBox(
-//               //         height: 10,
-//               //       ),
-//               //       CommonLableWthTextField(
-//               //         lableName: "Bad Qty",
-//               //         focusNode: badQtyFocusNode,
-//               //         textController: badQtyTextController,
-//               //         keyboardType: TextInputType.phone,
-//               //         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-//               //         validator: (value) {
-//               //           if (value == null || value.isEmpty) {
-//               //             return "Please Enter Bad Quantity";
-//               //           }
-//
-//               //           return null;
-//               //         },
-//               //         onChanged: (value) {
-//               //           var badQty = value.isEmpty ? 0 : int.parse(value);
-//               //           var goodQty = goodQtyTextController.text.isEmpty
-//               //               ? 0
-//               //               : int.parse(goodQtyTextController.text);
-//               //           quantityTextController.text =
-//               //               (goodQty + badQty).toString();
-//               //         },
-//               //       ),
-//               //       const SizedBox(
-//               //         height: 20,
-//               //       ),
-//               //       CommonLableWthTextField(
-//               //         lableName: "Quantity",
-//               //         readOnly: true,
-//               //         focusNode: quantityFocusNode,
-//               //         textController: quantityTextController,
-//               //         keyboardType: TextInputType.phone,
-//               //         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-//               //         validator: (value) {
-//               //           if (value == null || value.isEmpty) {
-//               //             return "Please Enter Quantity";
-//               //           }
-//               //           return null;
-//               //         },
-//               //         onChanged: (value) {},
-//               //       ),
-//               //       const SizedBox(
-//               //         height: 10,
-//               //       ),
-//               //       Row(
-//               //         mainAxisSize: MainAxisSize.max,
-//               //         children: [
-//               //           Expanded(
-//               //             child: BlocBuilder<UserMachineBloc, UserMachineState>(
-//               //               builder: (context, state) {
-//               //                 if (state is UserMachineLoaded) {
-//               //                   selectedMachine = state.selectedmachine;
-//               //                   userMachineList = state.userMachineList;
-//               //                 }
-//               //                 return CommonDropDownMenuWidget(
-//               //                   enabled: userMachineList.isNotEmpty,
-//               //                   hintText: "Select Machine",
-//               //                   controller: dropDownTextController,
-//               //                   dropdownMenuEntries: userMachineList,
-//               //                   onSelected: (value) {
-//               // FocusScope.of(context).unfocus();
-//               //  FocusManager.instance.primaryFocus?.unfocus();
-//               //                     context
-//               //                         .read<UserMachineBloc>()
-//               //                         .add(MachineSelected(selectedLov: value));
-//               //                     FocusManager.instance.primaryFocus?.unfocus();
-//               //                   },
-//               //                 );
-//               //               },
-//               //             ),
-//               //           ),
-//               //           const SizedBox(
-//               //             width: 40,
-//               //           ),
-//               //           BlocConsumer<ProdQrInfoBloc, ProdQrInfoState>(
-//               //             listener: (context, state) {
-//               //               if (state is ProdQrInfoSuccess) {
-//               //                 quantityTextController.clear();
-//               //                 goodQtyTextController.clear();
-//               //                 badQtyTextController.clear();
-//               //                 context.read<ProdQrBloc>().add(ProdQrDataReset());
-//               //                 ScaffoldMessenger.of(context).showSnackBar(
-//               //                   SnackBar(
-//               //                     content: const Text(
-//               //                       "Successfully Added..",
-//               //                     ),
-//               //                     backgroundColor: appTheme.primary,
-//               //                   ),
-//               //                 );
-//               //                 context.read<TempBatchDataBloc>().add(
-//               //                       TempBatchDataGet(
-//               //                         userId: loggedUser!.userId,
-//               //                       ),
-//               //                     );
-//               //               }
-//               //               if (state is ProdQrInfoError) {
-//               //                 ScaffoldMessenger.of(context).showSnackBar(
-//               //                   SnackBar(
-//               //                     content: Text(
-//               //                       state.error.toString(),
-//               //                     ),
-//               //                     backgroundColor: Colors.red,
-//               //                   ),
-//               //                 );
-//               //               }
-//               //             },
-//               //             builder: (context, state) {
-//               //               if (state is ProdQrInfoSuccess) {}
-//               //               return ElevatedButton(
-//               //                 onPressed: () {
-//               //                   if (fromkey.currentState!.validate()) {
-//               //                     if (int.parse(quantityTextController.text) !=
-//               //                         int.parse(goodQtyTextController.text) +
-//               //                             int.parse(
-//               //                                 badQtyTextController.text)) {
-//               //                       ScaffoldMessenger.of(context).showSnackBar(
-//               //                         const SnackBar(
-//               //                           content: Text(
-//               //                             "Quantity Mismatch",
-//               //                           ),
-//               //                           backgroundColor: Colors.red,
-//               //                         ),
-//               //                       );
-//               //                       return;
-//               //                     }
-//               //                     if (selectedMachine == null) {
-//               //                       ScaffoldMessenger.of(context).showSnackBar(
-//               //                         const SnackBar(
-//               //                           content: Text(
-//               //                             "Please Select Machine",
-//               //                           ),
-//               //                           backgroundColor: Colors.red,
-//               //                         ),
-//               //                       );
-//               //                       return;
-//               //                     }
-//               //                     if (_itemId.isEmpty || _locatorId.isEmpty) {
-//               //                       ScaffoldMessenger.of(context).showSnackBar(
-//               //                         const SnackBar(
-//               //                           content: Text(
-//               //                             "Please Scan QR Code",
-//               //                           ),
-//               //                           backgroundColor: Colors.red,
-//               //                         ),
-//               //                       );
-//               //                       return;
-//               //                     }
-//
-//               //                     context.read<ProdQrInfoBloc>().add(
-//               //                           ProdQrInfoSend(
-//               //                             itemId: _itemId,
-//               //                             batchId: _locatorId,
-//               //                             qty: quantityTextController.text,
-//               //                             goodQty: goodQtyTextController.text,
-//               //                             badQty: badQtyTextController.text,
-//               //                             machine:
-//               //                                 selectedMachine?.machineName ??
-//               //                                     "",
-//               //                           ),
-//               //                         );
-//               //                   }
-//               //                 },
-//               //                 child: Text(
-//               //                   state is ProdQrInfoLoading ? "Saving" : "Save",
-//               //                   style: textTheme.bodyMedium!.copyWith(
-//               //                     color: appTheme.white,
-//               //                   ),
-//               //                 ),
-//               //               );
-//               //             },
-//               //           ),
-//               //         ],
-//               //       ),
-//               //     ],
-//               //   ),
-//               // ),
-//               const SizedBox(height: 10),
-//               BlocBuilder<TempBatchDataBloc, TempBatchDataState>(
-//                 builder: (context, state) {
-//                   if (state is TempBatchDataLoading) {
-//                     return const Center(child: CircularProgressIndicator());
-//                   }
-//                   if (state is TempBatchDataSuccess) {
-//                     var tempBatchDataSource = TempBatchDataSource(
-//                       tempBatchData: state.tempBatchDataList,
-//                     );
-//                     tempBatchDataSource.addColumnGroup(
-//                       ColumnGroup(name: "Organization", sortGroupRows: false),
-//                     );
-//                     return SizedBox(
-//                       height: MediaQuery.of(context).size.height * 0.6,
-//                       child: ProdTableWidget(source: tempBatchDataSource),
-//                     );
-//                   }
-//                   return Container();
-//                 },
-//               ),
-//               const SizedBox(height: 10),
-//             ],
-//           ),
-//         ),
-//       ),
-//       bottomSheet: const UserDetailsWidget(),
-//     );
-//   }
-// }
-
-
-
-
-
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:pran_rfl_erp/config/app_config.dart';
+import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
+import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
 
-/// OPM-C-1: Organization-wise Batch Status only.
-/// Production Data and its Blocs have intentionally been removed.
+
 class OpmC1Screen extends StatelessWidget {
   const OpmC1Screen({
     super.key,
@@ -448,11 +26,14 @@ class OpmC1Screen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ProductionScreenBody(fromName: fromName);
+    // Use the same logged-in user's permitted organizations as other ERP pages.
+    return BlocProvider<UserOrgBloc>(
+      create: (_) => UserOrgBloc(getService()),
+      child: ProductionScreenBody(fromName: fromName),
+    );
   }
 }
 
-/// Keeps the existing public widget name for compatibility with other screens.
 class ProductionScreenBody extends StatelessWidget {
   const ProductionScreenBody({
     super.key,
@@ -484,8 +65,6 @@ class ProductionScreenBody extends StatelessWidget {
   }
 }
 
-/// Org-wise Batch Status GET API panel.
-/// Uses the e501 URL supplied for this implementation.
 class _OrgBatchStatusPanel extends StatefulWidget {
   const _OrgBatchStatusPanel();
 
@@ -494,13 +73,29 @@ class _OrgBatchStatusPanel extends StatefulWidget {
 }
 
 class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
-  // If the app selects its environment dynamically, replace this constant
-  // with the existing AppConfig base URL. This is the URL you supplied.
-  static const String _apiUrl =
-      'https://e501.sihirbox.com:8071/ords/rpro/batch/batch_status';
 
-  final TextEditingController _orgController = TextEditingController();
+  // Resolve the currently selected company's URL at request time.
+  // This uses the same AppConfig registered by DIContainer.
+  Uri _batchStatusUri(String orgId) {
+    final baseUrl = getService<AppConfig>()
+        .baseUrl
+        .trim()
+        .replaceFirst(RegExp(r'/+$'), '');
+
+    if (baseUrl.isEmpty) {
+      throw StateError('Company base URL is not configured.');
+    }
+
+    return Uri.parse('$baseUrl/ords/rpro/batch/batch_status').replace(
+      queryParameters: <String, String>{
+        'p_organization_id': orgId,
+      },
+    );
+  }
+
   final TextEditingController _searchController = TextEditingController();
+  String? _selectedOrgId;
+  String? _orgAccessError;
 
   bool _isLoading = false;
   String? _error;
@@ -512,20 +107,40 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
   String _statusFilter = 'all';
 
   @override
+  void initState() {
+    super.initState();
+    final user = context.read<LoggedUserInfoCubit>().state.userInfoModel;
+    if (user == null || user.userId.trim().isEmpty) {
+      _orgAccessError = 'Unable to identify the logged-in user.';
+    } else {
+      context.read<UserOrgBloc>().add(
+        UserOrgGet(userId: user.userId, orgType: 'prod'),
+      );
+    }
+  }
+
+  void _reloadOrganizations() {
+    final user = context.read<LoggedUserInfoCubit>().state.userInfoModel;
+    if (user == null || user.userId.trim().isEmpty) return;
+    context.read<UserOrgBloc>().add(
+      UserOrgGet(userId: user.userId, orgType: 'prod'),
+    );
+  }
+
+  @override
   void dispose() {
     _requestId++;
-    _orgController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadBatchStatus() async {
-    final orgId = _orgController.text.trim();
+    final orgId = _selectedOrgId?.trim() ?? '';
     final parsed = int.tryParse(orgId);
 
     if (parsed == null || parsed <= 0) {
       setState(() {
-        _error = 'Please enter a valid Organization ID.';
+        _error = 'Please select a valid organization.';
         _loadedOrgId = null;
         _batches = <_BatchRecord>[];
         _summary = const _BatchSummary();
@@ -546,11 +161,7 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
     });
 
     try {
-      final uri = Uri.parse(_apiUrl).replace(
-        queryParameters: <String, String>{
-          'p_organization_id': orgId,
-        },
-      );
+      final uri = _batchStatusUri(orgId);
 
       final response = await http.get(
         uri,
@@ -662,42 +273,103 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
   }
 
   Widget _organizationInput() {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: _orgController,
-            enabled: !_isLoading,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              labelText: 'Organization ID',
-              hintText: 'e.g. 383',
-              prefixIcon: const Icon(Icons.business_outlined),
-              isDense: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
+    return BlocBuilder<UserOrgBloc, UserOrgState>(
+      builder: (context, orgState) {
+        final loaded = orgState is UserOrgSuccess;
+        final organizations = loaded
+            ? orgState.userOrg.where((org) =>
+        org.organizationId != null && org.organizationId! > 0).toList()
+            : <UserOrg>[];
+
+        // The server can occasionally return duplicate organization entries.
+        final uniqueOrgs = <String, UserOrg>{};
+        for (final org in organizations) {
+          uniqueOrgs.putIfAbsent(org.organizationId.toString(), () => org);
+        }
+        final selected = uniqueOrgs.containsKey(_selectedOrgId)
+            ? _selectedOrgId
+            : null;
+
+        String displayOrg(UserOrg org) {
+          final code = (org.organizationCode ?? '').trim();
+          final name = (org.organizationName ?? '').trim();
+          final label = <String>[
+            if (code.isNotEmpty) code,
+            if (name.isNotEmpty) name,
+          ].join(' - ');
+          return label.isEmpty
+              ? 'Organization ${org.organizationId}'
+              : '$label (${org.organizationId})';
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              // Key allows Flutter to reset the field if access rights change.
+              key: ValueKey<String>('org-${selected ?? "none"}'),
+              initialValue: selected,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Organization',
+                prefixIcon: const Icon(Icons.business_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                isDense: true,
               ),
+              hint: Text(orgState is UserOrgLoading
+                  ? 'Loading organizations...'
+                  : 'Select organization'),
+              items: uniqueOrgs.entries.map((entry) {
+                return DropdownMenuItem<String>(
+                  value: entry.key,
+                  child: Text(
+                    displayOrg(entry.value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(growable: false),
+              onChanged: loaded && uniqueOrgs.isNotEmpty
+                  ? (orgId) {
+                if (orgId == null || orgId == _selectedOrgId) return;
+                FocusScope.of(context).unfocus();
+                setState(() => _selectedOrgId = orgId);
+                // No Get / Search button: load immediately after selection.
+                _loadBatchStatus();
+              }
+                  : null,
             ),
-            onSubmitted: (_) => _loadBatchStatus(),
-          ),
-        ),
-        const SizedBox(width: 8),
-        FilledButton.icon(
-          onPressed: _isLoading ? null : _loadBatchStatus,
-          icon: const Icon(Icons.search),
-          label: const Text('Get'),
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
-          ),
-        ),
-        IconButton(
-          tooltip: 'Refresh batch status',
-          onPressed: _isLoading ? null : _loadBatchStatus,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
+            if (orgState is UserOrgLoading) ...[
+              const SizedBox(height: 5),
+              const LinearProgressIndicator(minHeight: 2),
+            ],
+            if (orgState is UserOrgError || _orgAccessError != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _orgAccessError ??
+                          'Could not load organizations: ${orgState is UserOrgError ? orgState.error : ''}',
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ),
+                  if (_orgAccessError == null)
+                    TextButton(
+                      onPressed: _reloadOrganizations,
+                      child: const Text('Retry'),
+                    ),
+                ],
+              ),
+            ] else if (loaded && uniqueOrgs.isEmpty) ...[
+              const SizedBox(height: 6),
+              const Text('No organizations are available for this user.'),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -720,7 +392,7 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
       return const _StatusMessage(
         icon: Icons.inventory_2_outlined,
         title: 'Batch Status',
-        message: 'Enter an Organization ID and tap Get to view all batches.',
+        message: 'Select an organization above to load its batches automatically.',
       );
     }
 
@@ -739,22 +411,6 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Organization $_loadedOrgId',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            Text(
-              'Total: ${_summary.total}',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ],
-        ),
         const SizedBox(height: 8),
         SizedBox(
           height: 42,
@@ -793,12 +449,8 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
             ),
           ),
         ),
-        const SizedBox(height: 7),
-        Text(
-          'Showing ${visible.length} of ${_batches.length} batches',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 5),
+
+        const SizedBox(height: 8),
         Expanded(
           child: visible.isEmpty
               ? const Center(child: Text('No batches match your filter.'))
@@ -857,53 +509,195 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
         borderRadius: BorderRadius.circular(10),
         onTap: () => _showDetails(batch),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      batch.batchNo,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Batch: ${batch.batchNo}",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'ID: ${batch.batchId}  •  '
-                          'Start: ${_shortDate(batch.actualStartDate.isNotEmpty ? batch.actualStartDate : batch.planStartDate)}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.10),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  batch.statusName,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w700,
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_right, size: 18),
+                ],
               ),
-              const SizedBox(width: 3),
-              const Icon(Icons.chevron_right, size: 18),
+              const SizedBox(height: 13),
+              _batchProgress(batch),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Parcel-tracking style, representing the current batch lifecycle stage.
+  /// The API supplies a current status, not a full timestamped event history.
+  Widget _batchProgress(_BatchRecord batch) {
+    final scheme = Theme.of(context).colorScheme;
+    const stepNames = <String>['Pending', 'WIP', 'Completed', 'Closed'];
+    final currentIndex = batch.statusCode >= 1 && batch.statusCode <= 4
+        ? batch.statusCode - 1
+        : -1;
+
+    // Cancellation and special statuses are NOT ordinary forward progress.
+    if (currentIndex < 0) {
+      final warningColor = _statusColor(batch.statusCode, scheme);
+      return Row(
+        children: [
+          Icon(
+            batch.statusCode == -1 ? Icons.cancel_outlined : Icons.info_outline,
+            color: warningColor,
+            size: 18,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              batch.statusCode == -1
+                  ? 'Batch cancelled — normal progress stopped'
+                  : 'Current status: ${batch.statusName}',
+              style: TextStyle(
+                color: warningColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final currentColor = _statusColor(batch.statusCode, scheme);
+    final completedColor = Colors.green.shade700;
+    final inactiveColor = scheme.outlineVariant;
+
+    // The connector is continuous from the centre of the first circle to
+    // the centre of the last circle.  The coloured part ends at the
+    // currently reached step, just like a parcel-delivery tracker.
+    return Column(
+      children: [
+        SizedBox(
+          height: 28,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stepWidth = constraints.maxWidth / stepNames.length;
+              final connectorStart = stepWidth / 2;
+              final connectorLength =
+              (constraints.maxWidth - stepWidth)
+                  .clamp(0.0, double.infinity)
+                  .toDouble();
+              final completedLength = connectorLength *
+                  (currentIndex / (stepNames.length - 1));
+
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Unreached part: thin grey connector across all steps.
+                  Positioned(
+                    top: 12,
+                    left: connectorStart,
+                    right: connectorStart,
+                    child: Container(
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: inactiveColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  // Reached part: solid green connector up to current node.
+                  Positioned(
+                    top: 12,
+                    left: connectorStart,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeInOut,
+                      width: completedLength,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: completedColor,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  // Circles render in front of the connector.
+                  Row(
+                    children: List<Widget>.generate(stepNames.length, (index) {
+                      final isDone = index < currentIndex;
+                      final isCurrent = index == currentIndex;
+                      final nodeColor = isDone
+                          ? completedColor
+                          : isCurrent
+                          ? currentColor
+                          : inactiveColor;
+                      return Expanded(
+                        child: Center(
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: isDone || isCurrent
+                                  ? nodeColor
+                                  : scheme.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: nodeColor, width: 2),
+                            ),
+                            child: isDone
+                                ? const Icon(Icons.check,
+                                size: 16, color: Colors.white)
+                                : isCurrent
+                                ? const Icon(Icons.circle,
+                                size: 9, color: Colors.white)
+                                : null,
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: List<Widget>.generate(stepNames.length, (index) {
+            final reached = index <= currentIndex;
+            return Expanded(
+              child: Text(
+                stepNames[index],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: index == currentIndex
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: index == currentIndex
+                      ? currentColor
+                      : reached
+                      ? completedColor
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            );
+          }),
+        ),
+      ],
     );
   }
 
@@ -930,6 +724,8 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
+                _batchProgress(batch),
+                const Divider(height: 24),
                 _detailRow('Batch ID', batch.batchId),
                 _detailRow('Organization ID', batch.organizationId),
                 _detailRow('Batch Status',
@@ -1146,3 +942,5 @@ class _StatusMessage extends StatelessWidget {
     );
   }
 }
+
+

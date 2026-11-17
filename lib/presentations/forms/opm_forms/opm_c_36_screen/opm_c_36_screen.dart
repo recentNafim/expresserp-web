@@ -1,259 +1,3 @@
-// import 'dart:convert';
-// import 'dart:developer';
-//
-// import 'package:flutter/material.dart';
-// import 'package:flutter_bloc/flutter_bloc.dart';
-// import 'package:http/http.dart' as http;
-//
-// import 'package:pran_rfl_erp/app_dependency/di_container.dart';
-// import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
-// import 'package:pran_rfl_erp/config/app_config.dart';
-// import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-//
-// part 'opm_c_36_core.dart';
-// part 'opm_c_36_data.dart';
-// part 'opm_c_36_pickers.dart';
-// part 'opm_c_36_batch_actions.dart';
-// part 'opm_c_36_ingredient_actions.dart';
-// part 'opm_c_36_product_actions.dart';
-// part 'opm_c_36_submit_actions.dart';
-// part 'opm_c_36_view_shell.dart';
-// part 'opm_c_36_view_ingredients.dart';
-// part 'opm_c_36_view_products.dart';
-// part 'opm_c_36_view_cards.dart';
-// part 'opm_c_36_view_states.dart';
-// part 'opm_c_36_models.dart';
-//
-// const Color _primaryColor = Color(0xFF0D5CBD);
-//
-// class OpmC36Screen extends StatelessWidget {
-//   const OpmC36Screen({
-//     super.key,
-//     required this.fromName,
-//   });
-//
-//   static const String routeName = "OPM-C-36-SCREEN";
-//   static const String routePath = "/OPM-C-36-SCREEN";
-//
-//   final String fromName;
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return _OpmC36Body(
-//       fromName: fromName,
-//     );
-//   }
-// }
-//
-// class _OpmC36Body extends StatefulWidget {
-//   const _OpmC36Body({
-//     required this.fromName,
-//   });
-//
-//   final String fromName;
-//
-//   @override
-//   State<_OpmC36Body> createState() => _OpmC36BodyState();
-// }
-//
-// class _OpmC36BodyState extends State<_OpmC36Body> {
-//   late final AppConfig _config;
-//   late final String _baseUrl;
-//
-//   Uri _u(String path, {Map<String, dynamic>? query}) {
-//     final safePath = path.startsWith('/') ? path : '/$path';
-//     final uri = Uri.parse("$_baseUrl$safePath");
-//
-//     log('BASE URL: $_baseUrl');
-//     log('REQUEST URI: $uri');
-//
-//     if (query == null) {
-//       return uri;
-//     }
-//
-//     return uri.replace(
-//       queryParameters: query.map(
-//             (key, value) => MapEntry(key, value.toString()),
-//       ),
-//     );
-//   }
-//
-//   // ============================================================
-//   // SEARCH CONTROLLERS
-//   // ============================================================
-//
-//   final TextEditingController _organizationController =
-//   TextEditingController();
-//
-//   final TextEditingController _batchNoController =
-//   TextEditingController();
-//
-//   final TextEditingController _ingredientSearchController =
-//   TextEditingController();
-//
-//   final TextEditingController _productSearchController =
-//   TextEditingController();
-//
-//   // ============================================================
-//   // ORGANIZATION + ORGANIZATION-WISE ITEM STATE
-//   // ============================================================
-//
-//   List<_OrganizationOption> _organizationList = [];
-//   _OrganizationOption? _selectedOrganization;
-//   bool _isLoadingOrganizations = false;
-//   String? _organizationError;
-//
-//   List<_OrgItemOption> _organizationItems = [];
-//   bool _isLoadingItems = false;
-//   String? _itemError;
-//   int? _itemsForOrganizationId;
-//
-//   // ============================================================
-//   // PENDING BATCH STATE
-//   // ============================================================
-//
-//   List<String> _pendingBatchList = [];
-//   bool _isLoadingPendingBatches = false;
-//   String? _pendingBatchError;
-//   int? _batchesForOrganizationId;
-//
-//   // ============================================================
-//   // STATE
-//   // ============================================================
-//
-//   bool _isLoading = false;
-//   bool _isSubmitting = false;
-//
-//   String? _errorMessage;
-//
-//   Map<String, dynamic>? _batchData;
-//
-//   List<BatchMaterial> _ingredients = [];
-//   List<BatchMaterial> _products = [];
-//
-//   // ============================================================
-//   // PENDING ACTIONS
-//   // ============================================================
-//
-//   final List<Map<String, dynamic>> _pendingActions = [];
-//
-//   final Map<int, PendingIngredient> _pendingAddedIngredients = {};
-//
-//   final Map<int, List<ProductReplacement>> _pendingProductChanges = {};
-//
-//   String _userName = '';
-//
-//   bool get _hasBatchData => _batchData != null;
-//
-//   bool get _hasPendingChanges => _pendingActions.isNotEmpty;
-//
-//   int get _pendingChangeCount => _pendingActions.length;
-//
-//   // ============================================================
-//   // INIT
-//   // ============================================================
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//
-//     try {
-//       _config = getService<AppConfig>();
-//     } catch (_) {
-//       _config = AppConfigImplRfl.instance;
-//     }
-//
-//     _baseUrl = _config.baseUrl.replaceAll(RegExp(r'/$'), '');
-//     log('OPM-C-36 FINAL BASE URL FROM CONFIG: $_baseUrl');
-//
-//     _userName = _getLoggedUserId();
-//
-//     log('OPM-C-36 Logged User: $_userName');
-//
-//     WidgetsBinding.instance.addPostFrameCallback(
-//           (_) {
-//         if (mounted) {
-//           _fetchOrganizationList();
-//         }
-//       },
-//     );
-//   }
-//
-//   @override
-//   void dispose() {
-//     _organizationController.dispose();
-//     _batchNoController.dispose();
-//     _ingredientSearchController.dispose();
-//     _productSearchController.dispose();
-//
-//     super.dispose();
-//   }
-//
-//
-//   // ============================================================
-//   // BUILD
-//   // ============================================================
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return DefaultTabController(
-//       length: 2,
-//       child: Scaffold(
-//         resizeToAvoidBottomInset:
-//         true,
-//
-//         appBar:
-//         CommonAppBar(
-//           appBartitle:
-//           "opm36${widget.fromName}",
-//         ),
-//
-//         body:
-//         SafeArea(
-//           child:
-//           Column(
-//             children: [
-//               // ================================================
-//               // SEARCH
-//               // ================================================
-//
-//               _buildSearchSection(),
-//
-//               if (_isLoading)
-//                 const LinearProgressIndicator(),
-//
-//               // ================================================
-//               // TABS
-//               // ================================================
-//
-//               if (_hasBatchData)
-//                 _buildTabBar(),
-//
-//               // ================================================
-//               // LIST
-//               // ================================================
-//
-//               Expanded(
-//                 child:
-//                 _buildBody(),
-//               ),
-//             ],
-//           ),
-//         ),
-//
-//         // ======================================================
-//         // SAVE / DISCARD BAR
-//         // ======================================================
-//
-//         bottomNavigationBar:
-//         _hasPendingChanges
-//             ? _buildSaveBar()
-//             : null,
-//       ),
-//     );
-//   }
-// }
-
 
 import 'dart:convert';
 import 'dart:developer';
@@ -410,6 +154,9 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
   // Products added via ADD_PRODUCT are only staged locally until Save.
   final Map<int, PendingProduct> _pendingAddedProducts = {};
+
+  // By Products use their own drafts and line_type=2 server actions.
+  final Map<int, PendingProduct> _pendingAddedByProducts = {};
 
   final Map<int, List<ProductReplacement>> _pendingProductChanges = {};
 
@@ -839,8 +586,8 @@ extension _OpmC36CoreExtension on _OpmC36BodyState {
       ) {
     return _pendingActions.any(
           (action) =>
-      action['action'] ==
-          'UPDATE_PRODUCT' &&
+      (action['action'] == 'UPDATE_PRODUCT' ||
+          action['action'] == 'UPDATE_BYPRODUCT') &&
           _toInt(
             action[
             'material_detail_id'],
@@ -2594,9 +2341,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
   Future<void> _editQuantity(
       BatchMaterial item,
       ) async {
-    // Product uses the new UPDATE_PRODUCT contract because Cost Allocation
-    // must travel together with Plan Qty.
-    if (item.lineType == 1) {
+    // Both Products and By Products edit Plan Qty + Cost Allocation.
+    if (item.lineType == 1 || item.lineType == 2) {
       await _editProduct(item);
       return;
     }
@@ -2857,9 +2603,9 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                   crossAxisAlignment:
                   CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Edit Product',
-                      style: TextStyle(
+                    Text(
+                      item.lineType == 2 ? 'Edit By Product' : 'Edit Product',
+                      style: const TextStyle(
                         fontSize: 20,
                         fontWeight:
                         FontWeight.w700,
@@ -3010,8 +2756,10 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                           Colors.white,
                         ),
                         label:
-                        const Text(
-                          'Apply Product Change',
+                        Text(
+                          item.lineType == 2
+                              ? 'Apply By Product Change'
+                              : 'Apply Product Change',
                           style: TextStyle(
                             color:
                             Colors.white,
@@ -3119,7 +2867,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     required num newQty,
     required num newCostAlloc,
   }) {
-    // PRODUCT: permit Plan Qty above Current Stock. Keep basic quantity checks.
+    // Product and By Product: no Current Stock restriction.
+    final bool byProduct = item.lineType == 2;
     if (!newQty.isFinite || newQty < 0) {
       _showMessage('Enter valid Plan Quantity.');
       return;
@@ -3142,6 +2891,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                 '';
 
         if ((actionType == 'UPDATE_PRODUCT' ||
+            actionType == 'UPDATE_BYPRODUCT' ||
             actionType == 'UPDATE_QTY') &&
             _toInt(
               action['material_detail_id'],
@@ -3163,15 +2913,18 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     );
 
     _pendingActions.add({
-      'action': 'UPDATE_PRODUCT',
+      'action': byProduct ? 'UPDATE_BYPRODUCT' : 'UPDATE_PRODUCT',
+      if (byProduct) 'line_type': 2,
       'material_detail_id':
       materialDetailId,
       'plan_qty': newQty,
       'cost_alloc': newCostAlloc,
     });
 
+    final List<BatchMaterial> targetItems =
+    byProduct ? _byProducts : _products;
     final int productIndex =
-    _products.indexWhere(
+    targetItems.indexWhere(
           (element) =>
       element.materialDetailId ==
           materialDetailId,
@@ -3179,8 +2932,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
 
     setState(() {
       if (productIndex >= 0) {
-        _products[productIndex] =
-            _products[productIndex]
+        targetItems[productIndex] =
+            targetItems[productIndex]
                 .copyWith(
               planQty: newQty,
               costAlloc:
@@ -3529,7 +3282,10 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
   // ADD / EDIT PENDING PRODUCT
   // The existing organization's item picker and batch_update POST are reused.
   // ============================================================
-  Future<void> _showAddProductSheet({PendingProduct? editing}) async {
+  Future<void> _showAddProductSheet({
+    PendingProduct? editing,
+    bool byProduct = false,
+  }) async {
     if (_isSubmitting || !_hasBatchData) return;
 
     if (_selectedOrganization == null) {
@@ -3537,10 +3293,11 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
       return;
     }
 
-    // ADD_PRODUCT is allowed by the EBS package only for Pending batches.
+    // Existing ADD_PRODUCT flow permits new lines only for Pending batches.
+    // By Product uses its own server action, which must be supported by ORDS.
     final int? batchStatus = _toInt(_batchData?['batch_status']);
     if (batchStatus != null && batchStatus != 1) {
-      _showMessage('Product can only be added to a Pending Batch.');
+      _showMessage('${byProduct ? 'By Product' : 'Product'} can only be added to a Pending Batch.');
       return;
     }
 
@@ -3553,7 +3310,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
       text: editing == null ? '' : _formatNumber(editing.planQty),
     );
     final costController = TextEditingController(
-      text: editing == null ? '' : _formatNumber(editing.costAlloc),
+      text: editing == null ? (byProduct ? '0' : '') : _formatNumber(editing.costAlloc),
     );
     String? error;
 
@@ -3581,7 +3338,9 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        editing == null ? 'Add Product' : 'Edit Pending Product',
+                        editing == null
+                            ? (byProduct ? 'Add By Product' : 'Add Product')
+                            : (byProduct ? 'Edit Pending By Product' : 'Edit Pending Product'),
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -3597,7 +3356,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                       ),
                       const SizedBox(height: 18),
                       _buildSelectionField(
-                        labelText: 'Select Product',
+                        labelText: byProduct ? 'Select By Product' : 'Select Product',
                         hintText: '',
                         icon: Icons.inventory_2_outlined,
                         valueText: selectedItem?.label,
@@ -3606,7 +3365,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                             : 'Inventory Item ID: ${selectedItem!.inventoryItemId}',
                         onTap: () async {
                           final item = await _showItemPicker(
-                            title: 'Select Product',
+                            title: byProduct ? 'Select By Product' : 'Select Product',
                           );
                           if (item == null || !sheetContext.mounted) return;
                           setModalState(() {
@@ -3658,13 +3417,15 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                         keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
                         textInputAction: TextInputAction.done,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Cost Allocation',
                           hintText: 'Example: 0.3000',
                           helperText:
-                          'All existing and new products must total 1.0000.',
+                          byProduct
+                              ? 'By Product allocation is separate from Products.'
+                              : 'All existing and new products must total 1.0000.',
                           helperMaxLines: 2,
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
                         ),
                       ),
                       if (error != null) ...[
@@ -3692,15 +3453,21 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
 
                             String? validationError;
                             if (itemId == null) {
-                              validationError = 'Please select a Product Item.';
-                            } else if (_products.any(
-                                  (product) => product.inventoryItemId == itemId,
-                            )) {
-                              validationError =
-                              'This product already exists in the batch. Edit it instead.';
-                            } else if (_pendingAddedProducts.containsKey(itemId) &&
+                              validationError = byProduct
+                                  ? 'Please select a By Product Item.'
+                                  : 'Please select a Product Item.';
+                            } else if ((byProduct ? _byProducts : _products)
+                                .any((product) => product.inventoryItemId == itemId)) {
+                              validationError = byProduct
+                                  ? 'This By Product already exists in the batch. Edit it instead.'
+                                  : 'This product already exists in the batch. Edit it instead.';
+                            } else if ((byProduct
+                                ? _pendingAddedByProducts
+                                : _pendingAddedProducts).containsKey(itemId) &&
                                 itemId != editing?.inventoryItemId) {
-                              validationError = 'This product is already in Pending Products.';
+                              validationError = byProduct
+                                  ? 'This By Product is already pending.'
+                                  : 'This product is already in Pending Products.';
                             } else if (qty == null || !qty.isFinite || qty <= 0) {
                               validationError = 'Plan Qty must be greater than zero.';
                             } else if (uom.isEmpty) {
@@ -3731,7 +3498,9 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                           },
                           icon: const Icon(Icons.add, color: Colors.white),
                           label: Text(
-                            editing == null ? 'Add Product' : 'Update Product',
+                            editing == null
+                                ? (byProduct ? 'Add By Product' : 'Add Product')
+                                : (byProduct ? 'Update By Product' : 'Update Product'),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w600,
@@ -3756,27 +3525,33 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
     _setAddProductAction(
       result,
       previousItemId: editing?.inventoryItemId,
+      byProduct: byProduct,
     );
   }
 
   void _setAddProductAction(
       PendingProduct product, {
         int? previousItemId,
+        bool byProduct = false,
       }) {
+    final String actionType = byProduct ? 'ADD_BYPRODUCT' : 'ADD_PRODUCT';
+    final Map<int, PendingProduct> pending =
+    byProduct ? _pendingAddedByProducts : _pendingAddedProducts;
+
     setState(() {
-      // Replacing an edited draft must not leave the original ADD_PRODUCT.
       _pendingActions.removeWhere((action) {
-        if (action['action'] != 'ADD_PRODUCT') return false;
+        if (action['action'] != actionType) return false;
         final int? id = _toInt(action['inventory_item_id']);
         return id == product.inventoryItemId || id == previousItemId;
       });
       if (previousItemId != null &&
           previousItemId != product.inventoryItemId) {
-        _pendingAddedProducts.remove(previousItemId);
+        pending.remove(previousItemId);
       }
-      _pendingAddedProducts[product.inventoryItemId] = product;
+      pending[product.inventoryItemId] = product;
       _pendingActions.add({
-        'action': 'ADD_PRODUCT',
+        'action': actionType,
+        if (byProduct) 'line_type': 2,
         'inventory_item_id': product.inventoryItemId,
         'plan_qty': product.planQty,
         'uom': product.uom,
@@ -3785,13 +3560,18 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
     });
   }
 
-  void _removePendingProduct(int inventoryItemId) {
+  void _removePendingProduct(int inventoryItemId, {bool byProduct = false}) {
+    final String actionType = byProduct ? 'ADD_BYPRODUCT' : 'ADD_PRODUCT';
     setState(() {
       _pendingActions.removeWhere(
-            (action) => action['action'] == 'ADD_PRODUCT' &&
+            (action) => action['action'] == actionType &&
             _toInt(action['inventory_item_id']) == inventoryItemId,
       );
-      _pendingAddedProducts.remove(inventoryItemId);
+      if (byProduct) {
+        _pendingAddedByProducts.remove(inventoryItemId);
+      } else {
+        _pendingAddedProducts.remove(inventoryItemId);
+      }
     });
   }
 
@@ -4901,6 +4681,7 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
     _pendingAddedIngredients.clear();
 
     _pendingAddedProducts.clear();
+    _pendingAddedByProducts.clear();
 
     _pendingProductChanges.clear();
   }
@@ -4952,7 +4733,7 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
 
           content:
           const Text(
-            'All unsaved Ingredient and Product changes will be removed.',
+            'All unsaved Ingredient, Product and By Product changes will be removed.',
           ),
 
           actions: [
@@ -6292,8 +6073,8 @@ extension _OpmC36ProductViewExtension on _OpmC36BodyState {
 }
 
 // ============================================================================
-// By Product tab (line_type = 2). Uses the existing material card in view-only
-// mode, so it cannot trigger Ingredient/Product editing or pending-save actions.
+// By Product tab (line_type = 2). Uses editable material cards and
+// a separate queue of pending additions, isolated from regular Products.
 // ============================================================================
 extension _OpmC36ByProductViewExtension on _OpmC36BodyState {
   Widget _buildByProductList() {
@@ -6304,6 +6085,43 @@ extension _OpmC36ByProductViewExtension on _OpmC36BodyState {
           item.itemDescription.toLowerCase().contains(query) ||
           (item.lineNo?.toString().contains(query) ?? false);
     }).toList();
+    final List<PendingProduct> filteredPending =
+    _pendingAddedByProducts.values.where((item) {
+      if (query.isEmpty) return true;
+      return item.itemCode.toLowerCase().contains(query) ||
+          item.itemName.toLowerCase().contains(query) ||
+          item.inventoryItemId.toString().contains(query);
+    }).toList();
+
+    final List<Widget> cards = [];
+    if (filteredPending.isNotEmpty) {
+      cards.add(const Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text('Pending New By Products',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+      ));
+      for (final item in filteredPending) {
+        cards.add(_buildPendingProductCard(item, byProduct: true));
+        cards.add(const SizedBox(height: 9));
+      }
+    }
+    for (int i = 0; i < filtered.length; i++) {
+      cards.add(_buildMaterialCard(filtered[i], i));
+      cards.add(const SizedBox(height: 9));
+    }
+    if (cards.isEmpty) {
+      cards.add(Padding(
+        padding: const EdgeInsets.only(top: 90),
+        child: Center(
+          child: Text(
+            _byProducts.isEmpty && _pendingAddedByProducts.isEmpty
+                ? 'No By Product found'
+                : 'No matching By Product found',
+            style: TextStyle(color: Colors.grey.shade600),
+          ),
+        ),
+      ));
+    }
 
     return Column(
       children: [
@@ -6326,34 +6144,27 @@ extension _OpmC36ByProductViewExtension on _OpmC36BodyState {
             ),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: SizedBox(
+            height: 44,
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _showAddProductSheet(byProduct: true),
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('Add By Product'),
+            ),
+          ),
+        ),
         Expanded(
           child: RefreshIndicator(
             onRefresh: _refreshBatchData,
-            child: ListView.separated(
+            child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 30),
-              itemCount: filtered.isEmpty ? 1 : filtered.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 9),
-              itemBuilder: (context, index) {
-                if (filtered.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 90),
-                    child: Center(
-                      child: Text(
-                        _byProducts.isEmpty
-                            ? 'No By Product found'
-                            : 'No matching By Product found',
-                        style: TextStyle(color: Colors.grey.shade600),
-                      ),
-                    ),
-                  );
-                }
-                return _buildMaterialCard(
-                  filtered[index],
-                  index,
-                  readOnly: true,
-                );
-              },
+              children: cards,
             ),
           ),
         ),
@@ -6535,7 +6346,9 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                           ),
 
                           _buildPendingBadge(
-                            'Product Qty / Cost Allocation Edited',
+                            item.lineType == 2
+                                ? 'By Product Qty / Cost Allocation Edited'
+                                : 'Product Qty / Cost Allocation Edited',
                           ),
                         ],
 
@@ -6716,7 +6529,7 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
   // ============================================================
   // PENDING PRODUCT CARD - edit and undo before Save
   // ============================================================
-  Widget _buildPendingProductCard(PendingProduct item) {
+  Widget _buildPendingProductCard(PendingProduct item, {bool byProduct = false}) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -6747,17 +6560,23 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
             ),
           ),
           IconButton(
-            tooltip: 'Edit pending product',
+            tooltip: byProduct ? 'Edit pending By Product' : 'Edit pending product',
             onPressed: _isSubmitting
                 ? null
-                : () => _showAddProductSheet(editing: item),
+                : () => _showAddProductSheet(
+              editing: item,
+              byProduct: byProduct,
+            ),
             icon: const Icon(Icons.edit_outlined, color: _primaryColor),
           ),
           IconButton(
-            tooltip: 'Remove pending product',
+            tooltip: byProduct ? 'Remove pending By Product' : 'Remove pending product',
             onPressed: _isSubmitting
                 ? null
-                : () => _removePendingProduct(item.inventoryItemId),
+                : () => _removePendingProduct(
+              item.inventoryItemId,
+              byProduct: byProduct,
+            ),
             icon: const Icon(Icons.delete_outline, color: Colors.red),
           ),
         ],
