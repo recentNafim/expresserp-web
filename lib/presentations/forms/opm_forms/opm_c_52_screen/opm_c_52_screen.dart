@@ -70,7 +70,7 @@ class _OpmC52Organization {
   String toString() => description;
 }
 
-// Item model maps the OrgWiseStock itemStock response (including UOM).
+// Item model maps quality_management/item_management response (D, R, item_code, item_name, UOM).
 class _OpmC52Item {
   const _OpmC52Item({
     required this.itemCode,
@@ -105,10 +105,10 @@ class _OpmC52Item {
     }
 
     return _OpmC52Item(
-      itemCode: read(const ['item_code', 'itemcode', 'code']),
+      itemCode: read(const ['item_code', 'itemcode', 'code', 'd']),
       itemName: read(const ['item_name', 'itemname', 'description']),
       inventoryItemId: int.tryParse(
-        read(const ['inventory_item_id', 'inventoryitemid', 'item_id']),
+        read(const ['inventory_item_id', 'inventoryitemid', 'item_id', 'r']),
       ),
       uom: read(const [
         'uom', 'uom_code', 'item_uom', 'primary_uom_code',
@@ -186,6 +186,10 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   // Organization list is fetched from the requested GET endpoint.
   static const String _organizationApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
+
+  // Same server as the Organization GET API. Org ID is supplied dynamically.
+  static const String _itemApiUrl =
+      'https://e501.sihirbox.com:8071/ords/rpro/quality_management/item_management';
 
   bool _loading = false;
 
@@ -675,35 +679,54 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     await Future.wait(pendingLoads);
   }
 
-  // Load the selected organization's items from the same API used by
-  // INV-C-20's manual item selection (DELETE /OrgWiseStock).
+  // Load the selected organization's items from quality_management/item_management.
+  // Response: data: [{D, R, item_code, item_name, UOM}, ...].
   Future<void> _loadItemsForOrganization(
       SampleType type,
       int organizationId,
       int request,
       ) async {
     if (!mounted) return;
-    setState(() => _itemLoading[type] = true);
+    setState(() {
+      // Never keep a previous organization's item list visible.
+      _itemLists[type] = [];
+      _selectedItems[type] = null;
+      _itemErrors[type] = null;
+      _itemLoading[type] = true;
+    });
+
+    final uri = Uri.parse(_itemApiUrl).replace(
+      queryParameters: {
+        'p_organization_id': organizationId.toString(),
+      },
+    );
+    debugPrint('[OPM-C-52][ITEM] GET $uri | tab=${type.apiValue}');
+
+    bool isCurrent() => mounted &&
+        _itemRequestVersion[type] == request &&
+        _selectedOrganizations[type]?.organizationId == organizationId;
 
     try {
-      final uri = Uri.parse(
-        '$_baseUrl/ords/rpro/invtran/OrgWiseStock',
-      ).replace(queryParameters: {'orgId': organizationId.toString()});
+      final response = await http.get(
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
+      ).timeout(const Duration(seconds: 30));
 
-      // This item-list endpoint deliberately uses DELETE, not GET.
-      final requestHttp = http.Request('DELETE', uri);
-      requestHttp.headers['Accept'] = 'application/json';
-      final response = await requestHttp
-          .send()
-          .timeout(const Duration(seconds: 30));
-      final responseBody = await response.stream
-          .bytesToString()
-          .timeout(const Duration(seconds: 30));
+      final responseBody = utf8.decode(response.bodyBytes).trim();
+      final responsePreview = responseBody.length > 600
+          ? '${responseBody.substring(0, 600)}...'
+          : responseBody;
+      debugPrint('[OPM-C-52][ITEM] HTTP ${response.statusCode}, '
+          'org=$organizationId, body=$responsePreview');
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('Item API failed (HTTP ${response.statusCode}).');
       }
-      if (responseBody.trim().isEmpty) {
+      if (responseBody.isEmpty) {
         throw Exception('Item API returned an empty response.');
       }
 
@@ -713,21 +736,25 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       }
 
       final statusCode = int.tryParse('${decoded['status_code'] ?? ''}');
-      if (statusCode != null && statusCode != 200) {
-        final message = (decoded['error_message'] ?? decoded['message'] ??
-            'Could not load organization items.')
-            .toString()
-            .trim();
-        throw Exception(message);
+      if (statusCode != 200) {
+        throw Exception(
+          (decoded['error_message'] ?? decoded['message'] ??
+              'Could not load organization items.')
+              .toString()
+              .trim(),
+        );
       }
 
-      // Actual OrgWiseStock response uses the `itemStock` list.
-      final rawItems = decoded['itemStock'];
+      final rawItems = decoded['data'];
       if (rawItems is! List) {
-        throw Exception('itemStock list was not found in the API response.');
+        throw Exception('Item API data array was not found in response.');
       }
 
-      // fromJson handles INVENTORY_ITEM_ID, Item_Code, Item_Name, UOM.
+      final declaredCount = int.tryParse('${decoded['count'] ?? ''}');
+      if (declaredCount == 0 && rawItems.isNotEmpty) {
+        throw Exception('Item API returned count=0 with non-empty data.');
+      }
+
       final items = rawItems
           .whereType<Map>()
           .map(_OpmC52Item.fromJson)
@@ -737,22 +764,37 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
           item.inventoryItemId! > 0)
           .toList();
 
-      // Discard late responses after a user changes organization.
-      if (!mounted || _itemRequestVersion[type] != request) return;
+      debugPrint('[OPM-C-52][ITEM] org=$organizationId '
+          'API-count=$declaredCount, data-length=${rawItems.length}, '
+          'parsed-items=${items.length}');
+
+      if (rawItems.isNotEmpty && items.isEmpty) {
+        throw Exception('Item D/R fields could not be parsed.');
+      }
+
+      // Discard responses from an outdated org request or another tab state.
+      if (!isCurrent()) {
+        debugPrint('[OPM-C-52][ITEM] Ignoring stale response: '
+            'requested org=$organizationId');
+        return;
+      }
       setState(() {
         _itemLists[type] = items;
         _itemErrors[type] = items.isEmpty
-            ? 'No items with a valid Inventory Item ID found for this org.'
+            ? 'No matching active items found for this organization.'
             : null;
       });
     } catch (error) {
-      if (!mounted || _itemRequestVersion[type] != request) return;
+      debugPrint('[OPM-C-52][ITEM] org=$organizationId ERROR: $error');
+      if (!isCurrent()) return;
       setState(() {
+        _itemLists[type] = [];
+        _selectedItems[type] = null;
         _itemErrors[type] =
             error.toString().replaceFirst('Exception: ', '');
       });
     } finally {
-      if (mounted && _itemRequestVersion[type] == request) {
+      if (isCurrent()) {
         setState(() => _itemLoading[type] = false);
       }
     }
