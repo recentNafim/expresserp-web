@@ -2913,7 +2913,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     );
 
     _pendingActions.add({
-      'action': byProduct ? 'UPDATE_BYPRODUCT' : 'UPDATE_PRODUCT',
+      'action': 'UPDATE_PRODUCT',
       if (byProduct) 'line_type': 2,
       'material_detail_id':
       materialDetailId,
@@ -3534,13 +3534,18 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
         int? previousItemId,
         bool byProduct = false,
       }) {
-    final String actionType = byProduct ? 'ADD_BYPRODUCT' : 'ADD_PRODUCT';
+    // The backend handles By Products through ADD_PRODUCT with line_type = 2.
+    // Standard products keep ADD_PRODUCT without a line_type override.
+    const String actionType = 'ADD_PRODUCT';
     final Map<int, PendingProduct> pending =
     byProduct ? _pendingAddedByProducts : _pendingAddedProducts;
 
     setState(() {
       _pendingActions.removeWhere((action) {
         if (action['action'] != actionType) return false;
+        // Distinguish products from By Products when the same action is used.
+        final bool actionIsByProduct = _toInt(action['line_type']) == 2;
+        if (actionIsByProduct != byProduct) return false;
         final int? id = _toInt(action['inventory_item_id']);
         return id == product.inventoryItemId || id == previousItemId;
       });
@@ -3561,10 +3566,11 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
   }
 
   void _removePendingProduct(int inventoryItemId, {bool byProduct = false}) {
-    final String actionType = byProduct ? 'ADD_BYPRODUCT' : 'ADD_PRODUCT';
+    const String actionType = 'ADD_PRODUCT';
     setState(() {
       _pendingActions.removeWhere(
             (action) => action['action'] == actionType &&
+            (_toInt(action['line_type']) == 2) == byProduct &&
             _toInt(action['inventory_item_id']) == inventoryItemId,
       );
       if (byProduct) {
@@ -4371,6 +4377,9 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
         'UPDATE_PRODUCT',
         'ADD_PRODUCT',
       };
+      // By Products share ADD_PRODUCT but must not trigger product-only
+      // cost-allocation validation.
+      if (_toInt(action['line_type']) == 2) return false;
       return productActions.contains(action['action']);
     });
 
