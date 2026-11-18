@@ -6,9 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
-import 'package:pran_rfl_erp/app_data/models/user_org_response.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
-import 'package:pran_rfl_erp/global_blocs/bloc/user_org_bloc.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
@@ -48,6 +46,28 @@ class _SampleField {
   final bool numeric;
   final bool decimal;
   final bool required;
+}
+
+// Organization list comes from quality_management/org_management.
+// API data: D = dropdown label, R = organization_id.
+class _OpmC52Organization {
+  const _OpmC52Organization({
+    required this.organizationId,
+    required this.description,
+  });
+
+  final int organizationId;
+  final String description;
+
+  factory _OpmC52Organization.fromJson(Map<dynamic, dynamic> json) {
+    return _OpmC52Organization(
+      organizationId: int.tryParse('${json['R'] ?? ''}') ?? 0,
+      description: (json['D'] ?? '').toString().trim(),
+    );
+  }
+
+  @override
+  String toString() => description;
 }
 
 // Item model maps the OrgWiseStock itemStock response (including UOM).
@@ -163,6 +183,10 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   static const String _apiPath =
       '/ords/rpro/quality_management/quality_management';
 
+  // Organization list is fetched from the requested GET endpoint.
+  static const String _organizationApiUrl =
+      'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
+
   bool _loading = false;
 
   // =====================================================
@@ -260,7 +284,10 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   final Map<SampleType, Map<String, dynamic>> _results = {};
 
   // Keep selections independent for Inventory, Batch and Supplier tabs.
-  late final Map<SampleType, UserOrg?> _selectedOrganizations;
+  late final Map<SampleType, _OpmC52Organization?> _selectedOrganizations;
+  List<_OpmC52Organization> _organizations = [];
+  bool _organizationLoading = false;
+  String? _organizationError;
   late final Map<SampleType, List<_OpmC52Item>> _itemLists;
   late final Map<SampleType, _OpmC52Item?> _selectedItems;
   late final Map<SampleType, bool> _itemLoading;
@@ -339,6 +366,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     _itemLoading = {for (final type in SampleType.values) type: false};
     _itemErrors = {for (final type in SampleType.values) type: null};
     _itemRequestVersion = {for (final type in SampleType.values) type: 0};
+
+    _loadOrganizations();
   }
 
   @override
@@ -479,29 +508,130 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   }
 
   // =====================================================
-  // USER ORG DROPDOWN (same Bloc + widget as OPM-C-51)
+  // ORGANIZATION LIST - GET /quality_management/org_management
   // =====================================================
 
+  Future<void> _loadOrganizations() async {
+    if (!mounted) return;
+    setState(() {
+      _organizationLoading = true;
+      _organizationError = null;
+    });
+
+    try {
+      final response = await http.get(
+        Uri.parse(_organizationApiUrl),
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Organization API failed (HTTP ${response.statusCode}).');
+      }
+
+      final body = utf8.decode(response.bodyBytes).trim();
+      if (body.isEmpty) {
+        throw Exception('Organization API returned an empty response.');
+      }
+
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic>) {
+        throw Exception('Invalid organization API response format.');
+      }
+
+      final statusCode = int.tryParse('${decoded['status_code'] ?? ''}');
+      if (statusCode != 200) {
+        throw Exception(
+          (decoded['error_message'] ?? decoded['message'] ??
+              'Unable to load organizations.')
+              .toString(),
+        );
+      }
+
+      final rawData = decoded['data'];
+      if (rawData is! List) {
+        throw Exception('Organization data array was not found.');
+      }
+
+      final organizations = rawData
+          .whereType<Map>()
+          .map(_OpmC52Organization.fromJson)
+          .where((org) => org.organizationId > 0 && org.description.isNotEmpty)
+          .toList();
+
+      if (rawData.isNotEmpty && organizations.isEmpty) {
+        throw Exception('Organization D/R fields could not be parsed.');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _organizations = organizations;
+        _organizationError = organizations.isEmpty
+            ? 'No organizations found.'
+            : null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _organizationError = error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _organizationLoading = false);
+      }
+    }
+  }
+
   Widget _buildOrganizationDropdown(SampleType type) {
-    return BlocBuilder<UserOrgBloc, UserOrgState>(
-      builder: (context, state) {
-        return CustomDropdownSearch<UserOrg>(
-          hintText: 'Select Org',
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CustomDropdownSearch<_OpmC52Organization>(
+          hintText: _organizationLoading ? 'Loading Orgs...' : 'Select Org',
           value: _selectedOrganizations[type],
-          enabled: !_loading &&
-              state is UserOrgSuccess &&
-              state.userOrg.isNotEmpty,
-          items: state is UserOrgSuccess ? state.userOrg : [],
+          enabled: !_loading && !_organizationLoading &&
+              _organizations.isNotEmpty,
+          items: _organizations,
           onChanged: (value) => _onOrganizationChanged(type, value),
           validator: (value) =>
           value == null ? 'Please Select Organization' : null,
-        );
-      },
+        ),
+        if (_organizationLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        if (_organizationError != null && !_organizationLoading)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _organizationError!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Retry loading organizations',
+                  icon: const Icon(Icons.refresh, size: 19),
+                  onPressed: _loadOrganizations,
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 
   // One organization change invalidates its previously selected item.
-  Future<void> _onOrganizationChanged(SampleType type, UserOrg? value) async {
+  Future<void> _onOrganizationChanged(
+      SampleType type,
+      _OpmC52Organization? value,
+      ) async {
     if (_loading) return;
 
     final request = (_itemRequestVersion[type] ?? 0) + 1;
@@ -1053,7 +1183,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   // =====================================================
 
   Map<String, dynamic> _buildPayload(SampleType type) {
-    final organizationId = _selectedOrganizations[type]!.organizationId!;
+    final organizationId = _selectedOrganizations[type]!.organizationId;
     final inventoryItemId = _selectedItems[type]!.inventoryItemId!;
 
     final payload = <String, dynamic>{
@@ -1607,3 +1737,4 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     );
   }
 }
+

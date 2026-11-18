@@ -2638,12 +2638,10 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
     final isTablet = _isTablet(context);
     final isLargeTablet = _isLargeTablet(context);
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
+      builder: (context, _) {
         final horizontalPadding = isLargeTablet ? 24.0 : isTablet ? 18.0 : 16.0;
-        final actionWidth = isLargeTablet
-            ? 215.0
-            : isTablet ? 185.0 : (width * 0.43).clamp(142.0, 176.0).toDouble();
+        // Preserve the tablet Quick Link card width on phones.
+        final actionWidth = isLargeTablet ? 215.0 : 185.0;
         return Padding(
           padding: EdgeInsets.only(top: isTablet ? 18 : 20, bottom: 18),
           child: Column(
@@ -2662,7 +2660,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
               ),
               const SizedBox(height: 12),
               SizedBox(
-                height: isTablet ? 54 : 52,
+                height: 86,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
@@ -2671,19 +2669,22 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
                   itemBuilder: (context, index) {
                     final link = links[index];
                     return SizedBox(
-                      width: actionWidth,
-                      child: _QuickLinkCard(
-                        title: link.displayTitle ?? link.title,
-                        icon: link.icon,
-                        color: link.color,
-                        paletteIndex: index,
-                        onTap: () {
-                          if (link.url != null) {
-                            _openSmartQrLink(link.url!);
-                          } else {
-                            context.pushNamed(link.routeName, extra: link.title);
-                          }
-                        },
+                      width: link.url != null ? actionWidth + 30 : actionWidth,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: _QuickLinkCard(
+                          title: link.displayTitle ?? link.title,
+                          icon: link.icon,
+                          color: link.color,
+                          paletteIndex: index,
+                          onTap: () {
+                            if (link.url != null) {
+                              _openSmartQrLink(link.url!);
+                            } else {
+                              context.pushNamed(link.routeName, extra: link.title);
+                            }
+                          },
+                        ),
                       ),
                     );
                   },
@@ -3311,11 +3312,11 @@ class _QuickLinkCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Three gradients from the reference theme, repeated for extra actions.
+    // Keep the existing vibrant theme but give the tiles more depth.
     const gradients = <List<Color>>[
-      [Color(0xFF12B88D), Color(0xFF0A9C75)],
-      [Color(0xFFFBA710), Color(0xFFDF7D06)],
-      [Color(0xFF15BFD0), Color(0xFF0789C7)],
+      [Color(0xFF10BE98), Color(0xFF078D78)],
+      [Color(0xFFFFB12D), Color(0xFFE27C08)],
+      [Color(0xFF13C9D9), Color(0xFF0875BA)],
     ];
     final gradientColors = gradients[paletteIndex % gradients.length];
 
@@ -3323,39 +3324,108 @@ class _QuickLinkCard extends StatelessWidget {
       message: title,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        elevation: 3,
+        shadowColor: gradientColors.last.withOpacity(0.38),
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Ink(
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: gradientColors),
-              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradientColors,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Colors.white.withOpacity(0.48),
+                width: 1,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: gradientColors.first.withOpacity(0.13),
-                  blurRadius: 9,
-                  offset: const Offset(0, 4),
+                  color: gradientColors.last.withOpacity(0.28),
+                  blurRadius: 13,
+                  offset: const Offset(0, 5),
                 ),
               ],
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Icon(icon, color: Colors.white, size: 17),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                Positioned(
+                  right: -19,
+                  top: -32,
+                  child: Container(
+                    width: 82,
+                    height: 82,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.10),
                     ),
+                  ),
+                ),
+                Positioned(
+                  right: 26,
+                  bottom: -30,
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withOpacity(0.12),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.22),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: Colors.white.withOpacity(0.35),
+                          ),
+                        ),
+                        child: Icon(
+                          icon,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.left,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.2,
+                            fontWeight: FontWeight.w800,
+                            height: 1.22,
+                            shadows: [
+                              Shadow(
+                                color: Colors.black.withOpacity(0.10),
+                                blurRadius: 2,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -4123,6 +4193,5 @@ double _toDouble(dynamic value) {
 
   return double.tryParse(value.toString()) ?? 0.0;
 }
-
 
 
