@@ -17,7 +17,8 @@ import '../../../../config/app_config.dart';
 ///
 /// GET results: /ords/rpro/quality_management/quality_management.
 /// GET sample IDs/item details/test results: /ords/rpro/quality_management/quality_management.
-/// GET organizations + PUT submit: /ords/rpro/quality_management/org_management.
+/// GET organizations: /ords/rpro/quality_management/org_management?p_type=... .
+/// PUT submit: /ords/rpro/quality_management/org_management (no query parameters).
 /// Selected dropdown R values / numeric results are submitted via the PUT API.
 class OpmC31Screen extends StatelessWidget {
   const OpmC31Screen({super.key, required this.fromName});
@@ -166,9 +167,16 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
       '/ords/rpro/quality_management/quality_management';
   static const String _organizationApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
-  // The organization resource handles GET (orgs) and PUT (submit).
-  // The sample dropdown uses GET quality_management, not DELETE org_management.
+  // GET uses p_type; PUT must keep using the original URL without p_type.
+  // The sample dropdown still uses GET quality_management.
   static const String _submitApiUrl = _organizationApiUrl;
+
+  static const List<String> _organizationTypes = [
+    'INVENTORY',
+    'BATCH',
+    'SUPPLIER',
+  ];
+  String _selectedOrganizationType = 'INVENTORY';
 
   _QualityOrganization? _selectedOrganization;
   _QualitySampleId? _selectedSample;
@@ -213,19 +221,28 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     });
   }
 
-  // Load the Quality Management organizations directly from the new GET API.
-  // This endpoint needs no user ID, body, or query parameters.
+  // Load organizations for the selected Inventory / Batch / Supplier type.
+  // API: GET org_management?p_type=INVENTORY|BATCH|SUPPLIER
   Future<void> _loadOrganizationList() async {
     if (_isOrgLoading) return;
+    final requestedType = _selectedOrganizationType;
     setState(() {
       _isOrgLoading = true;
       _orgLoadError = null;
     });
 
     try {
+      final uri = Uri.parse(_organizationApiUrl).replace(
+        queryParameters: {'p_type': requestedType},
+      );
+      debugPrint('[OPM-C-31][ORG] GET $uri');
       final response = await http.get(
-        Uri.parse(_organizationApiUrl),
-        headers: const {'Accept': 'application/json'},
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
       ).timeout(const Duration(seconds: 45));
 
       final body = utf8.decode(response.bodyBytes);
@@ -251,18 +268,26 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
       }
 
       final loaded = <_QualityOrganization>[];
-      for (final raw in decoded['data'] as List) {
+      final seenIds = <int>{};
+      final rawOrganizations = decoded['data'] as List;
+      for (final raw in rawOrganizations) {
         if (raw is! Map) continue;
         final id = int.tryParse('${raw['R']}');
         final label = (raw['D'] ?? '').toString().trim();
-        if (id == null || label.isEmpty) continue;
+        if (id == null || id <= 0 || label.isEmpty || !seenIds.add(id)) {
+          continue;
+        }
         loaded.add(_QualityOrganization(
           organizationId: id,
           displayName: label,
         ));
       }
+      if (rawOrganizations.isNotEmpty && loaded.isEmpty) {
+        throw const FormatException('Organization D/R fields are invalid.');
+      }
+      debugPrint('[OPM-C-31][ORG] type=$requestedType, loaded=${loaded.length}');
 
-      if (!mounted) return;
+      if (!mounted || requestedType != _selectedOrganizationType) return;
       setState(() {
         _organizations = loaded;
         // Preserve the selected organization after a refresh, if it still exists.
@@ -287,7 +312,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
         }
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestedType != _selectedOrganizationType) return;
       setState(() {
         _orgLoadError = error.toString();
         _organizations = [];
@@ -303,6 +328,33 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     } finally {
       if (mounted) setState(() => _isOrgLoading = false);
     }
+  }
+
+  // Changing type resets org-specific selections and loads only that type.
+  void _onOrganizationTypeChanged(String type) {
+    if (_selectedOrganizationType == type ||
+        !_organizationTypes.contains(type) ||
+        _isOrgLoading ||
+        _isLoading ||
+        _isSubmitting ||
+        _isSampleLoading) {
+      return;
+    }
+    ++_sampleFetchToken; // Ignore any late sample-list response.
+    setState(() {
+      _selectedOrganizationType = type;
+      _organizations = [];
+      _selectedOrganization = null;
+      _selectedSample = null;
+      _sampleIds = [];
+      _sampleLoadError = null;
+      _isSampleLoading = false;
+      _results = [];
+      _totalRecords = 0;
+      _error = null;
+      _orgLoadError = null;
+    });
+    _loadOrganizationList();
   }
 
   void _onOrganizationChanged(_QualityOrganization? organization) {
@@ -908,8 +960,29 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-
-
+          // Select which organization query the GET API should use.
+          Wrap(
+            spacing: 7,
+            runSpacing: 4,
+            children: _organizationTypes.map((type) {
+              final selected = _selectedOrganizationType == type;
+              return ChoiceChip(
+                label: Text(
+                  type == 'INVENTORY' ? 'Inventory / PSI' :
+                  type == 'BATCH' ? 'Batch' : 'Supplier',
+                ),
+                selected: selected,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_isOrgLoading || _isLoading ||
+                    _isSubmitting || _isSampleLoading)
+                    ? null
+                    : (value) {
+                  if (value) _onOrganizationTypeChanged(type);
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1758,4 +1831,3 @@ class _SwipeToSaveCardState extends State<_SwipeToSaveCard> {
     );
   }
 }
-

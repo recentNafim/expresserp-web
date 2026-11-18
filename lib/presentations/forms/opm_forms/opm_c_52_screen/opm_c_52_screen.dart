@@ -26,6 +26,12 @@ extension SampleTypeExtension on SampleType {
     SampleType.batch => 'BATCH',
     SampleType.supplier => 'SUPPLIER',
   };
+
+  // item_management supports INVENTORY and BATCH only.
+  // Supplier sample creation still uses sample_type=SUPPLIER, but selects
+  // an inventory item (and a PO) instead of calling p_type=SUPPLIER.
+  String get itemListApiType =>
+      this == SampleType.batch ? 'BATCH' : 'INVENTORY';
 }
 
 // =====================================================
@@ -70,25 +76,56 @@ class _OpmC52Organization {
   String toString() => description;
 }
 
-// Item model maps quality_management/item_management response (D, R, item_code, item_name, UOM).
+// item_management uses different meanings for R depending on p_type:
+// INVENTORY: R = inventory_item_id, D = item_code
+// BATCH:     R = batch_id,         D = batch_no
+// BATCH also returns inventory_item_id, step/operation information separately.
 class _OpmC52Item {
   const _OpmC52Item({
     required this.itemCode,
     required this.itemName,
     this.inventoryItemId,
     this.uom,
+    this.batchId,
+    this.batchNo,
+    this.stepId,
+    this.stepNo,
+    this.operationId,
+    this.operationName,
   });
 
   final String itemCode;
   final String itemName;
   final int? inventoryItemId;
   final String? uom;
+  final int? batchId;
+  final String? batchNo;
+  final int? stepId;
+  final int? stepNo;
+  final int? operationId;
+  final String? operationName;
 
-  String get displayText => itemName.isEmpty
-      ? itemCode
-      : '$itemCode — $itemName${uom?.isNotEmpty == true ? ' ($uom)' : ''}';
+  String get displayText {
+    final itemText = itemName.isEmpty ? itemCode : '$itemCode — $itemName';
+    if (batchId != null) {
+      final stepText = stepNo == null ? '' : ' • Step $stepNo';
+      return '${batchNo ?? ''} — $itemText$stepText';
+    }
+    return '$itemText${uom?.isNotEmpty == true ? ' ($uom)' : ''}';
+  }
 
-  factory _OpmC52Item.fromJson(Map<dynamic, dynamic> json) {
+  String get batchDetailsText {
+    final stepText = stepNo == null ? '' : ' • Step $stepNo';
+    final operationText = operationName?.isNotEmpty == true
+        ? ' • $operationName'
+        : '';
+    return '$itemCode — $itemName$stepText$operationText';
+  }
+
+  factory _OpmC52Item.fromJson(
+      Map<dynamic, dynamic> json, {
+        required SampleType type,
+      }) {
     final values = <String, dynamic>{};
     json.forEach((key, value) => values[key.toString().toLowerCase()] = value);
 
@@ -97,23 +134,31 @@ class _OpmC52Item {
         final value = values[key.toLowerCase()];
         if (value != null &&
             value.toString().trim().isNotEmpty &&
-            value.toString().toLowerCase() != 'null') {
+            value.toString().trim().toLowerCase() != 'null') {
           return value.toString().trim();
         }
       }
       return '';
     }
 
+    final isBatch = type == SampleType.batch;
     return _OpmC52Item(
       itemCode: read(const ['item_code', 'itemcode', 'code', 'd']),
       itemName: read(const ['item_name', 'itemname', 'description']),
-      inventoryItemId: int.tryParse(
-        read(const ['inventory_item_id', 'inventoryitemid', 'item_id', 'r']),
-      ),
+      // Never use R as inventory_item_id for BATCH: R is batch_id there.
+      inventoryItemId: int.tryParse(isBatch
+          ? read(const ['inventory_item_id'])
+          : read(const ['inventory_item_id', 'inventoryitemid', 'item_id', 'r'])),
       uom: read(const [
         'uom', 'uom_code', 'item_uom', 'primary_uom_code',
         'primary_uom', 'unit_of_measure',
       ]),
+      batchId: isBatch ? int.tryParse(read(const ['r', 'batch_id'])) : null,
+      batchNo: isBatch ? read(const ['d', 'batch_no']) : null,
+      stepId: isBatch ? int.tryParse(read(const ['step_id'])) : null,
+      stepNo: isBatch ? int.tryParse(read(const ['step_no'])) : null,
+      operationId: isBatch ? int.tryParse(read(const ['oprn_id'])) : null,
+      operationName: isBatch ? read(const ['operation_name', 'oprn_no']) : null,
     );
   }
 }
@@ -187,7 +232,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   static const String _organizationApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
 
-  // Same server as the Organization GET API. Org ID is supplied dynamically.
+  // Item API: dynamic p_organization_id and p_type (INVENTORY/BATCH).
   static const String _itemApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/item_management';
 
@@ -224,9 +269,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   // =====================================================
 
   static const List<_SampleField> _batchFields = [
+    // Source may be left empty; the submit API receives null.
     _SampleField(
       'source',
-      'Source',
+      'Source (Optional)',
+      required: false,
     ),
     _SampleField(
       'batch_id',
@@ -264,17 +311,20 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     ),
     _SampleField(
       'po_line_id',
-      'PO Line ID',
+      'PO Line ID (Optional if unique)',
       numeric: true,
+      required: false,
     ),
     _SampleField(
       'receipt_number',
-      'Receipt Number',
+      'Receipt Number (Optional if unique)',
+      required: false,
     ),
     _SampleField(
       'receipt_line_id',
-      'Receipt Line ID',
+      'Receipt Line ID (Optional if unique)',
       numeric: true,
+      required: false,
     ),
   ];
 
@@ -287,11 +337,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
   final Map<SampleType, Map<String, dynamic>> _results = {};
 
-  // Keep selections independent for Inventory, Batch and Supplier tabs.
+  // Each tab receives its own organization list from org_management?p_type=...
   late final Map<SampleType, _OpmC52Organization?> _selectedOrganizations;
-  List<_OpmC52Organization> _organizations = [];
-  bool _organizationLoading = false;
-  String? _organizationError;
+  late final Map<SampleType, List<_OpmC52Organization>> _organizationsByType;
+  late final Map<SampleType, bool> _organizationLoading;
+  late final Map<SampleType, String?> _organizationErrors;
+  late final Map<SampleType, int> _organizationRequestVersion;
   late final Map<SampleType, List<_OpmC52Item>> _itemLists;
   late final Map<SampleType, _OpmC52Item?> _selectedItems;
   late final Map<SampleType, bool> _itemLoading;
@@ -365,13 +416,22 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     };
 
     _selectedOrganizations = {for (final type in SampleType.values) type: null};
+    _organizationsByType = {
+      for (final type in SampleType.values) type: <_OpmC52Organization>[],
+    };
+    _organizationLoading = {for (final type in SampleType.values) type: false};
+    _organizationErrors = {for (final type in SampleType.values) type: null};
+    _organizationRequestVersion = {for (final type in SampleType.values) type: 0};
     _itemLists = {for (final type in SampleType.values) type: <_OpmC52Item>[]};
     _selectedItems = {for (final type in SampleType.values) type: null};
     _itemLoading = {for (final type in SampleType.values) type: false};
     _itemErrors = {for (final type in SampleType.values) type: null};
     _itemRequestVersion = {for (final type in SampleType.values) type: 0};
 
-    _loadOrganizations();
+    // Fetch each tab independently so switching tabs requires no extra button.
+    for (final type in SampleType.values) {
+      _loadOrganizations(type);
+    }
   }
 
   @override
@@ -437,12 +497,14 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
     final bool isQuantity = field.key == 'sample_qty';
     final bool isUom = field.key == 'sample_qty_uom';
+    final bool isBatchIdField = type == SampleType.batch &&
+        const {'batch_id', 'step_no', 'step_id', 'oprn_id'}.contains(field.key);
     final bool hasItem = _selectedItems[type] != null;
 
     return TextFormField(
       controller: _controllers[type]![field.key],
       enabled: !_loading && (!isQuantity || hasItem),
-      readOnly: isUom, // Always populated from the selected item.
+      readOnly: isUom || isBatchIdField, // From the selected API record.
       validator: (value) {
         if (isUom && (value?.trim().isEmpty ?? true)) {
           return 'UOM unavailable for selected item';
@@ -464,7 +526,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         hintText: isUom && !hasItem
             ? 'UOM (select item first)'
             : field.label,
-        suffixIcon: isUom
+        suffixIcon: isUom || isBatchIdField
             ? const Icon(Icons.lock_outline, size: 18)
             : null,
         hintStyle: TextStyle(
@@ -512,24 +574,43 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   }
 
   // =====================================================
-  // ORGANIZATION LIST - GET /quality_management/org_management
+  // TAB-WISE ORGANIZATION LIST - GET /quality_management/org_management
+  // p_type=INVENTORY / BATCH / SUPPLIER
   // =====================================================
 
-  Future<void> _loadOrganizations() async {
+  Future<void> _loadOrganizations(SampleType type) async {
     if (!mounted) return;
+
+    final requestVersion = (_organizationRequestVersion[type] ?? 0) + 1;
+    _organizationRequestVersion[type] = requestVersion;
     setState(() {
-      _organizationLoading = true;
-      _organizationError = null;
+      _organizationLoading[type] = true;
+      _organizationErrors[type] = null;
     });
+
+    bool isCurrent() => mounted &&
+        _organizationRequestVersion[type] == requestVersion;
+
+    final uri = Uri.parse(_organizationApiUrl).replace(
+      queryParameters: {'p_type': type.apiValue},
+    );
+    debugPrint('[OPM-C-52][ORG] GET $uri');
 
     try {
       final response = await http.get(
-        Uri.parse(_organizationApiUrl),
-        headers: const {'Accept': 'application/json'},
+        uri,
+        headers: const {
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
       ).timeout(const Duration(seconds: 30));
 
+      if (!isCurrent()) return;
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Organization API failed (HTTP ${response.statusCode}).');
+        throw Exception(
+          'Organization API failed (HTTP ${response.statusCode}).',
+        );
       }
 
       final body = utf8.decode(response.bodyBytes).trim();
@@ -546,8 +627,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       if (statusCode != 200) {
         throw Exception(
           (decoded['error_message'] ?? decoded['message'] ??
-              'Unable to load organizations.')
-              .toString(),
+              'Unable to load organizations.').toString(),
         );
       }
 
@@ -566,53 +646,61 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         throw Exception('Organization D/R fields could not be parsed.');
       }
 
-      if (!mounted) return;
+      debugPrint('[OPM-C-52][ORG] type=${type.apiValue} '
+          'count=${decoded['count']}, parsed=${organizations.length}');
+
+      if (!isCurrent()) return;
       setState(() {
-        _organizations = organizations;
-        _organizationError = organizations.isEmpty
-            ? 'No organizations found.'
+        _organizationsByType[type] = organizations;
+        _organizationErrors[type] = organizations.isEmpty
+            ? 'No organizations found for ${type.apiValue}.'
             : null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
+      debugPrint('[OPM-C-52][ORG] type=${type.apiValue} ERROR: $error');
       setState(() {
-        _organizationError = error.toString().replaceFirst('Exception: ', '');
+        _organizationErrors[type] =
+            error.toString().replaceFirst('Exception: ', '');
       });
     } finally {
-      if (mounted) {
-        setState(() => _organizationLoading = false);
+      if (isCurrent()) {
+        setState(() => _organizationLoading[type] = false);
       }
     }
   }
 
   Widget _buildOrganizationDropdown(SampleType type) {
+    final organizations = _organizationsByType[type] ?? [];
+    final isLoading = _organizationLoading[type] ?? false;
+    final error = _organizationErrors[type];
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         CustomDropdownSearch<_OpmC52Organization>(
-          hintText: _organizationLoading ? 'Loading Orgs...' : 'Select Org',
+          hintText: isLoading ? 'Loading Orgs...' : 'Select Org',
           value: _selectedOrganizations[type],
-          enabled: !_loading && !_organizationLoading &&
-              _organizations.isNotEmpty,
-          items: _organizations,
+          enabled: !_loading && !isLoading && organizations.isNotEmpty,
+          items: organizations,
           onChanged: (value) => _onOrganizationChanged(type, value),
           validator: (value) =>
           value == null ? 'Please Select Organization' : null,
         ),
-        if (_organizationLoading)
+        if (isLoading)
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: LinearProgressIndicator(minHeight: 2),
           ),
-        if (_organizationError != null && !_organizationLoading)
+        if (error != null && !isLoading)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    _organizationError!,
+                    error,
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.error,
@@ -620,9 +708,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Retry loading organizations',
+                  tooltip: 'Retry loading ${type.apiValue} organizations',
                   icon: const Icon(Icons.refresh, size: 19),
-                  onPressed: _loadOrganizations,
+                  onPressed: () => _loadOrganizations(type),
                 ),
               ],
             ),
@@ -650,6 +738,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       _controllers[type]!['inventory_item_id']!.clear();
       _controllers[type]!['sample_qty_uom']!.clear();
       _controllers[type]!['sample_qty']!.clear();
+      // Batch selection belongs to the previous organization: reset all IDs.
+      if (type == SampleType.batch) {
+        for (final key in const ['batch_id', 'step_no', 'step_id', 'oprn_id']) {
+          _controllers[type]![key]!.clear();
+        }
+      }
       _selectedItems[type] = null;
       _itemLists[type] = [];
       _itemErrors[type] = null;
@@ -661,6 +755,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         _poHeaderError = null;
         _poHeaderLoading = false;
         _controllers[type]!['po_number']!.clear();
+        for (final key in const [
+          'po_line_id', 'receipt_number', 'receipt_line_id',
+        ]) {
+          _controllers[type]![key]!.clear();
+        }
       }
       _results.remove(type);
     });
@@ -680,7 +779,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   }
 
   // Load the selected organization's items from quality_management/item_management.
-  // Response: data: [{D, R, item_code, item_name, UOM}, ...].
+  // INVENTORY: R=inventory_item_id; BATCH: R=batch_id (separate inventory_item_id).
   Future<void> _loadItemsForOrganization(
       SampleType type,
       int organizationId,
@@ -698,6 +797,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     final uri = Uri.parse(_itemApiUrl).replace(
       queryParameters: {
         'p_organization_id': organizationId.toString(),
+        'p_type': type.itemListApiType,
       },
     );
     debugPrint('[OPM-C-52][ITEM] GET $uri | tab=${type.apiValue}');
@@ -723,26 +823,31 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       debugPrint('[OPM-C-52][ITEM] HTTP ${response.statusCode}, '
           'org=$organizationId, body=$responsePreview');
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Item API failed (HTTP ${response.statusCode}).');
-      }
       if (responseBody.isEmpty) {
-        throw Exception('Item API returned an empty response.');
+        throw Exception('Item API returned an empty response (HTTP ${response.statusCode}).');
       }
 
-      final decoded = jsonDecode(responseBody);
+      // Decode even on an HTTP error so ORDS error_message reaches the UI.
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(responseBody);
+      } on FormatException {
+        throw Exception('Invalid item API JSON (HTTP ${response.statusCode}).');
+      }
       if (decoded is! Map<String, dynamic>) {
         throw Exception('Invalid item API response format.');
       }
 
       final statusCode = int.tryParse('${decoded['status_code'] ?? ''}');
-      if (statusCode != 200) {
-        throw Exception(
-          (decoded['error_message'] ?? decoded['message'] ??
-              'Could not load organization items.')
-              .toString()
-              .trim(),
-        );
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          statusCode != 200) {
+        final apiError = (decoded['error_message'] ?? decoded['message'] ?? '')
+            .toString()
+            .trim();
+        throw Exception(apiError.isNotEmpty
+            ? apiError
+            : 'Item API failed (HTTP ${response.statusCode}).');
       }
 
       final rawItems = decoded['data'];
@@ -757,11 +862,13 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
       final items = rawItems
           .whereType<Map>()
-          .map(_OpmC52Item.fromJson)
+          .map((row) => _OpmC52Item.fromJson(row, type: type))
           .where((item) =>
       item.itemCode.isNotEmpty &&
-          item.inventoryItemId != null &&
-          item.inventoryItemId! > 0)
+          (item.inventoryItemId ?? 0) > 0 &&
+          (type != SampleType.batch ||
+              ((item.batchId ?? 0) > 0 &&
+                  (item.batchNo?.isNotEmpty ?? false))))
           .toList();
 
       debugPrint('[OPM-C-52][ITEM] org=$organizationId '
@@ -769,7 +876,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
           'parsed-items=${items.length}');
 
       if (rawItems.isNotEmpty && items.isEmpty) {
-        throw Exception('Item D/R fields could not be parsed.');
+        throw Exception(type == SampleType.batch
+            ? 'Batch fields (R, D, inventory_item_id) could not be parsed.'
+            : 'Item D/R fields could not be parsed.');
       }
 
       // Discard responses from an outdated org request or another tab state.
@@ -781,7 +890,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       setState(() {
         _itemLists[type] = items;
         _itemErrors[type] = items.isEmpty
-            ? 'No matching active items found for this organization.'
+            ? (type == SampleType.batch
+            ? 'No eligible batches found for this organization.'
+            : 'No matching active items found for this organization.')
             : null;
       });
     } catch (error) {
@@ -934,6 +1045,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                 _selectedPoHeader = value;
                 // Keep the existing Supplier POST payload: po_number only.
                 _controllers[type]!['po_number']!.text = value?.poNumber ?? '';
+                // Receipt IDs for an old PO must not be submitted with a new PO.
+                for (final key in const [
+                  'po_line_id', 'receipt_number', 'receipt_line_id',
+                ]) {
+                  _controllers[type]![key]!.clear();
+                }
                 _results.remove(type);
               });
             },
@@ -1004,6 +1121,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   Widget _buildItemDropdown(SampleType type) {
     final colors = Theme.of(context).colorScheme;
     final items = _itemLists[type] ?? [];
+    final isBatch = type == SampleType.batch;
     final isLoading = _itemLoading[type] ?? false;
     final hasOrganization =
         (_selectedOrganizations[type]?.organizationId ?? 0) > 0;
@@ -1018,8 +1136,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         if (_selectedOrganizations[type] == null) {
           return 'Select Organization first';
         }
-        if (_selectedItems[type]?.inventoryItemId == null) {
-          return 'Please Select Item';
+        if (_selectedItems[type]?.inventoryItemId == null ||
+            (isBatch && _selectedItems[type]?.batchId == null)) {
+          return isBatch ? 'Please Select Batch' : 'Please Select Item';
         }
         return null;
       },
@@ -1044,7 +1163,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                       .toDouble();
 
                   return AlertDialog(
-                    title: const Text('Select Item'),
+                    title: Text(isBatch ? 'Select Batch' : 'Select Item'),
                     content: SizedBox(
                       width: double.maxFinite,
                       height: dialogHeight,
@@ -1052,10 +1171,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                         children: [
                           TextField(
                             autofocus: true,
-                            decoration: const InputDecoration(
-                              hintText: 'Search item code or name',
-                              prefixIcon: Icon(Icons.search),
-                              border: OutlineInputBorder(),
+                            decoration: InputDecoration(
+                              hintText: isBatch
+                                  ? 'Search batch no, item or step'
+                                  : 'Search item code or name',
+                              prefixIcon: const Icon(Icons.search),
+                              border: const OutlineInputBorder(),
                             ),
                             onChanged: (v) => setDialogState(
                                   () => searchQuery = v,
@@ -1070,8 +1191,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                               itemBuilder: (_, index) {
                                 final item = filtered[index];
                                 return ListTile(
-                                  title: Text(item.itemCode),
-                                  subtitle: Text(item.itemName),
+                                  title: Text(isBatch
+                                      ? (item.batchNo ?? '')
+                                      : item.itemCode),
+                                  subtitle: Text(isBatch
+                                      ? item.batchDetailsText
+                                      : item.itemName),
                                   trailing: item.uom?.isNotEmpty == true
                                       ? Text(item.uom!)
                                       : null,
@@ -1098,11 +1223,32 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
               _selectedItems[type] = picked;
               _controllers[type]!['inventory_item_id']!.text =
                   picked.inventoryItemId.toString();
+              if (isBatch) {
+                // These belong to the same batch/step record as the selected row.
+                final batchFields = <String, int?>{
+                  'batch_id': picked.batchId,
+                  'step_no': picked.stepNo,
+                  'step_id': picked.stepId,
+                  'oprn_id': picked.operationId,
+                };
+                for (final entry in batchFields.entries) {
+                  _controllers[type]![entry.key]!.text =
+                      entry.value?.toString() ?? '';
+                }
+              }
               // The item API provides the UOM; users cannot edit it.
               _controllers[type]!['sample_qty_uom']!.text =
                   picked.uom?.trim() ?? '';
               // Item/UOM changes invalidate the previously entered qty.
               _controllers[type]!['sample_qty']!.clear();
+              if (type == SampleType.supplier) {
+                // PO line / receipt selections belong to a specific item.
+                for (final key in const [
+                  'po_line_id', 'receipt_number', 'receipt_line_id',
+                ]) {
+                  _controllers[type]![key]!.clear();
+                }
+              }
               _results.remove(type);
             });
             field.didChange(picked);
@@ -1145,10 +1291,10 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                   (!hasOrganization
                       ? 'Select Org First'
                       : isLoading
-                      ? 'Loading items...'
+                      ? (isBatch ? 'Loading batches...' : 'Loading items...')
                       : items.isEmpty
-                      ? 'No Items Available'
-                      : 'Select Item'),
+                      ? (isBatch ? 'No Batches Available' : 'No Items Available')
+                      : (isBatch ? 'Select Batch' : 'Select Item')),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1169,11 +1315,19 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   // =====================================================
 
   Widget _buildFields(SampleType type) {
+    // Batch IDs / step / operation are supplied by item_management when a
+    // batch row is selected. Source is optional (sent as null when empty).
+    // Keep controllers and submit payload keys, hide the marked inputs.
+    const autoFilledBatchFields = {
+      'source', 'batch_id', 'step_no', 'step_id', 'oprn_id',
+    };
     final otherFields = _fieldsFor(type).where((field) =>
     field.key != 'sample_qty' &&
         field.key != 'sample_qty_uom' &&
         field.key != 'inventory_item_id' &&
-        field.key != 'organization_id').toList();
+        field.key != 'organization_id' &&
+        !(type == SampleType.batch &&
+            autoFilledBatchFields.contains(field.key))).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1197,6 +1351,18 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
             Expanded(child: _buildField(type, _commonFields[1])),
           ],
         ),
+        if (type == SampleType.supplier) ...[
+          const SizedBox(height: 10),
+          Text(
+            'PO Line ID, Receipt Number and Receipt Line ID can be left blank '
+                'only when the selected PO and item match exactly one receipt line. '
+                'Otherwise, enter the correct receipt identifiers.',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         if (otherFields.isNotEmpty) const SizedBox(height: 16),
         if (otherFields.isNotEmpty)
           LayoutBuilder(
@@ -1252,6 +1418,17 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         payload[field.key] = text;
       }
     }
+
+    if (type == SampleType.batch) {
+      // Directly use the selected BATCH API record for hidden submit fields.
+      // R means batch_id for BATCH; inventory_item_id is a separate API field.
+      final selected = _selectedItems[type]!;
+      payload['batch_id'] = selected.batchId;
+      payload['step_no'] = selected.stepNo;
+      payload['step_id'] = selected.stepId;
+      payload['oprn_id'] = selected.operationId;
+    }
+
     return payload;
   }
 
@@ -1287,6 +1464,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       _setError(type, 'Please select an Item with a valid Inventory Item ID.');
       return;
     }
+    if (type == SampleType.batch &&
+        (_selectedItems[type]?.batchId ?? 0) <= 0) {
+      _setError(type, 'Selected batch has no valid Batch ID.');
+      return;
+    }
     final itemUom = _selectedItems[type]?.uom?.trim() ?? '';
     if (itemUom.isEmpty) {
       _setError(type, 'Selected item has no UOM in the item API response.');
@@ -1306,6 +1488,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       final uri = Uri.parse('$_baseUrl$_apiPath');
 
       final payload = _buildPayload(type);
+      debugPrint('[OPM-C-52][SAMPLE] POST $uri | type=${type.apiValue}');
+      debugPrint('[OPM-C-52][SAMPLE] payload=${jsonEncode(payload)}');
 
       final response = await http
           .post(
@@ -1318,10 +1502,13 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       )
           .timeout(const Duration(seconds: 60));
 
+      final responseText = utf8.decode(response.bodyBytes).trim();
+      debugPrint('[OPM-C-52][SAMPLE] HTTP ${response.statusCode} '
+          '| response=${responseText.length > 1500 ? responseText.substring(0, 1500) : responseText}');
       Map<String, dynamic> data = {};
 
       try {
-        final decoded = jsonDecode(response.body);
+        final decoded = jsonDecode(responseText);
 
         if (decoded is Map) {
           data = Map<String, dynamic>.from(decoded);
@@ -1351,6 +1538,12 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       }
 
       final errorMessage = clean(data['error_message']);
+      final rawPreview = responseText.length > 250
+          ? responseText.substring(0, 250)
+          : responseText;
+      final apiFallback = rawPreview.isEmpty
+          ? 'API Error: HTTP ${response.statusCode}'
+          : 'API Error: HTTP ${response.statusCode} - $rawPreview';
 
       final success =
           response.statusCode >= 200 &&
@@ -1370,7 +1563,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
           ? errorMessage
           : (clean(data['message']).isNotEmpty
           ? clean(data['message'])
-          : 'API Error: HTTP ${response.statusCode}'));
+          : apiFallback));
 
       if (!mounted) return;
 
@@ -1779,4 +1972,3 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     );
   }
 }
-

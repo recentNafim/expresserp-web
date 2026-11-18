@@ -11,6 +11,10 @@ import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
 import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 import 'package:pran_rfl_erp/common_widgets/user_details_widget.dart';
+import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_36_screen/opm_c_36_screen.dart';
+import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_49_screen/opm_c_49_screen.dart';
+import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_9_screen/opm_c_9_screen.dart';
+import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_10_screen/opm_c_10_screen.dart';
 
 
 class OpmC1Screen extends StatelessWidget {
@@ -544,6 +548,50 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
     );
   }
 
+  // Open the corresponding ERP page for the tapped progress node.
+  // Pass the selected batch so target screens can preselect it when available.
+  void _openBatchStage(_BatchRecord batch, int stepIndex) {
+    final organizationId = int.tryParse(batch.organizationId.trim());
+    final batchNumber = batch.batchNo.trim();
+    final initialBatchNo = batchNumber.isEmpty ? null : batchNumber;
+
+    late final Widget destination;
+    switch (stepIndex) {
+      case 0: // Pending
+        destination = OpmC36Screen(
+          fromName: 'Batch ingredient Change',
+          initialOrganizationId: organizationId,
+          initialBatchNo: initialBatchNo,
+        );
+        break;
+      case 1: // WIP
+        destination = OpmC49Screen(
+          fromName: 'New production(No Lot)',
+          initialOrganizationId: organizationId,
+          initialBatchNo: initialBatchNo,
+        );
+        break;
+      case 2: // Completed
+        destination = OpmC9Screen(
+          fromName: 'Batch Completion',
+          initialBatchNo: initialBatchNo,
+        );
+        break;
+      case 3: // Closed
+        destination = OpmC10Screen(
+          fromName: 'Batch Close',
+          initialBatchNo: initialBatchNo,
+        );
+        break;
+      default:
+        return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => destination),
+    );
+  }
+
   /// Parcel-tracking style, representing the current batch lifecycle stage.
   /// The API supplies a current status, not a full timestamped event history.
   Widget _batchProgress(_BatchRecord batch) {
@@ -645,23 +693,33 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
                           : inactiveColor;
                       return Expanded(
                         child: Center(
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: isDone || isCurrent
-                                  ? nodeColor
-                                  : scheme.surface,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: nodeColor, width: 2),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _openBatchStage(batch, index),
+                            child: SizedBox(
+                              width: 40,
+                              height: 28,
+                              child: Center(
+                                child: Container(
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    color: isDone || isCurrent
+                                        ? nodeColor
+                                        : scheme.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: nodeColor, width: 2),
+                                  ),
+                                  child: isDone
+                                      ? const Icon(Icons.check,
+                                      size: 16, color: Colors.white)
+                                      : isCurrent
+                                      ? const Icon(Icons.circle,
+                                      size: 9, color: Colors.white)
+                                      : null,
+                                ),
+                              ),
                             ),
-                            child: isDone
-                                ? const Icon(Icons.check,
-                                size: 16, color: Colors.white)
-                                : isCurrent
-                                ? const Icon(Icons.circle,
-                                size: 9, color: Colors.white)
-                                : null,
                           ),
                         ),
                       );
@@ -677,21 +735,25 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
           children: List<Widget>.generate(stepNames.length, (index) {
             final reached = index <= currentIndex;
             return Expanded(
-              child: Text(
-                stepNames[index],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: index == currentIndex
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: index == currentIndex
-                      ? currentColor
-                      : reached
-                      ? completedColor
-                      : scheme.onSurfaceVariant,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _openBatchStage(batch, index),
+                child: Text(
+                  stepNames[index],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: index == currentIndex
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: index == currentIndex
+                        ? currentColor
+                        : reached
+                        ? completedColor
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             );
@@ -942,5 +1004,3 @@ class _StatusMessage extends StatelessWidget {
     );
   }
 }
-
-
