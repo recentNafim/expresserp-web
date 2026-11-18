@@ -2499,6 +2499,12 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
   // are filtered by the same menu permissions as the rest of the ERP app.
   static const List<_DashboardQuickLink> _quickLinkCatalog = [
     _DashboardQuickLink(
+      title: 'Batch Status',
+      routeName: 'OPM-C-1-SCREEN',
+      icon: Icons.fact_check_outlined,
+      color: Color(0xFF0D9488),
+    ),
+    _DashboardQuickLink(
       title: 'Firm Plan',
       routeName: 'OPM-C-40-SCREEN',
       icon: Icons.assignment_outlined,
@@ -2530,6 +2536,7 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody> {
       icon: Icons.play_circle_outline_rounded,
       color: Color(0xFF16A34A),
     ),
+
     _DashboardQuickLink(
       title: 'New Production(No Lot)',
       routeName: 'OPM-C-49-SCREEN',
@@ -3531,7 +3538,10 @@ class _ModuleGridCard extends StatelessWidget {
 
     return Material(
       color: Colors.transparent,
+      elevation: 3,
+      shadowColor: const Color(0xFF1B466A).withOpacity(0.18),
       borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         borderRadius: radius,
         onTap: onTap,
@@ -3542,13 +3552,14 @@ class _ModuleGridCard extends StatelessWidget {
             border: Border.all(color: _dashBorder, width: 1),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF1B466A).withOpacity(0.055),
-                blurRadius: 13,
+                color: const Color(0xFF1B466A).withOpacity(0.09),
+                blurRadius: 16,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
           child: Stack(
+            fit: StackFit.expand,
             children: [
               Positioned(
                 top: -22,
@@ -3559,6 +3570,21 @@ class _ModuleGridCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: iconColor.withOpacity(0.055),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 22,
+                bottom: -30,
+                child: Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: iconColor.withOpacity(0.12),
+                      width: 2,
+                    ),
                   ),
                 ),
               ),
@@ -3578,6 +3604,10 @@ class _ModuleGridCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: iconColor,
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.35),
+                          width: 1,
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: iconColor.withOpacity(0.22),
@@ -4193,5 +4223,6 @@ double _toDouble(dynamic value) {
 
   return double.tryParse(value.toString()) ?? 0.0;
 }
+
 
 
