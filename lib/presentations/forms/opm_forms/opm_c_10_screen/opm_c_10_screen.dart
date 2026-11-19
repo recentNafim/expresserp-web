@@ -660,7 +660,6 @@
 
 
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
@@ -823,285 +822,297 @@ class _OpmC10ScreenBodyState extends State<OpmC10ScreenBody> {
     );
   }
 
+  // Send AppBar and system Back to root Home instead of Batch Complete.
+  void _returnHomeOnBack(bool didPop) {
+    if (!didPop) return;
+
+    final navigator = Navigator.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!navigator.mounted) return;
+      navigator.popUntil((route) => route.isFirst);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: CommonAppBar(appBartitle: 'opm10' + widget.fromName),
-      body: BlocListener<BatchCloseDataBloc, BatchCloseDataState>(
-        listener: (context, state) {
-          // SearchBatchCloseData must run AFTER GetBatchCloseData completes.
-          // Doing it in initState can be undone by the async fetch response.
-          if (state is BatchCloseDataSuccess && _applySearchAfterListLoad) {
-            _applySearchAfterListLoad = false;
-            final query = _searchController.text.trim();
-            if (query.isNotEmpty) {
-              context.read<BatchCloseDataBloc>().add(
-                SearchBatchCloseData(searchText: query),
-              );
-            }
-          }
-        },
-        child: BlocListener<BatchCloseBloc, BatchCloseState>(
+    return PopScope<void>(
+      onPopInvokedWithResult: (didPop, result) => _returnHomeOnBack(didPop),
+      child: Scaffold(
+        appBar: CommonAppBar(appBartitle: 'opm10' + widget.fromName),
+        body: BlocListener<BatchCloseDataBloc, BatchCloseDataState>(
           listener: (context, state) {
-            if (state is BatchCloseSuccess) {
-              setState(() => _isCloseRequestPending = false);
-              // Preserve the search when the list refreshes after closing.
-              _applySearchAfterListLoad = _searchController.text.trim().isNotEmpty;
-              context.read<BatchCloseDataBloc>().add(
-                GetBatchCloseData(
-                  userId: loggedUser.userId,
-                ),
-              );
-            } else if (state is BatchCloseError) {
-              setState(() => _isCloseRequestPending = false);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(state.error.toString()),
-                  backgroundColor: Colors.red,
-                ),
-              );
+            // SearchBatchCloseData must run AFTER GetBatchCloseData completes.
+            // Doing it in initState can be undone by the async fetch response.
+            if (state is BatchCloseDataSuccess && _applySearchAfterListLoad) {
+              _applySearchAfterListLoad = false;
+              final query = _searchController.text.trim();
+              if (query.isNotEmpty) {
+                context.read<BatchCloseDataBloc>().add(
+                  SearchBatchCloseData(searchText: query),
+                );
+              }
             }
           },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 15),
-            child: Column(
-              children: [
+          child: BlocListener<BatchCloseBloc, BatchCloseState>(
+            listener: (context, state) {
+              if (state is BatchCloseSuccess) {
+                setState(() => _isCloseRequestPending = false);
+                // Preserve the search when the list refreshes after closing.
+                _applySearchAfterListLoad = _searchController.text.trim().isNotEmpty;
+                context.read<BatchCloseDataBloc>().add(
+                  GetBatchCloseData(
+                    userId: loggedUser.userId,
+                  ),
+                );
+              } else if (state is BatchCloseError) {
+                setState(() => _isCloseRequestPending = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.error.toString()),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              child: Column(
+                children: [
 
-                TextField(
-                  controller: _searchController,
-                  onChanged: (value) {
-                    // Manual edits supersede any pending automatic handoff.
-                    _applySearchAfterListLoad = false;
-                    context.read<BatchCloseDataBloc>().add(
-                      SearchBatchCloseData(searchText: value),
-                    );
-                  },
-                  decoration: InputDecoration(
-                    hintText: "Search by Item Name, Batch No, ORG Code",
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: () {
-                        _searchController.clear();
-                        _applySearchAfterListLoad = false;
-                        context.read<BatchCloseDataBloc>().add(
-                          SearchBatchCloseData(searchText: ''),
-                        );
-                      },
-                      icon: const Icon(Icons.clear),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
+                  TextField(
+                    controller: _searchController,
+                    onChanged: (value) {
+                      // Manual edits supersede any pending automatic handoff.
+                      _applySearchAfterListLoad = false;
+                      context.read<BatchCloseDataBloc>().add(
+                        SearchBatchCloseData(searchText: value),
+                      );
+                    },
+                    decoration: InputDecoration(
+                      hintText: "Search by Item Name, Batch No, ORG Code",
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          _applySearchAfterListLoad = false;
+                          context.read<BatchCloseDataBloc>().add(
+                            SearchBatchCloseData(searchText: ''),
+                          );
+                        },
+                        icon: const Icon(Icons.clear),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(
-                  height: 15,
-                ),
-                Expanded(
-                  child: BlocBuilder<BatchCloseDataBloc, BatchCloseDataState>(
-                    builder: (context, state) {
-                      if (state is BatchCloseDataLoading) {
-                        return const Center(
-                          child: CircularProgressIndicator(),
-                        );
-                      }
-                      if (state is BatchCloseDataSuccess) {
-                        return ListView.separated(
-                          itemBuilder: (context, index) {
-                            var data = state.batchCloseDataList[index];
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: const BorderRadius.only(
-                                  bottomLeft: Radius.circular(10),
-                                  bottomRight: Radius.circular(10),
+                  const SizedBox(
+                    height: 15,
+                  ),
+                  Expanded(
+                    child: BlocBuilder<BatchCloseDataBloc, BatchCloseDataState>(
+                      builder: (context, state) {
+                        if (state is BatchCloseDataLoading) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        if (state is BatchCloseDataSuccess) {
+                          return ListView.separated(
+                            itemBuilder: (context, index) {
+                              var data = state.batchCloseDataList[index];
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
                                 ),
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: appTheme.primary,
-                                    width: 3,
+                                decoration: BoxDecoration(
+                                  borderRadius: const BorderRadius.only(
+                                    bottomLeft: Radius.circular(10),
+                                    bottomRight: Radius.circular(10),
                                   ),
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  BlocBuilder<BatchCloseBloc, BatchCloseState>(
-                                    builder: (context, closeState) {
-                                      final isLoading =
-                                      closeState is BatchCloseLoading;
-                                      final isThisBatchLoading = isLoading &&
-                                          closeState.batchId == data.batchId;
-                                      final isBusy =
-                                          isLoading || _isCloseRequestPending;
-
-                                      return Align(
-                                        alignment: Alignment.centerRight,
-                                        child: ElevatedButton(
-                                          style: ElevatedButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 5,
-                                            ),
-                                          ),
-                                          onPressed: isBusy
-                                              ? null
-                                              : () => _confirmAndCloseBatch(
-                                            batchId: data.batchId,
-                                            batchNo: data.batchNo ?? '',
-                                          ),
-                                          child: Text(
-                                            isThisBatchLoading
-                                                ? 'Closing...'
-                                                : 'Close',
-                                            style: textTheme.bodyMedium!.copyWith(
-                                              color: appTheme.white,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                  Text(
-                                    data.itemName ?? "",
-                                    style: textTheme.bodyMedium!.copyWith(
+                                  border: Border(
+                                    bottom: BorderSide(
                                       color: appTheme.primary,
+                                      width: 3,
                                     ),
                                   ),
-                                  const SizedBox(
-                                    height: 5,
-                                  ),
-                                  Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        "Org",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
-                                        ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    BlocBuilder<BatchCloseBloc, BatchCloseState>(
+                                      builder: (context, closeState) {
+                                        final isLoading =
+                                        closeState is BatchCloseLoading;
+                                        final isThisBatchLoading = isLoading &&
+                                            closeState.batchId == data.batchId;
+                                        final isBusy =
+                                            isLoading || _isCloseRequestPending;
+
+                                        return Align(
+                                          alignment: Alignment.centerRight,
+                                          child: ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: 10,
+                                                vertical: 5,
+                                              ),
+                                            ),
+                                            onPressed: isBusy
+                                                ? null
+                                                : () => _confirmAndCloseBatch(
+                                              batchId: data.batchId,
+                                              batchNo: data.batchNo ?? '',
+                                            ),
+                                            child: Text(
+                                              isThisBatchLoading
+                                                  ? 'Closing...'
+                                                  : 'Close',
+                                              style: textTheme.bodyMedium!.copyWith(
+                                                color: appTheme.white,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    Text(
+                                      data.itemName ?? "",
+                                      style: textTheme.bodyMedium!.copyWith(
+                                        color: appTheme.primary,
                                       ),
-                                      Text(
-                                        data.orgCode ?? "",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                    ),
+                                    const SizedBox(
+                                      height: 5,
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          "Org",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(
-                                    height: 5,
-                                  ),
-                                  Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        "Batch No",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                        Text(
+                                          data.orgCode ?? "",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        data.batchNo ?? "",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                      ],
+                                    ),
+                                    const SizedBox(
+                                      height: 5,
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          "Batch No",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(
-                                    height: 5,
-                                  ),
-                                  Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        "Batch Qty",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                        Text(
+                                          data.batchNo ?? "",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        data.madeQty.toString(),
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                      ],
+                                    ),
+                                    const SizedBox(
+                                      height: 5,
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          "Batch Qty",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(
-                                    height: 5,
-                                  ),
-                                  Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        "Made Qty",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                        Text(
+                                          data.madeQty.toString(),
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        data.madeQty.toString(),
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                      ],
+                                    ),
+                                    const SizedBox(
+                                      height: 5,
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          "Made Qty",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(
-                                    height: 5,
-                                  ),
-                                  Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        "Batch Status",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                        Text(
+                                          data.madeQty.toString(),
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        data.batchStatus ?? "",
-                                        style: textTheme.bodyMedium!.copyWith(
-                                          color: appTheme.primary,
+                                      ],
+                                    ),
+                                    const SizedBox(
+                                      height: 5,
+                                    ),
+                                    Row(
+                                      mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          "Batch Status",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                          separatorBuilder: (context, index) => const SizedBox(
-                            height: 10,
-                          ),
-                          itemCount: state.batchCloseDataList.length,
-                        );
-                      }
-                      return Container();
-                    },
-                  ),
-                )
-              ],
+                                        Text(
+                                          data.batchStatus ?? "",
+                                          style: textTheme.bodyMedium!.copyWith(
+                                            color: appTheme.primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                            separatorBuilder: (context, index) => const SizedBox(
+                              height: 10,
+                            ),
+                            itemCount: state.batchCloseDataList.length,
+                          );
+                        }
+                        return Container();
+                      },
+                    ),
+                  )
+                ],
+              ),
             ),
-          ),
-        ), // BatchCloseBloc listener
-      ), // BatchCloseDataBloc listener
+          ), // BatchCloseBloc listener
+        ), // BatchCloseDataBloc listener
+      ),
     );
   }
 }
-
-
