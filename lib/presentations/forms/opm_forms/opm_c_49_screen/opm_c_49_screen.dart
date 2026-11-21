@@ -1825,6 +1825,13 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     super.dispose();
   }
 
+  // Bad Quantity is optional: an empty field means zero, not invalid input.
+  // Any nonempty value must still be a valid, nonnegative number.
+  num? _parseOptionalBadQty(String value) {
+    final text = value.trim();
+    return text.isEmpty ? 0 : num.tryParse(text);
+  }
+
   bool _customValidator() {
     if (_isSavingProduction || _savingBatchProductChanges) return false;
     if (_hasPendingBatchProductChanges) {
@@ -1862,7 +1869,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     }
     _recalculateTotal();
     final good = num.tryParse(goodQtyTextController.text.trim());
-    final bad = num.tryParse(badQtyTextController.text.trim());
+    final bad = _parseOptionalBadQty(badQtyTextController.text);
     final total = num.tryParse(quantityTextController.text.trim());
     if (good == null || good <= 0 || bad == null || bad < 0 ||
         total == null || total <= 0) {
@@ -1912,7 +1919,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       inventoryItemId: product.inventoryItemId!,
       batchId: product.row.batchId!,
       goodQty: goodQtyTextController.text.trim(),
-      badQty: badQtyTextController.text.trim(),
+      badQty: badQtyTextController.text.trim().isEmpty
+          ? '0' : badQtyTextController.text.trim(),
       totalQty: quantityTextController.text.trim(),
       shiftName: selectedShift?.shiftName ??
           _productionEntries[key]?.shiftName ?? product.shiftName,
@@ -1964,7 +1972,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
           return;
         }
         final good = num.tryParse(entry.goodQty);
-        final bad = num.tryParse(entry.badQty);
+        final bad = _parseOptionalBadQty(entry.badQty);
         final total = num.tryParse(entry.totalQty);
         if (good == null || good <= 0 || bad == null || bad < 0 ||
             total == null || total <= 0 || (good + bad - total).abs() > 0.00001 ||
@@ -2048,7 +2056,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
             batchid: entry.batchId.toString(),
             orgid: org!.organizationId.toString(),
             goodQty: entry.goodQty,
-            badQty: entry.badQty,
+            badQty: entry.badQty.trim().isEmpty ? '0' : entry.badQty,
             qty: entry.totalQty,
             shiftnm: entry.shiftName,
             shiftFromTime: _deviceClockTime(),
@@ -4878,8 +4886,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                               focusNode: badQtyFocusNode,
                               accent: const Color(0xFFE27B35),
                               validator: (value) {
-                                final qty = num.tryParse(value?.trim() ?? '');
-                                if (qty == null) return 'Please Enter Bad Quantity (0 if none)';
+                                final qty = _parseOptionalBadQty(value ?? '');
+                                if (qty == null) return 'Enter a valid Bad Quantity';
                                 if (qty < 0) return 'Bad Quantity cannot be negative';
                                 return null;
                               },

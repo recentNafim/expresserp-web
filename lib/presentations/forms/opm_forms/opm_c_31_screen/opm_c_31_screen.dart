@@ -1,14 +1,11 @@
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
-import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
-import '../../../../config/app_config.dart';
 
 /// OPM-C-31: Quality Management result entry.
 ///
@@ -74,6 +71,18 @@ class _QualityTestResult {
   String get originalValue => testType == 'N'
       ? _str(raw['RESULT_VALUE_NUM'])
       : _str(raw['RESULT_VALUE_CHAR']);
+
+  // Backend stores remarks in GMD.GMD_RESULTS.ATTRIBUTE1.
+  // GET may expose it directly as ATTRIBUTE1 or with a REMARKS alias.
+  bool get containsRemarksField =>
+      raw.containsKey('REMARKS') || raw.containsKey('ATTRIBUTE1') ||
+          raw.containsKey('RESULT_REMARKS') || raw.containsKey('RESULT_COMMENT') ||
+          raw.containsKey('remarks') || raw.containsKey('attribute1');
+
+  String get originalRemarks => _str(
+    raw['REMARKS'] ?? raw['ATTRIBUTE1'] ?? raw['RESULT_REMARKS'] ??
+        raw['RESULT_COMMENT'] ?? raw['remarks'] ?? raw['attribute1'],
+  );
 
   // The updated GET API returns [{"D": "Pass", "R": "P"}, ...]
   // INSIDE each result row, not as a separate root-level array.
@@ -162,13 +171,18 @@ class _QualitySampleId {
   }
 }
 
-class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
+class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody>
+    with SingleTickerProviderStateMixin {
+  // Keep all Quality Management calls on the SAME Oracle E501 environment.
+  // Mixing an AppConfig base URL with a fixed E501 submit endpoint can send
+  // a Sample No / RESULT_ID from another database to this PUT handler.
+  static const String _qualityBaseUrl = 'https://e501.sihirbox.com:8071';
   static const String _apiPath =
       '/ords/rpro/quality_management/quality_management';
   static const String _organizationApiUrl =
-      'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
-  // GET uses p_type; PUT must keep using the original URL without p_type.
-  // The sample dropdown still uses GET quality_management.
+      '$_qualityBaseUrl/ords/rpro/quality_management/org_management';
+  // GET: org_management?p_type=INVENTORY|BATCH|SUPPLIER
+  // PUT: org_management (no query parameters).
   static const String _submitApiUrl = _organizationApiUrl;
 
   static const List<String> _organizationTypes = [
@@ -177,6 +191,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     'SUPPLIER',
   ];
   String _selectedOrganizationType = 'INVENTORY';
+  late final TabController _organizationTabController;
 
   _QualityOrganization? _selectedOrganization;
   _QualitySampleId? _selectedSample;
@@ -189,8 +204,10 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
   // Controllers are keyed by RESULT_ID so scroll/rebuild/refresh preserves edits.
   final Map<int, TextEditingController> _valueControllers = {};
   final Map<int, String> _originalValues = {};
+  // Each result keeps its own optional remarks while scrolling or refreshing.
+  final Map<int, TextEditingController> _remarksControllers = {};
+  final Map<int, String> _originalRemarks = {};
 
-  late final String _baseUrl;
   List<_QualityTestResult> _results = [];
   bool _isLoading = false;
   bool _isSubmitting = false;
@@ -205,14 +222,11 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
   @override
   void initState() {
     super.initState();
-
-    AppConfig config;
-    try {
-      config = getService<AppConfig>();
-    } catch (_) {
-      config = AppConfigImplRfl.instance;
-    }
-    _baseUrl = config.baseUrl.replaceFirst(RegExp(r'/+$'), '');
+    _organizationTabController = TabController(
+      length: _organizationTypes.length,
+      vsync: this,
+      initialIndex: _organizationTypes.indexOf(_selectedOrganizationType),
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -393,7 +407,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     });
 
     try {
-      final uri = Uri.parse('$_baseUrl$_apiPath').replace(
+      final uri = Uri.parse('$_qualityBaseUrl$_apiPath').replace(
         queryParameters: {'p_organization_id': organizationId.toString()},
       );
       final response = await http.get(
@@ -490,8 +504,12 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
 
   @override
   void dispose() {
+    _organizationTabController.dispose();
     _searchController.dispose();
     for (final controller in _valueControllers.values) {
+      controller.dispose();
+    }
+    for (final controller in _remarksControllers.values) {
       controller.dispose();
     }
     super.dispose();
@@ -504,7 +522,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     if (sampleId.isNotEmpty) parameters['p_sample_id'] = sampleId;
     if (orgId.isNotEmpty) parameters['p_organization_id'] = orgId;
 
-    final uri = Uri.parse('$_baseUrl$_apiPath');
+    final uri = Uri.parse('$_qualityBaseUrl$_apiPath');
     return parameters.isEmpty
         ? uri
         : uri.replace(queryParameters: parameters);
@@ -588,6 +606,19 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
           controller.text = item.originalValue;
           _originalValues[id] = item.originalValue;
         }
+
+        final remarksController = _remarksControllers[id];
+        if (remarksController == null) {
+          _remarksControllers[id] =
+              TextEditingController(text: item.originalRemarks);
+          _originalRemarks[id] = item.originalRemarks;
+        } else if (item.containsRemarksField &&
+            remarksController.text == (_originalRemarks[id] ?? '')) {
+          // Only overwrite from Oracle if GET actually includes remarks.
+          // Otherwise keep the last successful locally-entered remarks.
+          remarksController.text = item.originalRemarks;
+          _originalRemarks[id] = item.originalRemarks;
+        }
         loaded.add(item);
       }
 
@@ -626,63 +657,83 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     }).toList();
   }
 
-  /// Submit exactly one test result from the card that was tapped.
-  /// Unsubmitted changes in other cards are kept as they are.
+  /// Submit exactly ONE result along with its optional Remarks field.
+  /// The approved ORDS PUT handler accepts result_value_{char,num}, remarks.
+  /// The existing APPS.XX_GMD_RESULTS_PROCEDURE is NOT modified by this page.
   Future<void> _submitResult(_QualityTestResult item) async {
     if (_isSubmitting || _isLoading) return;
 
     final id = item.resultId;
-    if (id == null) return;
+    final resultController = id == null ? null : _valueControllers[id];
+    if (id == null || resultController == null) return;
 
-    final controller = _valueControllers[id];
-    if (controller == null) return;
-    final value = controller.text.trim();
-    // Allow saving the current value even if it has not changed.
+    final value = resultController.text.trim();
+    final remarks = _remarksControllers[id]?.text.trim() ?? '';
+    final originalRemarks = (_originalRemarks[id] ?? '').trim();
+    // Sending remarks:'' explicitly CLEARS a previously saved remark;
+    // omitting remarks preserves the existing database value.
+    final sendRemarks = remarks.isNotEmpty || remarks != originalRemarks;
+
+    void showSubmitError(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 8)),
+      );
+    }
 
     final orgId = int.tryParse(item.organizationId);
     final testId = int.tryParse(item.testId);
-    if (orgId == null || testId == null || item.sampleNo.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Missing test, org or sample number for ${item.testName}.')),
-      );
+    final sampleNo = item.sampleNo.trim();
+    if (orgId == null || orgId <= 0 || testId == null || testId <= 0 ||
+        sampleNo.isEmpty) {
+      showSubmitError('Missing Organization ID, Test ID, or Sample No.');
       return;
     }
 
+    if (sendRemarks && utf8.encode(remarks).length > 240) {
+      showSubmitError('Remarks can contain at most 240 UTF-8 bytes. '
+          'Bangla characters usually use multiple bytes.');
+      return;
+    }
+
+    num? numericValue;
     if (item.testType == 'V') {
-      // Keep validation for newly chosen values, but allow re-saving an
-      // unchanged value previously returned by Oracle.
-      final unchangedValue = value.isNotEmpty &&
-          value == (_originalValues[id] ?? '').trim();
+      final unchangedValue =
+          value.isNotEmpty && value == (_originalValues[id] ?? '').trim();
       if (!unchangedValue &&
           !item.dropdownOptions.any((option) => option.value == value)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Select a valid option for ${item.testName}.')),
-        );
+        showSubmitError('Select a valid result for ${item.testName}.');
+        return;
+      }
+      if (value.isEmpty) {
+        showSubmitError('Select a result for ${item.testName}.');
         return;
       }
     } else if (item.testType == 'N') {
-      if (value.isNotEmpty && num.tryParse(value) == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Invalid numeric result for ${item.testName}.')),
-        );
-        return;
+      if (value.isNotEmpty) {
+        numericValue = num.tryParse(value);
+        if (numericValue == null || !numericValue.isFinite) {
+          showSubmitError('Enter a valid number for ${item.testName}.');
+          return;
+        }
       }
+      // Numeric result_value_num:null is supported by this ORDS handler.
     } else {
+      showSubmitError('Unsupported TEST_TYPE: ${item.testType}');
       return;
     }
 
-    // The results list contains ONLY the row whose Submit button was tapped.
+    // Exactly ONE row per swipe. SAMPLE_NO is not the numeric SAMPLE_ID.
     final requestBody = <String, dynamic>{
       'organization_id': orgId,
-      // The procedure expects SAMPLE_NO, not SAMPLE_ID.
-      'sample_no': item.sampleNo,
+      'sample_no': sampleNo,
       'results': [
         <String, dynamic>{
           'result_id': id,
           'test_id': testId,
           if (item.testType == 'V') 'result_value_char': value,
-          if (item.testType == 'N')
-            'result_value_num': value.isEmpty ? null : num.parse(value),
+          if (item.testType == 'N') 'result_value_num': numericValue,
+          if (sendRemarks) 'remarks': remarks,
         },
       ],
     };
@@ -694,63 +745,71 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
     });
 
     try {
+      debugPrint('[OPM-C-31][SUBMIT] PUT $_submitApiUrl');
+      debugPrint('[OPM-C-31][SUBMIT] RESULT_ID=$id, TEST_ID=$testId, '
+          'ORG_ID=$orgId, SAMPLE_NO=$sampleNo, remarksBytes=${utf8.encode(remarks).length}');
       final response = await http.put(
         Uri.parse(_submitApiUrl),
         headers: const {
           'Accept': 'application/json',
-          'Content-Type': 'application/json',
+          'Content-Type': 'application/json; charset=utf-8',
         },
         body: jsonEncode(requestBody),
       ).timeout(const Duration(seconds: 60));
 
       final body = utf8.decode(response.bodyBytes);
+      final trimmed = body.trimLeft().toLowerCase();
+      // ORDS-25001 returns an HTML page, not a JSON error object.
+      if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+        final code = RegExp(r'ORDS-\d+').firstMatch(body)?.group(0);
+        throw Exception('HTTP ${response.statusCode}: '
+            '${code ?? 'Oracle ORDS error'}. '
+            'PUT handler failed on the server; check ORDS logs and XXCUST '
+            'database privileges.');
+      }
+
       dynamic decoded;
       try {
         decoded = jsonDecode(body);
       } on FormatException {
-        throw Exception(
-          'PUT HTTP ${response.statusCode}: ${_shortError(body)}',
-        );
+        throw Exception('PUT HTTP ${response.statusCode}: '
+            'Non-JSON response: ${_shortError(body)}');
       }
       if (decoded is! Map<String, dynamic>) {
-        throw FormatException(
-          'Invalid PUT response (HTTP ${response.statusCode}): ${_shortError(body)}',
-        );
+        throw const FormatException('Result Submit API must return a JSON object.');
       }
+
       final status = int.tryParse('${decoded['status_code']}');
       if (response.statusCode < 200 || response.statusCode >= 300 ||
           status != 200) {
-        throw Exception(
-          'PUT HTTP ${response.statusCode}: '
-              '${decoded['error_message'] ?? decoded['message'] ?? _shortError(body)}',
-        );
+        final stage = decoded['stage']?.toString();
+        final code = decoded['error_code']?.toString();
+        final message = (decoded['error_message'] ??
+            decoded['message'] ?? 'Unknown Oracle error').toString();
+        throw Exception('HTTP ${response.statusCode}'
+            '${stage == null ? '' : ' | Stage: $stage'}'
+            '${code == null ? '' : ' | SQLCODE: $code'} | $message');
       }
 
-      final updated = int.tryParse('${decoded['updated_records']}');
-      if (updated != 1) {
-        throw StateError(
-          'Updated ${updated ?? 0} of 1 result for ${item.testName} '
-              '(Result #$id).',
-        );
+      final updatedRecords = int.tryParse('${decoded['updated_records']}');
+      if (updatedRecords != 1) {
+        throw StateError('Submit API returned updated_records='
+            '${decoded['updated_records']} (expected 1).');
       }
 
-      // Clear the unsaved indicator for ONLY the submitted card.
+      // A successful response from the backend confirms ONE row updated.
       _originalValues[id] = value;
+      if (sendRemarks) _originalRemarks[id] = remarks;
       if (!mounted) return;
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${item.testName} (Result #$id) submitted successfully.')),
       );
-      // Refresh from Oracle while preserving drafts in other cards.
+      // Refresh while preserving local remarks if the GET API does not expose them.
       await _loadResults();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Submit failed for ${item.testName}: $e'),
-          duration: const Duration(seconds: 7),
-        ),
-      );
+    } catch (error) {
+      debugPrint('[OPM-C-31][SUBMIT] ERROR: $error');
+      showSubmitError('Submit failed for ${item.testName}: $error');
     } finally {
       if (mounted) {
         setState(() {
@@ -960,27 +1019,53 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Select which organization query the GET API should use.
-          Wrap(
-            spacing: 7,
-            runSpacing: 4,
-            children: _organizationTypes.map((type) {
-              final selected = _selectedOrganizationType == type;
-              return ChoiceChip(
-                label: Text(
-                  type == 'INVENTORY' ? 'Inventory / PSI' :
-                  type == 'BATCH' ? 'Batch' : 'Supplier',
+          // Material TabBar replaces the old ChoiceChips. It changes the
+          // organization category; all filter and submit logic stays intact.
+          IgnorePointer(
+            ignoring: _isOrgLoading ||
+                _isLoading ||
+                _isSubmitting ||
+                _isSampleLoading,
+            child: TabBar(
+              controller: _organizationTabController,
+              isScrollable: false,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorColor: _blue,
+              indicatorWeight: 3,
+              dividerColor: _line,
+              labelColor: _blue,
+              unselectedLabelColor: _muted,
+              labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+              labelStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+              onTap: (index) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                _onOrganizationTypeChanged(_organizationTypes[index]);
+              },
+              tabs: const [
+                Tab(
+                  height: 42,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Inventory / PSI', maxLines: 1),
+                  ),
                 ),
-                selected: selected,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_isOrgLoading || _isLoading ||
-                    _isSubmitting || _isSampleLoading)
-                    ? null
-                    : (value) {
-                  if (value) _onOrganizationTypeChanged(type);
-                },
-              );
-            }).toList(),
+                Tab(
+                  height: 42,
+                  child: Text('Batch'),
+                ),
+                Tab(
+                  height: 42,
+                  child: Text('Supplier'),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Column(
@@ -1442,80 +1527,9 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Wrap(
-                  //   spacing: 5,
-                  //   runSpacing: 4,
-                  //   children: [
-                  //     _tag('Sample ${item.sampleNo}  ·  ID ${item.sampleId}',
-                  //         const Color(0xFFF1F4F9), _ink,
-                  //         icon: Icons.layers_outlined),
-                  //     if (item.organizationId.isNotEmpty)
-                  //       _tag('Org ${item.organizationId}',
-                  //           const Color(0xFFF1F4F9), _ink,
-                  //           icon: Icons.apartment_outlined),
-                  //     if (item.status.isNotEmpty)
-                  //       _tag(item.status, statusBg, statusFg, icon: statusIcon),
-                  //   ],
-                  // ),
+
                   const SizedBox(height: 7),
-                  // Container(
-                  //   width: double.infinity,
-                  //   padding: const EdgeInsets.all(8),
-                  //   decoration: BoxDecoration(
-                  //     color: const Color(0xFFF7F9FD),
-                  //     borderRadius: BorderRadius.circular(9),
-                  //   ),
-                  //   child: Row(
-                  //     crossAxisAlignment: CrossAxisAlignment.start,
-                  //     children: [
-                  //       const Icon(Icons.inventory_2_outlined,
-                  //           color: _blue, size: 16),
-                  //       const SizedBox(width: 5),
-                  //       Expanded(
-                  //         child: Column(
-                  //           crossAxisAlignment: CrossAxisAlignment.start,
-                  //           children: [
-                  //             Text(
-                  //               '${item.itemCode}  ·  ${item.itemName}',
-                  //               style: const TextStyle(
-                  //                 color: _ink,
-                  //                 fontSize: 11.5,
-                  //                 fontWeight: FontWeight.w700,
-                  //                 height: 1.25,
-                  //               ),
-                  //             ),
-                  //             if (item.sampleQty.isNotEmpty) ...[
-                  //               const SizedBox(height: 2),
-                  //               Text(
-                  //                 'Sample Qty: ${item.sampleQty} ${item.sampleQtyUom}',
-                  //                 style: const TextStyle(
-                  //                   color: _muted,
-                  //                   fontSize: 10,
-                  //                 ),
-                  //               ),
-                  //             ],
-                  //           ],
-                  //         ),
-                  //       ),
-                  //     ],
-                  //   ),
-                  // ),
-                  // const SizedBox(height: 5),
-                  // Keep the unsaved indicator, without the TEST RESULT title.
-                  // if (edited) ...[
-                  //   const Align(
-                  //     alignment: Alignment.centerRight,
-                  //     child: Text(
-                  //       'UNSAVED CHANGE',
-                  //       style: TextStyle(
-                  //         color: Color(0xFFB97820),
-                  //         fontSize: 9,
-                  //         fontWeight: FontWeight.w800,
-                  //       ),
-                  //     ),
-                  //   ),
-                  //   const SizedBox(height: 5),
-                  // ],
+
                   if (isDropdown)
                     DropdownButtonFormField<String>(
                       key: ValueKey<String>(
@@ -1631,6 +1645,33 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody> {
                             : null,
                       ),
                     ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: ValueKey<String>('qc-remarks-$id'),
+                    controller: _remarksControllers[id],
+                    enabled: !_isSubmitting,
+                    minLines: 1,
+                    maxLines: 3,
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.newline,
+                    style: const TextStyle(color: _ink, fontSize: 13),
+                    decoration: InputDecoration(
+                      labelText: 'Remarks (Optional)',
+                      hintText: 'Enter remarks for this test',
+                      labelStyle: const TextStyle(color: _muted),
+                      hintStyle: const TextStyle(color: _muted, fontSize: 12),
+                      prefixIcon: const Icon(Icons.edit_note_rounded,
+                          color: _blue, size: 20),
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFE),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 12),
+                      border: _inputBorder(_line),
+                      enabledBorder: _inputBorder(_line),
+                      focusedBorder: _inputBorder(_blue, width: 1.5),
+                    ),
+                  ),
                 ],
               ),
             ),

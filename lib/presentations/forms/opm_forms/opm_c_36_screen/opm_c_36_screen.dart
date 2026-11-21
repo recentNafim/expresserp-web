@@ -135,6 +135,8 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   String? _errorMessage;
 
   Map<String, dynamic>? _batchData;
+  // Batch number for the material list successfully loaded on this screen.
+  String? _loadedBatchNo;
 
   List<BatchMaterial> _ingredients = [];
   List<BatchMaterial> _products = [];
@@ -168,6 +170,13 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   String _userName = '';
 
   bool get _hasBatchData => _batchData != null;
+
+  // Show Release only when the selected batch's material list is visible.
+  bool get _canGoToRelease =>
+      _hasBatchData &&
+          !_isLoading &&
+          _errorMessage == null &&
+          _loadedBatchNo == _batchNoController.text.trim();
 
   bool get _hasPendingChanges => _pendingActions.isNotEmpty;
 
@@ -268,7 +277,8 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
 
         // OPM-C-36 -> OPM-C-46 (Batch Release).
         // Keep OPM-C-36 alive so Back returns with current selections intact.
-        floatingActionButton: FloatingActionButton.extended(
+        floatingActionButton: _canGoToRelease
+            ? FloatingActionButton.extended(
           heroTag: 'opm36_batch_release_fab',
           tooltip: 'Go to Release',
           backgroundColor: const Color(0xFF188038),
@@ -289,7 +299,8 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
             'Go to Release',
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
-        ),
+        )
+            : null,
 
         // ======================================================
         // SAVE / DISCARD BAR
@@ -1386,6 +1397,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
           organization.organizationId.toString();
 
       _batchData = null;
+      _loadedBatchNo = null;
       _ingredients = [];
       _products = [];
       _byProducts = [];
@@ -2224,6 +2236,7 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 
       setState(() {
         _batchData = data;
+        _loadedBatchNo = batchNo;
 
         _ingredients = ingredients;
         _products = products;
@@ -2258,6 +2271,7 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
         _isLoading = false;
 
         _batchData = null;
+        _loadedBatchNo = null;
 
         _ingredients = [];
         _products = [];

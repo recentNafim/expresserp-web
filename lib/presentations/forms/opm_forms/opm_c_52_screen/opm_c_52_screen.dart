@@ -224,9 +224,10 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   late final String _baseUrl;
   late final UserInfoModel? loggedUser;
 
-  // Set your deployed ORDS endpoint here.
-  static const String _apiPath =
-      '/ords/rpro/quality_management/quality_management';
+  // Sample POST must use the exact deployed endpoint in the supplied cURL.
+  // Keep this independent of AppConfig used by other APIs on this screen.
+  static const String _sampleCreateApiUrl =
+      'https://e501.sihirbox.com:8071/ords/rpro/quality_management/quality_management';
 
   // Organization list is fetched from the requested GET endpoint.
   static const String _organizationApiUrl =
@@ -269,7 +270,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   // =====================================================
 
   static const List<_SampleField> _batchFields = [
-    // Source may be left empty; the submit API receives null.
+    // Source is hidden and always sent as W for BATCH sample creation.
     _SampleField(
       'source',
       'Source (Optional)',
@@ -1316,7 +1317,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
   Widget _buildFields(SampleType type) {
     // Batch IDs / step / operation are supplied by item_management when a
-    // batch row is selected. Source is optional (sent as null when empty).
+    // batch row is selected. Source is always W when submitting BATCH.
     // Keep controllers and submit payload keys, hide the marked inputs.
     const autoFilledBatchFields = {
       'source', 'batch_id', 'step_no', 'step_id', 'oprn_id',
@@ -1396,6 +1397,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
     final payload = <String, dynamic>{
       'sample_type': type.apiValue,
+      // The POST creates a sample; this must be the JSON boolean false.
+      'validate_only': false,
       'sampler_id': loggedUser!.userId.toString(),
       'organization_id': organizationId,
       'inventory_item_id': inventoryItemId,
@@ -1413,7 +1416,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       } else if (field.numeric) {
         payload[field.key] = int.parse(text);
       } else if (field.decimal) {
-        payload[field.key] = double.parse(text);
+        final number = double.parse(text);
+        // JSON will send 1 instead of 1.0 for whole sample quantities.
+        payload[field.key] = number == number.truncateToDouble()
+            ? number.toInt()
+            : number;
       } else {
         payload[field.key] = text;
       }
@@ -1423,6 +1430,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       // Directly use the selected BATCH API record for hidden submit fields.
       // R means batch_id for BATCH; inventory_item_id is a separate API field.
       final selected = _selectedItems[type]!;
+      payload['source'] = 'W';
       payload['batch_id'] = selected.batchId;
       payload['step_no'] = selected.stepNo;
       payload['step_id'] = selected.stepId;
@@ -1464,10 +1472,19 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       _setError(type, 'Please select an Item with a valid Inventory Item ID.');
       return;
     }
-    if (type == SampleType.batch &&
-        (_selectedItems[type]?.batchId ?? 0) <= 0) {
-      _setError(type, 'Selected batch has no valid Batch ID.');
-      return;
+    if (type == SampleType.batch) {
+      final batch = _selectedItems[type];
+      if ((batch?.batchId ?? 0) <= 0) {
+        _setError(type, 'Selected batch has no valid Batch ID.');
+        return;
+      }
+      // The W-source BATCH POST requires a valid step and operation record.
+      if ((batch?.stepNo ?? 0) <= 0 ||
+          (batch?.stepId ?? 0) <= 0 ||
+          (batch?.operationId ?? 0) <= 0) {
+        _setError(type, 'Selected batch has missing Step No, Step ID or Operation ID in the item API response.');
+        return;
+      }
     }
     final itemUom = _selectedItems[type]?.uom?.trim() ?? '';
     if (itemUom.isEmpty) {
@@ -1485,7 +1502,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     });
 
     try {
-      final uri = Uri.parse('$_baseUrl$_apiPath');
+      final uri = Uri.parse(_sampleCreateApiUrl);
 
       final payload = _buildPayload(type);
       debugPrint('[OPM-C-52][SAMPLE] POST $uri | type=${type.apiValue}');
@@ -1524,6 +1541,10 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
       final status =
       '${data['status'] ?? ''}'.trim().toUpperCase();
+      final returnStatus =
+      '${data['return_status'] ?? ''}'.trim().toUpperCase();
+      final sampleCreated =
+      '${data['sample_created'] ?? ''}'.trim().toUpperCase();
 
       String clean(dynamic value) {
         if (value == null) return '';
@@ -1538,6 +1559,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       }
 
       final errorMessage = clean(data['error_message']);
+      final hasSampleIdentity = clean(data['sample_id']).isNotEmpty &&
+          clean(data['sample_no']).isNotEmpty;
       final rawPreview = responseText.length > 250
           ? responseText.substring(0, 250)
           : responseText;
@@ -1553,7 +1576,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
               data.isNotEmpty &&
               status != 'E' &&
               status != 'ERROR' &&
-              errorMessage.isEmpty;
+              returnStatus != 'E' &&
+              returnStatus != 'ERROR' &&
+              sampleCreated != 'N' &&
+              errorMessage.isEmpty &&
+              hasSampleIdentity;
 
       final message = success
           ? (clean(data['message']).isNotEmpty
@@ -1561,9 +1588,14 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
           : 'Sample created successfully')
           : (errorMessage.isNotEmpty
           ? errorMessage
-          : (clean(data['message']).isNotEmpty
+          : (clean(data['message']).isNotEmpty &&
+          clean(data['message']).toLowerCase() != 'success'
           ? clean(data['message'])
-          : apiFallback));
+          : (!hasSampleIdentity &&
+          response.statusCode >= 200 &&
+          response.statusCode < 300
+          ? 'API did not return a valid Sample ID and Sample No.'
+          : apiFallback)));
 
       if (!mounted) return;
 

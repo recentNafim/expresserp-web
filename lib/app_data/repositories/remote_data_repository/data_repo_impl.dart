@@ -200,6 +200,25 @@ class DataRepoImpl implements DataRepo {
     );
   }
 
+  // @override
+  // Future<UserInfo> authenticate({
+  //   required String userid,
+  //   required String passw,
+  // }) async {
+  //   var response = await httpService.postCall(
+  //     endPoint: ApiEndPoints.login,
+  //     parameters: {"userid": userid, "passw": passw},
+  //   );
+  //   var authResponse = AuthenticationResponse.fromJson(response);
+  //
+  //   if (authResponse.statusCode == 200) {
+  //     return authResponse.userInfo!.first;
+  //   }
+  //   throw ApiDataException(authResponse.errmsg);
+  // }
+
+
+
   @override
   Future<UserInfo> authenticate({
     required String userid,
@@ -207,15 +226,25 @@ class DataRepoImpl implements DataRepo {
   }) async {
     var response = await httpService.postCall(
       endPoint: ApiEndPoints.login,
-      parameters: {"userid": userid, "passw": passw},
+      parameters: {
+        "userid": Uri.encodeQueryComponent(userid),
+        "passw": Uri.encodeQueryComponent(passw),
+      },
     );
-    var authResponse = AuthenticationResponse.fromJson(response);
+
+    var authResponse =
+    AuthenticationResponse.fromJson(response);
 
     if (authResponse.statusCode == 200) {
       return authResponse.userInfo!.first;
     }
+
     throw ApiDataException(authResponse.errmsg);
   }
+
+
+
+
 
   @override
   Future<void> saveUserToLocal({required UserInfoModel userInfoModel}) async {
