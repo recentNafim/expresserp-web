@@ -1671,18 +1671,18 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Sample ID'),
-            const SizedBox(height: 8),
-            SelectableText(
-              idText.isEmpty ? '-' : idText,
-              style: TextStyle(
-                color: colors.primary,
-                fontSize: 25,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text('Sample No'),
+            // const Text('Sample ID'),
+            // const SizedBox(height: 8),
+            // SelectableText(
+            //   idText.isEmpty ? '-' : idText,
+            //   style: TextStyle(
+            //     color: colors.primary,
+            //     fontSize: 25,
+            //     fontWeight: FontWeight.bold,
+            //   ),
+            // ),
+            // const SizedBox(height: 16),
+            const Text('Sample No : '),
             const SizedBox(height: 8),
             SelectableText(
               noText.isEmpty ? '-' : noText,

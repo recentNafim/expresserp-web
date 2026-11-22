@@ -5577,31 +5577,34 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
           backgroundColor: _uiBackground,
           resizeToAvoidBottomInset: true,
           appBar: CommonAppBar(appBartitle: 'opm49'+widget.fromName),
-          floatingActionButton: BlocBuilder<BatchCompActBloc, BatchCompActState>(
-            builder: (context, state) {
-              final selectedBatch =
-                  context.watch<VariableStateHandlerCubit<UserBatch>>().state;
-              if (selectedBatch == null) return const SizedBox.shrink();
-              final completing = state.saveStatus == RequestStatus.loading;
-              return FloatingActionButton.extended(
-                heroTag: 'opm49-batch-complete',
-                tooltip: 'Complete Batch',
-                onPressed: (completing || _isSavingProduction) ? null : _completeSelectedBatch,
-                backgroundColor: _uiTeal,
-                foregroundColor: Colors.white,
-                icon: completing
-                    ? const SizedBox(
-                  width: 18, height: 18,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white),
-                )
-                    : const Icon(Icons.task_alt_rounded, size: 21),
-                label: const Text('Complete Batch',
-                    style: TextStyle(fontSize: 12.5,
-                        fontWeight: FontWeight.w700)),
-              );
-            },
-          ),
+          // floatingActionButton: BlocBuilder<BatchCompActBloc, BatchCompActState>(
+          //   builder: (context, state) {
+          //     final selectedBatch =
+          //         context.watch<VariableStateHandlerCubit<UserBatch>>().state;
+          //     if (selectedBatch == null) return const SizedBox.shrink();
+          //     final completing = state.saveStatus == RequestStatus.loading;
+          //     return FloatingActionButton.extended(
+          //       heroTag: 'opm49-batch-complete',
+          //       tooltip: 'Complete Batch',
+          //       onPressed: (completing || _isSavingProduction) ? null : _completeSelectedBatch,
+          //       backgroundColor: _uiTeal,
+          //       foregroundColor: Colors.white,
+          //       icon: completing
+          //           ? const SizedBox(
+          //         width: 18, height: 18,
+          //         child: CircularProgressIndicator(
+          //             strokeWidth: 2, color: Colors.white),
+          //       )
+          //           : const Icon(Icons.task_alt_rounded, size: 21),
+          //       label: const Text('Complete Batch',
+          //           style: TextStyle(fontSize: 12.5,
+          //               fontWeight: FontWeight.w700)),
+          //     );
+          //   },
+          // ),
+
+
+
           body: SafeArea(
             child: AbsorbPointer(
               absorbing: _isSavingProduction,
