@@ -5577,6 +5577,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
           backgroundColor: _uiBackground,
           resizeToAvoidBottomInset: true,
           appBar: CommonAppBar(appBartitle: 'opm49'+widget.fromName),
+
+
+
           // floatingActionButton: BlocBuilder<BatchCompActBloc, BatchCompActState>(
           //   builder: (context, state) {
           //     final selectedBatch =
