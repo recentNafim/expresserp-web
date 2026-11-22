@@ -2309,27 +2309,24 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 // Inlined from opm_c_36_ingredient_actions.dart
 // ============================================================================
 extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
-  // Do not allow entering a Plan Qty greater than available stock.
-  // An already-loaded over-stock Plan Qty may be progressively reduced.
-  TextInputFormatter _stockQuantityFormatter(num maxStock) {
+  // Keep the quantity field freely editable, including deletion of the
+  // decimal point from anywhere in the number. For example, deleting '.'
+  // from '12.34' must be allowed to produce the intermediate text '1234'.
+  //
+  // Do not enforce Current Stock here: intermediate edits may temporarily
+  // exceed it. The existing Apply Change validation remains the authority
+  // for the final quantity (see _editQuantity and _validateStockQuantity).
+  TextInputFormatter _ingredientQuantityFormatter() {
     return TextInputFormatter.withFunction((oldValue, newValue) {
-      final String input = newValue.text.trim();
+      final String input = newValue.text;
+
+      // Empty and '.' are valid intermediate editing states. They cannot
+      // be submitted because num.tryParse validates the final quantity.
       if (input.isEmpty || input == '.') return newValue;
-      if (!RegExp(r'^\d*\.?\d*$').hasMatch(input)) return oldValue;
 
-      final num? newQty = num.tryParse(input);
-      if (newQty == null) return oldValue;
-      if (newQty <= maxStock) return newValue;
-
-      // Existing plan might already be higher than stock.
-      // Permit intermediate edits that move it towards the maximum.
-      final num? oldQty = num.tryParse(oldValue.text.trim());
-      if (oldQty != null &&
-          oldQty > maxStock &&
-          newQty < oldQty &&
-          newValue.text.length < oldValue.text.length) {
-        // A deletion can temporarily remain above max, but cannot
-        // introduce another larger-than-stock value.
+      // Digits with up to one decimal separator. This allows removing
+      // any character without restrictions on the deletion order.
+      if (RegExp(r'^\d*\.?\d*$').hasMatch(input)) {
         return newValue;
       }
       return oldValue;
@@ -2435,7 +2432,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                     TextField(
                       controller: qtyController,
                       inputFormatters: [
-                        _stockQuantityFormatter(item.currentStock),
+                        _ingredientQuantityFormatter(),
                       ],
                       onChanged: (_) {
                         if (error != null) {
@@ -3071,6 +3068,9 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         Expanded(
                           child: TextField(
                             controller: qtyController,
+                            inputFormatters: [
+                              _ingredientQuantityFormatter(),
+                            ],
                             keyboardType:
                             const TextInputType.numberWithOptions(
                               decimal: true,
