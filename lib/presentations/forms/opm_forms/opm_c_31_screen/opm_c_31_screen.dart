@@ -18,23 +18,33 @@ import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 /// PUT submit: /ords/rpro/quality_management/org_management (no query parameters).
 /// Selected dropdown R values / numeric results are submitted via the PUT API.
 class OpmC31Screen extends StatelessWidget {
-  const OpmC31Screen({super.key, required this.fromName});
+  const OpmC31Screen({
+    super.key,
+    required this.fromName,
+    this.appUser = '558701', // Match the provided API example; replace at call site with logged-in user.
+  });
 
   static const String routeName = 'OPM-C-31-SCREEN';
   static const String routePath = '/OPM-C-31-SCREEN';
 
   final String fromName;
+  final String appUser;
 
   @override
   Widget build(BuildContext context) {
-    return OpmC31ScreenBody(fromName: fromName);
+    return OpmC31ScreenBody(fromName: fromName, appUser: appUser);
   }
 }
 
 class OpmC31ScreenBody extends StatefulWidget {
-  const OpmC31ScreenBody({super.key, required this.fromName});
+  const OpmC31ScreenBody({
+    super.key,
+    required this.fromName,
+    this.appUser = '558701', // Optional for existing direct OpmC31ScreenBody call sites.
+  });
 
   final String fromName;
+  final String appUser;
 
   @override
   State<OpmC31ScreenBody> createState() => _OpmC31ScreenBodyState();
@@ -185,6 +195,9 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody>
   // PUT: org_management (no query parameters).
   static const String _submitApiUrl = _organizationApiUrl;
 
+  // Separate final disposition PUT API; DO NOT replace the existing result-submit endpoint.
+  static const String _finalSubmissionApiUrl = '$_qualityBaseUrl$_apiPath';
+
   static const List<String> _organizationTypes = [
     'INVENTORY',
     'BATCH',
@@ -211,6 +224,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody>
   List<_QualityTestResult> _results = [];
   bool _isLoading = false;
   bool _isSubmitting = false;
+  bool _isFinalSubmitting = false;
   int? _submittingResultId;
   String? _error;
   String? _orgLoadError;
@@ -820,7 +834,177 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody>
     }
   }
 
-  // Visual-only redesign: existing GET/DELETE/PUT behavior remains unchanged.
+  /// Finalize the *selected* sample using the existing quality_management PUT handler.
+  /// Does not change the single-result swipe-to-save API.
+  Future<void> _submitFinalDisposition() async {
+    if (_isSubmitting || _isLoading || _isSampleLoading || _isOrgLoading) {
+      return;
+    }
+
+    final organizationId = _selectedOrganization?.organizationId;
+    // SAMPLE_NO (displayed in the dropdown), NOT the internal SAMPLE_ID.
+    final sampleNo = _selectedSample?.sampleNo.trim() ?? '';
+    final appUser = widget.appUser.trim();
+
+    void showError(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(message),
+          duration: const Duration(seconds: 8),
+        ));
+    }
+
+    if (organizationId == null || organizationId <= 0 || sampleNo.isEmpty) {
+      showError('Please select an Organization and Sample before final submission.');
+      return;
+    }
+    if (appUser.isEmpty) {
+      showError('Logged-in App User is required for final submission.');
+      return;
+    }
+
+    // Unsaved local edits are not part of this final-disposition API.
+    // Prevent finalizing while the user still needs to swipe-save results/remarks.
+    final unsavedResults = _results.any((item) {
+      final id = item.resultId;
+      if (id == null) return false;
+      final value = _valueControllers[id]?.text.trim() ?? '';
+      final remarks = _remarksControllers[id]?.text.trim() ?? '';
+      return value != (_originalValues[id] ?? '').trim() ||
+          remarks != (_originalRemarks[id] ?? '').trim();
+    });
+    if (unsavedResults) {
+      showError('You have unsaved test results or remarks. Swipe to save them before Final Submission.');
+      return;
+    }
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirm Final Submission'),
+        content: Text(
+          'Organization ID: $organizationId\n'
+              'Sample No: $sampleNo\n\n'
+              'This action will finalize the selected sample. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Final Submit'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+
+    // Guard against any late selection change while confirmation was open.
+    if (_selectedOrganization?.organizationId != organizationId ||
+        _selectedSample?.sampleNo.trim() != sampleNo ||
+        _isSubmitting) return;
+
+    setState(() {
+      _isSubmitting = true;
+      _isFinalSubmitting = true;
+      _error = null;
+    });
+
+    try {
+      final payload = <String, dynamic>{
+        'organization_id': organizationId,
+        'sample_no': sampleNo,
+        'app_user': appUser,
+      };
+      debugPrint('[OPM-C-31][FINAL] PUT $_finalSubmissionApiUrl');
+      debugPrint('[OPM-C-31][FINAL] Organization=$organizationId, Sample No=$sampleNo');
+
+      final response = await http.put(
+        Uri.parse(_finalSubmissionApiUrl),
+        headers: const {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+        body: jsonEncode(payload),
+      ).timeout(const Duration(seconds: 60));
+
+      final body = utf8.decode(response.bodyBytes);
+      final trimmed = body.trimLeft().toLowerCase();
+      if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+        final errorCode = RegExp(r'ORDS-\d+').firstMatch(body)?.group(0);
+        throw Exception('HTTP ${response.statusCode}: '
+            '${errorCode ?? 'Oracle ORDS returned an HTML error page'}');
+      }
+
+      final dynamic decoded;
+      try {
+        decoded = jsonDecode(body);
+      } on FormatException {
+        throw Exception('HTTP ${response.statusCode}: Non-JSON response: ${_shortError(body)}');
+      }
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Final Submission API must return a JSON object.');
+      }
+
+      final apiStatus = int.tryParse('${decoded['status_code']}');
+      final returnStatus = (decoded['return_status'] ?? decoded['status'] ?? '')
+          .toString().trim().toUpperCase();
+      final disposition = (decoded['final_disposition'] ?? '').toString().trim();
+      final message = (decoded['error_message'] ?? decoded['message'] ?? '')
+          .toString().trim();
+      final failed = response.statusCode < 200 || response.statusCode >= 300 ||
+          (apiStatus != null && apiStatus != 200) ||
+          (returnStatus.isNotEmpty && returnStatus != 'S');
+      if (failed) {
+        throw Exception('HTTP ${response.statusCode}'
+            '${returnStatus.isNotEmpty ? ' | Status: $returnStatus' : ''}'
+            ' | ${message.isEmpty ? 'Final submission was not accepted.' : message}');
+      }
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.check_circle_rounded, color: Colors.green),
+              SizedBox(width: 8),
+              Expanded(child: Text('Final Submission Successful')),
+            ],
+          ),
+          content: Text(
+            '${message.isEmpty ? 'Sample finalized successfully.' : message}'
+                '${disposition.isEmpty ? '' : '\nFinal Disposition: $disposition'}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) await _loadResults();
+    } catch (error) {
+      debugPrint('[OPM-C-31][FINAL] ERROR: $error');
+      showError('Final Submission failed: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _isFinalSubmitting = false;
+        });
+      }
+    }
+  }
+
+  // Existing GET and per-result PUT behavior remains unchanged.
   static const Color _ink = Color(0xFF172944);
   static const Color _muted = Color(0xFF71809A);
   static const Color _blue = Color(0xFF1664DC);
@@ -833,12 +1017,34 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody>
     final visible = _visibleResults;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final hasFilters = _selectedOrganization != null;
+    final canFinalSubmit = _selectedOrganization != null &&
+        (_selectedSample?.sampleNo.trim().isNotEmpty ?? false) &&
+        !_isOrgLoading && !_isSampleLoading && !_isLoading && !_isSubmitting;
 
     return Scaffold(
       backgroundColor: _canvas,
       resizeToAvoidBottomInset: true,
       // Keep the existing Express ERP app bar and navigation.
       appBar: CommonAppBar(appBartitle: 'opm31${widget.fromName}'),
+      floatingActionButton: keyboardOpen
+          ? null
+          : FloatingActionButton.extended(
+        heroTag: 'opm-c31-final-submission',
+        backgroundColor: canFinalSubmit ? _blue : _muted,
+        foregroundColor: Colors.white,
+        onPressed: canFinalSubmit ? _submitFinalDisposition : null,
+        icon: _isFinalSubmitting
+            ? const SizedBox(
+          height: 20,
+          width: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: Colors.white,
+          ),
+        )
+            : const Icon(Icons.verified_rounded),
+        label: Text(_isFinalSubmitting ? 'Submitting...' : 'Final Submission'),
+      ),
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.fromLTRB(14, keyboardOpen ? 6 : 12, 14, 4),
@@ -910,7 +1116,7 @@ class _OpmC31ScreenBodyState extends State<OpmC31ScreenBody>
                     keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 20),
+                    padding: const EdgeInsets.only(bottom: 90),
                     itemCount: visible.length,
                     separatorBuilder: (_, __) =>
                     const SizedBox(height: 8),
