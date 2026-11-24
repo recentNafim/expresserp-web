@@ -1312,12 +1312,8 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
           } else {
             _initialBatchSelectionTried = true;
           }
-        } else {
-          final String currentBatch = _batchNoController.text.trim();
-          if (currentBatch.isNotEmpty && !batches.contains(currentBatch)) {
-            _batchNoController.clear();
-          }
         }
+        // Preserve manually entered batch numbers even if the list omits them.
       });
     } catch (e, stackTrace) {
       log(
@@ -1660,7 +1656,7 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
   // ============================================================
 
   Future<void> _showPendingBatchPicker() async {
-    if (_isSubmitting ||
+    if (_isSubmitting || _isLoading ||
         _isLoadingPendingBatches) {
       return;
     }
@@ -1684,14 +1680,8 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
       return;
     }
 
-    if (_pendingBatchList.isEmpty) {
-      _showMessage(
-        _pendingBatchError ??
-            'No pending batch found',
-      );
-      return;
-    }
-
+    // The existing list endpoint may not include WIP / Complete batches.
+    // Allow an exact batch number; MATERIAL GET still verifies it on Search.
     String query = '';
     final TextEditingController batchSearchController = TextEditingController();
 
@@ -1815,12 +1805,20 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
                           ),
                         ),
                       ),
+                      if (query.trim().isNotEmpty &&
+                          !_pendingBatchList.contains(query.trim()))
+                        ListTile(
+                          leading: const Icon(Icons.search, color: _primaryColor),
+                          title: Text('Use batch no: ${query.trim()}'),
+                          subtitle: const Text('Search exact batch number (including WIP / Complete)'),
+                          onTap: () async {
+                            await _safeCloseBottomSheet<String>(sheetContext, query.trim());
+                          },
+                        ),
                       Expanded(
                         child: filtered.isEmpty
-                            ? const Center(
-                          child: Text(
-                            'No matching batch found',
-                          ),
+                            ? Center(
+                          child: Text(_pendingBatchError ?? 'No matching batch found. Enter exact batch no.'),
                         )
                             : ListView.separated(
                           itemCount:
@@ -1900,8 +1898,20 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
       return;
     }
 
+    if (selectedBatchNo == _batchNoController.text.trim()) return;
+    if (_hasPendingChanges) {
+      final discard = await _showDiscardConfirmation();
+      if (!discard || !mounted) return;
+      _clearPendingChanges();
+    }
     setState(() {
       _batchNoController.text = selectedBatchNo;
+      // Prevent old batch materials/actions from being used for a new batch.
+      _batchData = null;
+      _loadedBatchNo = null;
+      _ingredients = [];
+      _products = [];
+      _byProducts = [];
       _errorMessage = null;
       // A manual selection cancels the one-time deep-link preselection.
       _initialBatchSelectionTried = true;
@@ -2351,33 +2361,85 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 // ============================================================================
 extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
   // ============================================================
+  // WIP / COMPLETE INGREDIENT ON-HAND VALIDATION
+  // ============================================================
+
+  int? _ingredientBatchStatus(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    final raw = _readAnyValue(data, const ['batch_status', 'batchStatus']);
+    final text = raw?.toString().trim().toUpperCase() ?? '';
+    switch (text) {
+      case 'PENDING': return 1;
+      case 'WIP':
+      case 'WORK IN PROCESS':
+      case 'WORK IN PROGRESS': return 2;
+      case 'COMPLETE':
+      case 'COMPLETED': return 3;
+      case 'CLOSED': return 4;
+      case 'CANCELLED':
+      case 'CANCELED': return -1;
+      default: return int.tryParse(text);
+    }
+  }
+
+  bool _requiresIngredientOnHandLimit(int? status) =>
+      status == 2 || status == 3;
+
+  String? _ingredientQuantityError({
+    required BatchMaterial item,
+    required num qty,
+    required int? status,
+  }) {
+    if (!qty.isFinite) return 'Enter valid quantity.';
+    if (item.lineType != -1) return null;
+    const knownStatuses = <int>{-1, 1, 2, 3, 4};
+    if (status == null || !knownStatuses.contains(status)) {
+      return 'Batch status unavailable. Reload the batch and try again.';
+    }
+    // All other known statuses keep their existing quantity rules.
+    if (!_requiresIngredientOnHandLimit(status)) return null;
+    if (qty < 0) return 'Ingredient quantity cannot be negative.';
+    if (!item.hasValidCurrentStock || !item.currentStock.isFinite) {
+      return 'On-hand stock unavailable. Reload the batch and try again.';
+    }
+    final uom = item.uom.trim().toUpperCase();
+    final primary = item.primaryUom.trim().toUpperCase();
+    if (uom.isEmpty || primary.isEmpty || uom != primary) {
+      return 'Cannot validate on-hand: quantity and stock UOM must match.';
+    }
+    if (qty > item.currentStock) {
+      return 'Quantity cannot exceed On-hand Stock: '
+          '${_formatNumber(item.currentStock)} ${item.primaryUom}';
+    }
+    return null;
+  }
+
+  // ============================================================
   // EDIT INGREDIENT QTY
   // ============================================================
 
   Future<void> _editQuantity(
       BatchMaterial item,
       ) async {
-    // Both Products and By Products edit Plan Qty + Cost Allocation.
+    // Products edit Plan Qty and Cost Allocation; By Products edit Plan Qty only.
     if (item.lineType == 1 || item.lineType == 2) {
       await _editProduct(item);
       return;
     }
 
-    final int? materialDetailId =
-        item.materialDetailId;
+    if (_isLoading || _isSubmitting ||
+        _loadedBatchNo != _batchNoController.text.trim()) return;
 
+    final int? materialDetailId = item.materialDetailId;
     if (materialDetailId == null) {
-      _showMessage(
-        'Material Detail ID not found',
-      );
+      _showMessage('Material Detail ID not found');
       return;
     }
+    final int? batchStatus = _ingredientBatchStatus(_batchData);
+    final bool limitOnHand = _requiresIngredientOnHandLimit(batchStatus);
 
-    final TextEditingController qtyController =
-    TextEditingController(
-      text: _formatNumber(
-        item.planQty,
-      ),
+    final TextEditingController qtyController = TextEditingController(
+      text: _formatNumber(item.planQty),
     );
 
     String? error;
@@ -2450,6 +2512,12 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         suffixText:
                         item.uom,
                         errorText: error,
+                        errorMaxLines: 3,
+                        helperText: limitOnHand
+                            ? (item.hasValidCurrentStock
+                            ? 'On-hand: ${_formatNumber(item.currentStock)} ${item.primaryUom}'
+                            : 'On-hand stock unavailable')
+                            : null,
                         border:
                         const OutlineInputBorder(),
                       ),
@@ -2481,6 +2549,16 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                                 'Enter valid quantity';
                               },
                             );
+                            return;
+                          }
+
+                          final validationError = _ingredientQuantityError(
+                            item: item,
+                            qty: qty,
+                            status: batchStatus,
+                          );
+                          if (validationError != null) {
+                            setModalState(() => error = validationError);
                             return;
                           }
 
@@ -2542,6 +2620,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
   Future<void> _editProduct(
       BatchMaterial item,
       ) async {
+    final bool byProduct = item.lineType == 2;
     final int? materialDetailId =
         item.materialDetailId;
 
@@ -2562,7 +2641,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     final TextEditingController costAllocController =
     TextEditingController(
       text: _formatNumber(
-        item.costAlloc,
+        byProduct ? 0 : item.costAlloc,
       ),
     );
 
@@ -2641,7 +2720,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       keyboardType:
                       const TextInputType.numberWithOptions(decimal: true, signed: true),
                       textInputAction:
-                      TextInputAction.next,
+                      byProduct ? TextInputAction.done : TextInputAction.next,
                       decoration: InputDecoration(
                         labelText:
                         'Quantity',
@@ -2652,25 +2731,27 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       ),
                     ),
 
-                    const SizedBox(height: 12),
+                    if (!byProduct) ...[
+                      const SizedBox(height: 12),
 
-                    TextField(
-                      controller:
-                      costAllocController,
-                      keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true, signed: true),
-                      textInputAction:
-                      TextInputAction.done,
-                      decoration:
-                      const InputDecoration(
-                        labelText:
-                        'Cost Allocation',
-                        hintText:
-                        'Example: 0.9256',
-                        border:
-                        OutlineInputBorder(),
+                      TextField(
+                        controller:
+                        costAllocController,
+                        keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true, signed: true),
+                        textInputAction:
+                        TextInputAction.done,
+                        decoration:
+                        const InputDecoration(
+                          labelText:
+                          'Cost Allocation',
+                          hintText:
+                          'Example: 0.9256',
+                          border:
+                          OutlineInputBorder(),
+                        ),
                       ),
-                    ),
+                    ],
 
                     if (error != null) ...[
                       const SizedBox(height: 10),
@@ -2700,7 +2781,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                           );
 
                           final double? costAlloc =
-                          double.tryParse(
+                          byProduct ? 0.0 : double.tryParse(
                             costAllocController.text
                                 .trim(),
                           );
@@ -2715,7 +2796,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             return;
                           }
 
-                          if (costAlloc == null || !costAlloc.isFinite) {
+                          if (!byProduct && (costAlloc == null || !costAlloc.isFinite)) {
                             setModalState(
                                   () {
                                 error =
@@ -2729,7 +2810,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             sheetContext,
                             <String, num>{
                               'plan_qty': qty,
-                              'cost_alloc': costAlloc,
+                              'cost_alloc': byProduct ? 0.0 : costAlloc!,
                             },
                           );
                         },
@@ -2799,8 +2880,17 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
       return;
     }
 
-    // Product must use UPDATE_PRODUCT in the new API.
-    if (item.lineType == 1) {
+    // Only existing ingredient lines use UPDATE_QTY.
+    if (item.lineType != -1 || _isSubmitting || _isLoading ||
+        _loadedBatchNo != _batchNoController.text.trim()) return;
+
+    final validationError = _ingredientQuantityError(
+      item: item,
+      qty: newQty,
+      status: _ingredientBatchStatus(_batchData),
+    );
+    if (validationError != null) {
+      _showMessage(validationError);
       return;
     }
 
@@ -2897,7 +2987,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
       'material_detail_id':
       materialDetailId,
       'plan_qty': newQty,
-      'cost_alloc': newCostAlloc,
+      // Preserve the shared API contract; By Products have zero allocation.
+      'cost_alloc': byProduct ? 0.0 : newCostAlloc,
     });
 
     final List<BatchMaterial> targetItems =
@@ -2916,7 +3007,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                 .copyWith(
               planQty: newQty,
               costAlloc:
-              newCostAlloc,
+              byProduct ? 0.0 : newCostAlloc,
             );
       }
     });
@@ -3289,7 +3380,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
       text: editing == null ? '' : _formatNumber(editing.planQty),
     );
     final costController = TextEditingController(
-      text: editing == null ? (byProduct ? '0' : '') : _formatNumber(editing.costAlloc),
+      text: byProduct ? '' : (editing == null ? '' : _formatNumber(editing.costAlloc)),
     );
     String? error;
 
@@ -3362,9 +3453,9 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                               controller: qtyController,
                               keyboardType:
                               const TextInputType.numberWithOptions(decimal: true, signed: true),
-                              textInputAction: TextInputAction.next,
+                              textInputAction: byProduct ? TextInputAction.done : TextInputAction.next,
                               decoration: const InputDecoration(
-                                labelText: 'Plan Qty',
+                                labelText: 'Quantity',
                                 border: OutlineInputBorder(),
                               ),
                             ),
@@ -3391,23 +3482,22 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: costController,
-                        keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true, signed: true),
-                        textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
-                          labelText: 'Cost Allocation',
-                          hintText: 'Example: 0.3000',
-                          helperText:
-                          byProduct
-                              ? 'By Product allocation is separate from Products.'
-                              : 'All existing and new products must total 1.0000.',
-                          helperMaxLines: 2,
-                          border: const OutlineInputBorder(),
+                      if (!byProduct) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: costController,
+                          keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true, signed: true),
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            labelText: 'Cost Allocation',
+                            hintText: 'Example: 0.3000',
+                            helperText: 'All existing and new products must total 1.0000.',
+                            helperMaxLines: 2,
+                            border: const OutlineInputBorder(),
+                          ),
                         ),
-                      ),
+                      ],
                       if (error != null) ...[
                         const SizedBox(height: 10),
                         Text(
@@ -3429,7 +3519,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                             final num? qty =
                             num.tryParse(qtyController.text.trim());
                             final double? allocation =
-                            double.tryParse(costController.text.trim());
+                            byProduct ? 0.0 : double.tryParse(costController.text.trim());
 
                             String? validationError;
                             if (itemId == null) {
@@ -3452,7 +3542,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                               validationError = 'Enter a valid numeric Plan Qty.';
                             } else if (uom.isEmpty) {
                               validationError = 'UOM not found for the selected product.';
-                            } else if (allocation == null || !allocation.isFinite) {
+                            } else if (!byProduct && (allocation == null || !allocation.isFinite)) {
                               validationError = 'Enter a valid numeric Cost Allocation.';
                             }
 
@@ -3467,7 +3557,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                                 inventoryItemId: itemId!,
                                 planQty: qty!,
                                 uom: uom,
-                                costAlloc: allocation!,
+                                costAlloc: byProduct ? 0.0 : allocation!,
                                 itemCode: selectedItem!.itemCode,
                                 itemName: selectedItem!.itemName,
                               ),
@@ -3537,7 +3627,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
         'inventory_item_id': product.inventoryItemId,
         'plan_qty': product.planQty,
         'uom': product.uom,
-        'cost_alloc': product.costAlloc,
+        'cost_alloc': byProduct ? 0.0 : product.costAlloc,
       });
     });
   }
@@ -4321,6 +4411,54 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
   // SUBMIT POST
   // ============================================================
 
+  Future<void> _validateIngredientUpdatesBeforeSave({
+    required int organizationId,
+    required String batchNo,
+    required List<Map<String, dynamic>> actions,
+  }) async {
+    final updates = actions.where((a) => a['action'] == 'UPDATE_QTY').toList();
+    if (updates.isEmpty) return;
+
+    final response = await http.get(
+      _u('/ords/rpro/batch/batch_update', query: {
+        'p_organization_id': organizationId,
+        'p_batch_no': batchNo,
+        'ptype': 'MATERIAL',
+      }),
+      headers: const {'Accept': 'application/json'},
+    ).timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Unable to verify latest ingredient stock. HTTP ${response.statusCode}');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) throw Exception('Invalid batch validation response.');
+    final data = Map<String, dynamic>.from(decoded);
+    if ((_toInt(data['status_code']) ?? response.statusCode) != 200 ||
+        data['return_status']?.toString().trim().toUpperCase() != 'S') {
+      throw Exception(data['message']?.toString() ?? 'Unable to verify latest batch stock.');
+    }
+    final status = _ingredientBatchStatus(data);
+    final rawMaterials = data['materials'];
+    if (rawMaterials is! List) throw Exception('Latest ingredient list unavailable.');
+    final materials = <int, BatchMaterial>{};
+    for (final raw in rawMaterials) {
+      if (raw is! Map) continue;
+      final item = BatchMaterial.fromJson(Map<String, dynamic>.from(raw));
+      final id = item.materialDetailId;
+      if (id != null && item.lineType == -1) materials[id] = item;
+    }
+    for (final action in updates) {
+      final id = _toInt(action['material_detail_id']);
+      final item = materials[id];
+      final qty = num.tryParse(action['plan_qty']?.toString() ?? '');
+      if (item == null || qty == null) {
+        throw Exception('Ingredient $id changed or is unavailable. Reload the batch.');
+      }
+      final error = _ingredientQuantityError(item: item, qty: qty, status: status);
+      if (error != null) throw Exception('${item.itemCode}: $error');
+    }
+  }
+
   Future<void> _submitChanges() async {
     FocusManager.instance.primaryFocus?.unfocus();
 
@@ -4357,7 +4495,9 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
       return;
     }
 
-    if (_isSubmitting) {
+    if (_isSubmitting || _isLoading) return;
+    if (_loadedBatchNo != batchNo || !_hasBatchData) {
+      _showMessage('Search and load the selected batch before saving.');
       return;
     }
 
@@ -4429,15 +4569,20 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
     });
 
     try {
+      final actions = _pendingActions
+          .map((action) => Map<String, dynamic>.from(action))
+          .toList();
+      await _validateIngredientUpdatesBeforeSave(
+        organizationId: organizationId,
+        batchNo: batchNo,
+        actions: actions,
+      );
+      if (!mounted) return;
       final Map<String, dynamic> body = {
-        'organization_id':
-        organizationId,
-        'batch_no':
-        batchNo,
-        'user_name':
-        _userName,
-        'actions':
-        _pendingActions,
+        'organization_id': organizationId,
+        'batch_no': batchNo,
+        'user_name': _userName,
+        'actions': actions,
       };
 
       log('============================================');
@@ -4725,7 +4870,7 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
             errorText:
             _organizationError,
             enabled:
-            !_isSubmitting &&
+            !_isSubmitting && !_isLoading &&
                 !_isLoadingOrganizations,
             onTap:
             _showOrganizationPicker,
@@ -4750,12 +4895,10 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
                       ? ''
                       : '',
                   icon: Icons.search_rounded,
-                  valueText: _pendingBatchList.contains(
-                    _batchNoController.text.trim(),
-                  )
-                      ? _batchNoController.text.trim()
-                      : null,
-                  enabled: !_isSubmitting &&
+                  valueText: _batchNoController.text.trim().isEmpty
+                      ? null
+                      : _batchNoController.text.trim(),
+                  enabled: !_isSubmitting && !_isLoading &&
                       !_isLoadingPendingBatches &&
                       _selectedOrganization != null,
                   onTap: _showPendingBatchPicker,
@@ -6255,7 +6398,7 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
 
                           _buildPendingBadge(
                             item.lineType == 2
-                                ? 'By Product Qty / Cost Allocation Edited'
+                                ? 'By Product Qty Edited'
                                 : 'Product Qty / Cost Allocation Edited',
                           ),
                         ],
@@ -6333,7 +6476,7 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
               ),
 
               // Ingredients already show Item Code and Current Stock in the title.
-              // Keep the stock/cost row as-is for products only.
+              // Show stock for Products and By Products; cost only for Products.
               if (!isIngredient) ...[
                 const SizedBox(
                   height: 10,
@@ -6360,31 +6503,16 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                       ),
                     ),
 
-                    const SizedBox(
-                      width: 10,
-                    ),
-
-                    Expanded(
-                      child:
-                      _buildInfoItem(
-                        title:
-                        isIngredient
-                            ? 'Item Code'
-                            : 'Cost Allocation',
-
-                        value:
-                        isIngredient
-                            ? (item.itemCode.isEmpty
-                            ? '-'
-                            : item.itemCode)
-                            : _formatNumber(item.costAlloc),
-
-                        icon:
-                        isIngredient
-                            ? Icons.qr_code
-                            : Icons.account_balance_wallet_outlined,
+                    if (item.lineType == 1) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildInfoItem(
+                          title: 'Cost Allocation',
+                          value: _formatNumber(item.costAlloc),
+                          icon: Icons.account_balance_wallet_outlined,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ],
@@ -6463,7 +6591,8 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                 ),
                 const SizedBox(height: 4),
                 Text('Plan Qty: ${_formatNumber(item.planQty)} ${item.uom}'),
-                Text('Cost Allocation: ${item.costAlloc.toStringAsFixed(4)}'),
+                if (!byProduct)
+                  Text('Cost Allocation: ${item.costAlloc.toStringAsFixed(4)}'),
               ],
             ),
           ),
@@ -7240,6 +7369,7 @@ class BatchMaterial {
   final String primaryUom;
 
   final num currentStock;
+  final bool hasValidCurrentStock;
   final num costAlloc;
 
   final int? releaseType;
@@ -7262,6 +7392,7 @@ class BatchMaterial {
     required this.uom,
     required this.primaryUom,
     required this.currentStock,
+    this.hasValidCurrentStock = true,
     required this.costAlloc,
     required this.releaseType,
     required this.yieldType,
@@ -7272,6 +7403,10 @@ class BatchMaterial {
   factory BatchMaterial.fromJson(
       Map<String, dynamic> json,
       ) {
+    final rawStock = json['current_stock'];
+    final parsedStock = rawStock is num
+        ? rawStock
+        : num.tryParse(rawStock?.toString().trim() ?? '');
     return BatchMaterial(
       materialDetailId:
       _parseInt(
@@ -7328,10 +7463,8 @@ class BatchMaterial {
           ?.toString() ??
           '',
 
-      currentStock:
-      _parseNum(
-        json['current_stock'],
-      ),
+      currentStock: parsedStock != null && parsedStock.isFinite ? parsedStock : 0,
+      hasValidCurrentStock: parsedStock != null && parsedStock.isFinite,
 
       costAlloc:
       _parseNum(
@@ -7399,6 +7532,7 @@ class BatchMaterial {
 
       currentStock:
       currentStock,
+      hasValidCurrentStock: hasValidCurrentStock,
 
       costAlloc:
       costAlloc ?? this.costAlloc,
