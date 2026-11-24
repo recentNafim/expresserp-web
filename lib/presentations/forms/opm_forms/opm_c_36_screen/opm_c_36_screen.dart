@@ -115,6 +115,11 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   String? _itemError;
   int? _itemsForOrganizationId;
 
+  // Keep the original stock-item source for other item pickers.
+  List<_OrgItemOption> _legacyOrganizationItems = [];
+  String? _legacyItemError;
+  int? _legacyItemsForOrganizationId;
+
   // ============================================================
   // PENDING BATCH STATE
   // ============================================================
@@ -888,6 +893,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
 
   Future<void> _fetchOrganizationItems({
     bool force = false,
+    bool activeOnly = true,
   }) async {
     final _OrganizationOption? organization =
         _selectedOrganization;
@@ -897,35 +903,41 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
     }
 
     if (!force &&
-        _itemsForOrganizationId == organization.organizationId &&
-        _organizationItems.isNotEmpty) {
+        (activeOnly ? _itemsForOrganizationId : _legacyItemsForOrganizationId) ==
+            organization.organizationId &&
+        (activeOnly ? _organizationItems : _legacyOrganizationItems).isNotEmpty) {
       return;
     }
 
     setState(() {
-      _isLoadingItems = true;
-      _itemError = null;
+      if (activeOnly) {
+        _isLoadingItems = true;
+        _itemError = null;
+      } else {
+        _legacyItemError = null;
+      }
     });
 
     try {
       final Uri uri = _u(
-        '/ords/rpro/invtran/OrgWiseStock',
+        activeOnly
+            ? '/ords/rpro/invtran/orgwise_item'
+            : '/ords/rpro/invtran/OrgWiseStock',
         query: {
+          if (activeOnly) 'type': 'Active_item',
           'orgId': organization.organizationId,
         },
       );
 
       log('============================================');
-      log('ORGANIZATION-WISE ITEM DELETE');
+      log(activeOnly ? 'ORGANIZATION-WISE ACTIVE ITEM GET' : 'ORGANIZATION-WISE ITEM DELETE');
       log('URL: $uri');
       log('============================================');
 
-      final http.Response response = await http.delete(
-        uri,
-        headers: const {
-          'Accept': 'application/json',
-        },
-      );
+      const headers = {'Accept': 'application/json'};
+      final http.Response response = activeOnly
+          ? await http.get(uri, headers: headers)
+          : await http.delete(uri, headers: headers);
 
       log('ITEM STATUS: ${response.statusCode}');
       log('ITEM RESPONSE: ${response.body}');
@@ -948,6 +960,9 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
           'stock_list',
           'ORG_WISE_STOCK',
           'items',
+          'item_list',
+          'orgwise_item',
+          'active_items',
           'data',
           'rows',
           'result',
@@ -1018,6 +1033,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
             'PRIMARY_UOM_CODE',
             'primaryUom',
             'PRIMARY_UOM',
+            'unit_of_measure',
           ],
         );
 
@@ -1050,12 +1066,19 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
       }
 
       setState(() {
-        _organizationItems = items;
-        _itemsForOrganizationId = organization.organizationId;
-        _isLoadingItems = false;
-        _itemError = items.isEmpty
+        final String? error = items.isEmpty
             ? 'No item found for ${organization.label}.'
             : null;
+        if (activeOnly) {
+          _organizationItems = items;
+          _itemsForOrganizationId = organization.organizationId;
+          _isLoadingItems = false;
+          _itemError = error;
+        } else {
+          _legacyOrganizationItems = items;
+          _legacyItemsForOrganizationId = organization.organizationId;
+          _legacyItemError = error;
+        }
       });
     } catch (e, stackTrace) {
       log(
@@ -1074,12 +1097,17 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
       }
 
       setState(() {
-        _organizationItems = [];
-        _itemsForOrganizationId = organization.organizationId;
-        _isLoadingItems = false;
-        _itemError = e
-            .toString()
-            .replaceFirst('Exception: ', '');
+        final String error = e.toString().replaceFirst('Exception: ', '');
+        if (activeOnly) {
+          _organizationItems = [];
+          _itemsForOrganizationId = organization.organizationId;
+          _isLoadingItems = false;
+          _itemError = error;
+        } else {
+          _legacyOrganizationItems = [];
+          _legacyItemsForOrganizationId = organization.organizationId;
+          _legacyItemError = error;
+        }
       });
     }
   }
@@ -1327,23 +1355,31 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
     }
   }
 
-  Future<bool> _ensureOrganizationItemsLoaded() async {
-    if (_selectedOrganization == null) {
+  Future<bool> _ensureOrganizationItemsLoaded({bool activeOnly = true}) async {
+    final organization = _selectedOrganization;
+    if (organization == null) {
       _showMessage('Please select Organization first');
       return false;
     }
 
-    if (_itemsForOrganizationId !=
-        _selectedOrganization!.organizationId ||
-        _organizationItems.isEmpty) {
+    if ((activeOnly ? _itemsForOrganizationId : _legacyItemsForOrganizationId) !=
+        organization.organizationId ||
+        (activeOnly ? _organizationItems : _legacyOrganizationItems).isEmpty) {
       await _fetchOrganizationItems(
         force: true,
+        activeOnly: activeOnly,
       );
     }
 
-    if (_organizationItems.isEmpty) {
+    if (!mounted ||
+        _selectedOrganization?.organizationId != organization.organizationId) {
+      return false;
+    }
+
+    if ((activeOnly ? _organizationItems : _legacyOrganizationItems).isEmpty) {
       _showMessage(
-        _itemError ?? 'No item found for selected Organization',
+        (activeOnly ? _itemError : _legacyItemError) ??
+            'No item found for selected Organization',
       );
       return false;
     }
@@ -1352,13 +1388,15 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
   }
 
   _OrgItemOption? _findOrganizationItemById(
-      int? inventoryItemId,
-      ) {
+      int? inventoryItemId, {
+        bool activeOnly = true,
+      }) {
     if (inventoryItemId == null) {
       return null;
     }
 
-    for (final item in _organizationItems) {
+    final items = activeOnly ? _organizationItems : _legacyOrganizationItems;
+    for (final item in items) {
       if (item.inventoryItemId == inventoryItemId) {
         return item;
       }
@@ -1405,6 +1443,9 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
       _organizationItems = [];
       _itemsForOrganizationId = null;
       _itemError = null;
+      _legacyOrganizationItems = [];
+      _legacyItemsForOrganizationId = null;
+      _legacyItemError = null;
 
       _batchNoController.clear();
       _initialBatchSelectionWarning = null;
@@ -1870,9 +1911,10 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
 
   Future<_OrgItemOption?> _showItemPicker({
     String title = 'Select Item',
+    bool activeOnly = true,
   }) async {
     final bool ready =
-    await _ensureOrganizationItemsLoaded();
+    await _ensureOrganizationItemsLoaded(activeOnly: activeOnly);
 
     if (!ready || !mounted) {
       return null;
@@ -1893,7 +1935,7 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
             final String q = query.trim().toLowerCase();
 
             final List<_OrgItemOption> filtered =
-            _organizationItems.where((item) {
+            (activeOnly ? _organizationItems : _legacyOrganizationItems).where((item) {
               if (q.isEmpty) {
                 return true;
               }
@@ -3236,11 +3278,13 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
       return;
     }
 
-    final bool itemsReady = await _ensureOrganizationItemsLoaded();
+    final bool itemsReady = await _ensureOrganizationItemsLoaded(
+      activeOnly: !byProduct,
+    );
     if (!itemsReady || !mounted) return;
 
     _OrgItemOption? selectedItem =
-    _findOrganizationItemById(editing?.inventoryItemId);
+    _findOrganizationItemById(editing?.inventoryItemId, activeOnly: !byProduct);
     final qtyController = TextEditingController(
       text: editing == null ? '' : _formatNumber(editing.planQty),
     );
@@ -3301,6 +3345,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                         onTap: () async {
                           final item = await _showItemPicker(
                             title: byProduct ? 'Select By Product' : 'Select Product',
+                            activeOnly: !byProduct,
                           );
                           if (item == null || !sheetContext.mounted) return;
                           setModalState(() {
@@ -3534,7 +3579,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
     }
 
     final bool itemsReady =
-    await _ensureOrganizationItemsLoaded();
+    await _ensureOrganizationItemsLoaded(activeOnly: false);
 
     if (!itemsReady || !mounted) {
       return;
@@ -3786,6 +3831,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                                       .text
                                       .trim(),
                                 ),
+                                activeOnly: false,
                               )?.label ??
                                   (rows[index]
                                       .inventoryItemId
@@ -3807,6 +3853,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                                 await _showItemPicker(
                                   title:
                                   'Select Replacement Product',
+                                  activeOnly: false,
                                 );
 
                                 if (item == null ||
