@@ -3016,9 +3016,9 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     final bool isPranCompany = _isPranCompany;
 
     // Subline is optional. Send its SLNO only when the user selects one.
-    final String sublineSlno = isPranCompany
-        ? (_selectedSubline?.slnoText ?? '').trim()
-        : '';
+    // final String sublineSlno = isPranCompany
+    //     ? (_selectedSubline?.slnoText ?? '').trim()
+    //     : '';
 
     final Map<String, dynamic> queryParams = {
       'p_hr': hr,
@@ -3027,9 +3027,9 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       'p_shift': shift,
     };
 
-    if (isPranCompany && sublineSlno.isNotEmpty) {
-      queryParams['p_subline'] = sublineSlno;
-    }
+    // if (isPranCompany && sublineSlno.isNotEmpty) {
+    //   queryParams['p_subline'] = sublineSlno;
+    // }
 
     if (!mounted) return;
 
