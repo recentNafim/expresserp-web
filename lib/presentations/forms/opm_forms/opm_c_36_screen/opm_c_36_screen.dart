@@ -494,6 +494,41 @@ extension _OpmC36CoreExtension on _OpmC36BodyState {
     return value?.toString().trim() ?? '';
   }
 
+  // Active_item returns the exact uppercase key UOM.
+  // Ignore blank/null aliases rather than stopping at the first match.
+  String _readItemUom(Map<String, dynamic> map) {
+    String clean(dynamic value) {
+      if (value == null || value is! String) return '';
+      final text = value.trim();
+      return text.isEmpty || text.toLowerCase() == 'null'
+          ? ''
+          : text.toUpperCase();
+    }
+
+    const keys = [
+      'UOM',
+      'uom',
+      'primary_uom_code',
+      'primary_uom',
+      'primaryUom',
+      'unit_of_measure',
+      'uom_code',
+    ];
+
+    for (final key in keys) {
+      final value = clean(map[key]);
+      if (value.isNotEmpty) return value;
+      final normalized = _normalizeKey(key);
+      for (final entry in map.entries) {
+        if (_normalizeKey(entry.key) == normalized) {
+          final aliasValue = clean(entry.value);
+          if (aliasValue.isNotEmpty) return aliasValue;
+        }
+      }
+    }
+    return '';
+  }
+
   int? _readIntValue(
       Map<String, dynamic> map,
       List<String> candidates,
@@ -1024,18 +1059,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
           ],
         );
 
-        final String uom = _readStringValue(
-          map,
-          const [
-            'uom',
-            'UOM',
-            'primary_uom_code',
-            'PRIMARY_UOM_CODE',
-            'primaryUom',
-            'PRIMARY_UOM',
-            'unit_of_measure',
-          ],
-        );
+        final String uom = _readItemUom(map);
 
         seenIds.add(inventoryItemId);
 
@@ -1383,6 +1407,26 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
     return true;
   }
 
+  // Preserve legacy item selection, but use the active item's UOM
+  // when the same inventory item is present in the current organization.
+  _OrgItemOption _withActiveItemUom(_OrgItemOption item) {
+    if (_itemsForOrganizationId != _selectedOrganization?.organizationId) {
+      return item;
+    }
+    for (final active in _organizationItems) {
+      if (active.inventoryItemId == item.inventoryItemId &&
+          active.uom.isNotEmpty) {
+        return _OrgItemOption(
+          inventoryItemId: item.inventoryItemId,
+          itemCode: item.itemCode,
+          itemName: item.itemName,
+          uom: active.uom,
+        );
+      }
+    }
+    return item;
+  }
+
   _OrgItemOption? _findOrganizationItemById(
       int? inventoryItemId, {
         bool activeOnly = true,
@@ -1394,7 +1438,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
     final items = activeOnly ? _organizationItems : _legacyOrganizationItems;
     for (final item in items) {
       if (item.inventoryItemId == inventoryItemId) {
-        return item;
+        return activeOnly ? item : _withActiveItemUom(item);
       }
     }
 
@@ -2028,7 +2072,9 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
                         separatorBuilder: (_, __) =>
                         const Divider(height: 1),
                         itemBuilder: (context, index) {
-                          final item = filtered[index];
+                          final item = activeOnly
+                              ? filtered[index]
+                              : _withActiveItemUom(filtered[index]);
 
                           return ListTile(
                             leading: const Icon(
@@ -3369,6 +3415,18 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
       return;
     }
 
+    // The By Product picker retains its existing item source. Ensure the
+    // Active_item list is available for the UOM lookup as well.
+    if (byProduct) {
+      final organizationId = _selectedOrganization!.organizationId;
+      if (_itemsForOrganizationId != organizationId ||
+          _organizationItems.isEmpty) {
+        await _fetchOrganizationItems(force: true);
+      }
+      if (!mounted ||
+          _selectedOrganization?.organizationId != organizationId) return;
+    }
+
     final bool itemsReady = await _ensureOrganizationItemsLoaded(
       activeOnly: !byProduct,
     );
@@ -3440,7 +3498,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                           );
                           if (item == null || !sheetContext.mounted) return;
                           setModalState(() {
-                            selectedItem = item;
+                            selectedItem = byProduct ? _withActiveItemUom(item) : item;
                             error = null;
                           });
                         },
