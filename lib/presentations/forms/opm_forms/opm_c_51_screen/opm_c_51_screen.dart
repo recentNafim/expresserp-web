@@ -787,17 +787,10 @@
 //
 //     final bool isPranCompany = _isPranCompany;
 //
-//     // IMPORTANT:
-//     // API te p_subline er moddhe subline name na,
-//     // selected subline er SLNO pathate hobe.
+//     // Subline is optional. Send its SLNO only when the user selects one.
 //     final String sublineSlno = isPranCompany
-//         ? (_selectedSubline?.slnoText ?? _sublineController.text).trim()
-//         : "";
-//
-//     if (isPranCompany && sublineSlno.isEmpty) {
-//       _showSnackBar("Please select valid subline.");
-//       return;
-//     }
+//         ? (_selectedSubline?.slnoText ?? '').trim()
+//         : '';
 //
 //     final Map<String, dynamic> queryParams = {
 //       'p_hr': hr,
@@ -806,7 +799,7 @@
 //       'p_shift': shift,
 //     };
 //
-//     if (isPranCompany) {
+//     if (isPranCompany && sublineSlno.isNotEmpty) {
 //       queryParams['p_subline'] = sublineSlno;
 //     }
 //
@@ -1082,10 +1075,11 @@
 //         ? recipe.pHr.trim()
 //         : _hrController.text.trim();
 //
-//     // FPO create er jonno-o subline field-e SLNO rakha hocche.
-//     final String subline = recipe.pSubline.trim().isNotEmpty
-//         ? recipe.pSubline.trim()
-//         : (_selectedSubline?.slnoText ?? _sublineController.text).trim();
+//     // Optional subline: pass the selected SLNO, otherwise pass "null".
+//     // Do not use a server-populated recipe.pSubline as an implicit selection.
+//     final String subline = _isPranCompany
+//         ? (_selectedSubline?.slnoText ?? '').trim()
+//         : '';
 //
 //     if (shift.isEmpty) {
 //       _showSnackBar("Shift not found.");
@@ -1099,18 +1093,11 @@
 //
 //     final bool isPranCompany = _isPranCompany;
 //
-//     if (isPranCompany && subline.isEmpty) {
-//       _showSnackBar("Subline not found.");
-//       return;
-//     }
-//
 //     // API te subline-er SLNO pathano hoy, but UI te actual subline number Job No hisebe show korte hobe.
 //     // Example: selected subline = 10106260332, SLNO = 320.
-//     final String pranJobDisplayNo = isPranCompany
-//         ? ((_selectedSubline?.displayName ?? '').trim().isNotEmpty
-//         ? _selectedSubline!.displayName.trim()
-//         : (recipe.pSubline.trim().isNotEmpty ? recipe.pSubline.trim() : subline))
-//         : "";
+//     final String pranJobDisplayNo = isPranCompany && subline.isNotEmpty
+//         ? (_selectedSubline?.displayName ?? '').trim()
+//         : '';
 //
 //     if (!mounted) return;
 //
@@ -1126,7 +1113,7 @@
 //       batchUom: recipe.primaryUomCode,
 //       shift: shift,
 //       hr: hr,
-//       subline: isPranCompany ? subline : "null",
+//       subline: isPranCompany && subline.isNotEmpty ? subline : "null",
 //     );
 //
 //     _isFpoConfirmDialogOpen = false;
@@ -1164,7 +1151,7 @@
 //         'p_recipe_version': recipe.recipeVersion,
 //         'p_attribute10': shift,
 //         'p_attribute11': hr,
-//         'p_attribute21': isPranCompany ? subline : 'null',
+//         'p_attribute21': isPranCompany && subline.isNotEmpty ? subline : 'null',
 //         'TYPE': 'GENERAL',
 //
 //       };
@@ -1462,6 +1449,21 @@
 //         ],
 //       ),
 //     );
+//   }
+//
+//   // Clearing subline must also invalidate recipes generated with the old value.
+//   void _clearSelectedSubline() {
+//     if (!mounted || _selectedSubline == null) return;
+//
+//     setState(() {
+//       _selectedSubline = null;
+//       _sublineController.clear();
+//       _recipeList = [];
+//       _recipeErrorMessage = null;
+//       _recipeSuccessMessage = null;
+//       _fpoCreateSuccessMessage = null;
+//       _fpoCreateErrorMessage = null;
+//     });
 //   }
 //
 //   void _clearDependentResults({bool clearSubline = false}) {
@@ -1816,16 +1818,18 @@
 //       crossAxisAlignment: CrossAxisAlignment.start,
 //       children: [
 //         DropdownButtonFormField<SublineItem>(
+//           // Reset FormField state when selection is cleared programmatically.
+//           key: ValueKey<String>(_selectedSubline?.slnoText ?? 'no-subline'),
 //           value: currentValue,
 //           isExpanded: true,
 //           menuMaxHeight: 320,
 //           decoration: _inputDecoration(
-//             label: "Subline",
+//             label: "Subline (Optional)",
 //             hintText: _isSublineLoading
 //                 ? "Loading subline..."
 //                 : _sublineList.isEmpty
-//                 ? "No subline found"
-//                 : "Select Subline",
+//                 ? "No subline available (optional)"
+//                 : "Select Subline (optional)",
 //           ).copyWith(
 //             suffixIcon: _isSublineLoading
 //                 ? const Padding(
@@ -1836,10 +1840,21 @@
 //                 child: CircularProgressIndicator(strokeWidth: 2),
 //               ),
 //             )
-//                 : IconButton(
-//               tooltip: "Reload Subline",
-//               onPressed: () => _getSublineList(),
-//               icon: const Icon(Icons.refresh),
+//                 : Row(
+//               mainAxisSize: MainAxisSize.min,
+//               children: [
+//                 if (_selectedSubline != null)
+//                   IconButton(
+//                     tooltip: "Clear Subline",
+//                     onPressed: _clearSelectedSubline,
+//                     icon: const Icon(Icons.clear),
+//                   ),
+//                 IconButton(
+//                   tooltip: "Reload Subline",
+//                   onPressed: () => _getSublineList(),
+//                   icon: const Icon(Icons.refresh),
+//                 ),
+//               ],
 //             ),
 //           ),
 //           selectedItemBuilder: (BuildContext context) {
@@ -1908,18 +1923,8 @@
 //               _fpoCreateErrorMessage = null;
 //             });
 //           },
-//           validator: (SublineItem? value) {
-//             if (!_isPranCompany) return null;
-//
-//             final String selectedValue =
-//             (value?.slnoText ?? _sublineController.text).trim();
-//
-//             if (selectedValue.isEmpty) {
-//               return "Please select valid subline";
-//             }
-//
-//             return null;
-//           },
+//           // No required-field validation: leaving Subline empty is valid.
+//           validator: (_) => null,
 //         ),
 //         if (_sublineErrorMessage != null) ...[
 //           const SizedBox(height: 8),
@@ -1986,10 +1991,10 @@
 //                 ),
 //               ],
 //             ),
-//             if (_isPranCompany) ...[
-//               const SizedBox(height: 12),
-//               _sublineDropdownField(),
-//             ],
+//             // if (_isPranCompany) ...[
+//             //   const SizedBox(height: 12),
+//             //   _sublineDropdownField(),
+//             // ],
 //             const SizedBox(height: 14),
 //             SizedBox(
 //               height: 48,
@@ -2216,8 +2221,7 @@
 //     );
 //   }
 // }
-
-
+//
 
 
 import 'dart:convert';
@@ -2738,7 +2742,10 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     try {
       final Uri uri = _u(
         '/ords/rpro/invtran/orgwise_item',
-        query: {'orgId': organizationId},
+        query: {
+          'type': 'finished_goods',
+          'orgId': organizationId,
+        },
       );
       final http.Response response =
       await http.get(uri).timeout(const Duration(seconds: 30));
@@ -4442,4 +4449,3 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     );
   }
 }
-

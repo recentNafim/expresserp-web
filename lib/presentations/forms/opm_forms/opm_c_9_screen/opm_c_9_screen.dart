@@ -1,3 +1,4 @@
+//
 // import 'package:flutter/material.dart';
 // import 'package:flutter_bloc/flutter_bloc.dart';
 // import 'package:pran_rfl_erp/app_data/models/batch_complete_response.dart';
@@ -18,8 +19,8 @@
 //     this.initialBatchNo,
 //   });
 //
-//   static const String routeName = "OPM-C-9-SCREEN";
-//   static const String routePath = "/opm_c_9_screen";
+//   static const String routeName = 'OPM-C-9-SCREEN';
+//   static const String routePath = '/opm_c_9_screen';
 //
 //   final String fromName;
 //   final String? initialBatchNo;
@@ -75,6 +76,19 @@
 //     super.dispose();
 //   }
 //
+//   // When this screen is popped by the AppBar or Android Back button,
+//   // continue popping through earlier pages and return to the root screen.
+//   // Assumes the app's root route is the Home page.
+//   void _returnHomeOnBack(bool didPop) {
+//     if (!didPop) return;
+//
+//     final navigator = Navigator.of(context);
+//     WidgetsBinding.instance.addPostFrameCallback((_) {
+//       if (!navigator.mounted) return;
+//       navigator.popUntil((route) => route.isFirst);
+//     });
+//   }
+//
 //   // Called ONLY from the successful BatchCompActBloc result in CompleteWidget.
 //   Future<void> _openBatchCloseAfterComplete(String completedBatchNo) async {
 //     if (!mounted || _isOpeningBatchClose) return;
@@ -104,55 +118,58 @@
 //
 //   @override
 //   Widget build(BuildContext context) {
-//     return Scaffold(
-//       appBar: CommonAppBar(appBartitle: 'opm9${widget.fromName}'),
-//       body: Container(
-//         padding: const EdgeInsets.symmetric(horizontal: 15),
-//         child: Column(
-//           children: [
-//             const SizedBox(height: 15),
-//             SizedBox(
-//               height: 30,
-//               child: TabBar(
-//                 onTap: (value) {
-//                   if ([0, 1].contains(value)) {
-//                     _tabController.index = 2;
-//                   }
-//                 },
-//                 padding: EdgeInsets.zero,
-//                 indicatorPadding: EdgeInsets.zero,
-//                 labelPadding: EdgeInsets.zero,
-//                 controller: _tabController,
-//                 dividerColor: Colors.transparent,
-//                 indicatorSize: TabBarIndicatorSize.tab,
-//                 indicator: BoxDecoration(
-//                   color: appTheme.white,
-//                   borderRadius: BorderRadius.circular(8),
-//                   border: Border.all(color: appTheme.primary),
-//                 ),
-//                 tabs: const [
-//                   Tab(text: "Release"),
-//                   Tab(text: "Receive"),
-//                   Tab(text: "Complete"),
-//                 ],
-//               ),
-//             ),
-//             const SizedBox(height: 15),
-//             Expanded(
-//               child: TabBarView(
-//                 controller: _tabController,
-//                 physics: const NeverScrollableScrollPhysics(),
-//                 children: [
-//                   Container(color: appTheme.green),
-//                   Container(color: appTheme.primary),
-//                   CompleteTab(
-//                     initialBatchNo: widget.initialBatchNo,
-//                     onBatchCompleted: _openBatchCloseAfterComplete,
+//     return PopScope<void>(
+//       onPopInvokedWithResult: (didPop, result) => _returnHomeOnBack(didPop),
+//       child: Scaffold(
+//         appBar: CommonAppBar(appBartitle: 'opm9${widget.fromName}'),
+//         body: Container(
+//           padding: const EdgeInsets.symmetric(horizontal: 15),
+//           child: Column(
+//             children: [
+//               const SizedBox(height: 15),
+//               SizedBox(
+//                 height: 30,
+//                 child: TabBar(
+//                   onTap: (value) {
+//                     if ([0, 1].contains(value)) {
+//                       _tabController.index = 2;
+//                     }
+//                   },
+//                   padding: EdgeInsets.zero,
+//                   indicatorPadding: EdgeInsets.zero,
+//                   labelPadding: EdgeInsets.zero,
+//                   controller: _tabController,
+//                   dividerColor: Colors.transparent,
+//                   indicatorSize: TabBarIndicatorSize.tab,
+//                   indicator: BoxDecoration(
+//                     color: appTheme.white,
+//                     borderRadius: BorderRadius.circular(8),
+//                     border: Border.all(color: appTheme.primary),
 //                   ),
-//                 ],
+//                   tabs: const [
+//                     Tab(text: 'Release'),
+//                     Tab(text: 'Receive'),
+//                     Tab(text: 'Complete'),
+//                   ],
+//                 ),
 //               ),
-//             ),
-//           ],
+//               const SizedBox(height: 15),
+//               Expanded(
+//                 child: TabBarView(
+//                   controller: _tabController,
+//                   physics: const NeverScrollableScrollPhysics(),
+//                   children: [
+//                     Container(color: appTheme.green),
+//                     Container(color: appTheme.primary),
+//                     CompleteTab(
+//                       initialBatchNo: widget.initialBatchNo,
+//                       onBatchCompleted: _openBatchCloseAfterComplete,
+//                     ),
+//                   ],
+//                 ),
+//               ),
+//             ],
+//           ),
 //         ),
 //       ),
 //     );
@@ -178,7 +195,7 @@
 //   late UserInfoModel loggedUser;
 //
 //   final TextEditingController _searchController = TextEditingController();
-//   String _searchText = "";
+//   String _searchText = '';
 //
 //   @override
 //   void initState() {
@@ -200,7 +217,7 @@
 //   }
 //
 //   String _safeText(dynamic value) {
-//     return (value ?? "").toString().toLowerCase().trim();
+//     return (value ?? '').toString().toLowerCase().trim();
 //   }
 //
 //   List<BatchCompData> _getFilteredList(List<BatchCompData> list) {
@@ -230,7 +247,7 @@
 //         });
 //       },
 //       decoration: InputDecoration(
-//         hintText: "Search by Item Name, Batch No, ORG Code",
+//         hintText: 'Search by Item Name, Batch No, ORG Code',
 //         prefixIcon: const Icon(Icons.search),
 //         suffixIcon: _searchText.isNotEmpty
 //             ? IconButton(
@@ -238,7 +255,7 @@
 //           onPressed: () {
 //             _searchController.clear();
 //             setState(() {
-//               _searchText = "";
+//               _searchText = '';
 //             });
 //           },
 //         )
@@ -276,7 +293,7 @@
 //                 final filteredList = _getFilteredList(state.batchCompData);
 //
 //                 if (filteredList.isEmpty) {
-//                   return const Center(child: Text("No data found"));
+//                   return const Center(child: Text('No data found'));
 //                 }
 //
 //                 return ListView.separated(
@@ -305,6 +322,8 @@
 //     );
 //   }
 // }
+//
+
 
 
 import 'package:flutter/material.dart';
@@ -400,16 +419,22 @@ class _OpmC9ScreenBodyState extends State<OpmC9ScreenBody>
   // Called ONLY from the successful BatchCompActBloc result in CompleteWidget.
   Future<void> _openBatchCloseAfterComplete(String completedBatchNo) async {
     if (!mounted || _isOpeningBatchClose) return;
+    final batchNo = completedBatchNo.trim();
+    if (batchNo.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Completed Batch No is missing.')),
+      );
+      return;
+    }
     _isOpeningBatchClose = true;
+    debugPrint('OPM-C-9 -> OPM-C-10 Batch No: $batchNo');
 
     try {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => OpmC10Screen(
             fromName: 'Batch Close',
-            initialBatchNo: completedBatchNo.trim().isEmpty
-                ? null
-                : completedBatchNo.trim(),
+            initialBatchNo: batchNo,
           ),
         ),
       );
@@ -607,9 +632,15 @@ class _CompleteTabState extends State<CompleteTab> {
                 return ListView.separated(
                   itemBuilder: (context, index) {
                     final data = filteredList[index];
+                    final batchNo = (data.batchNo ?? '').toString().trim();
                     return CompleteWidget(
                       data: data,
-                      onCompleted: widget.onBatchCompleted,
+                      onCompleted: (callbackBatchNo) async {
+                        final onBatchCompleted = widget.onBatchCompleted;
+                        if (onBatchCompleted == null) return;
+                        // Use the completed row, not the search text or callback value.
+                        await onBatchCompleted(batchNo);
+                      },
                     );
                   },
                   separatorBuilder: (context, index) =>
@@ -630,4 +661,3 @@ class _CompleteTabState extends State<CompleteTab> {
     );
   }
 }
-

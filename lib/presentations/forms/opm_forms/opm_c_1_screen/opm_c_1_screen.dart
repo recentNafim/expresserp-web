@@ -276,6 +276,124 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
     );
   }
 
+  Future<void> _showOrganizationPicker(
+      Map<String, UserOrg> organizations,
+      String Function(UserOrg) displayOrg,
+      ) async {
+    FocusScope.of(context).unfocus();
+    String query = '';
+
+    final selectedId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+          ),
+          child: FractionallySizedBox(
+            heightFactor: 0.85,
+            child: SafeArea(
+              top: false,
+              child: StatefulBuilder(
+                builder: (context, setModalState) {
+                  final search = query.trim().toLowerCase();
+                  final filtered = organizations.entries.where((entry) {
+                    final org = entry.value;
+                    return search.isEmpty ||
+                        entry.key.toLowerCase().contains(search) ||
+                        (org.organizationCode ?? '')
+                            .toLowerCase()
+                            .contains(search) ||
+                        (org.organizationName ?? '')
+                            .toLowerCase()
+                            .contains(search) ||
+                        displayOrg(org).toLowerCase().contains(search);
+                  }).toList(growable: false);
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: Text(
+                          'Select Organization',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: TextField(
+                          autofocus: false,
+                          onChanged: (value) {
+                            setModalState(() => query = value);
+                          },
+                          decoration: InputDecoration(
+                            hintText: 'Search by organization code, name or ID',
+                            prefixIcon: const Icon(Icons.search),
+                            isDense: true,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: filtered.isEmpty
+                            ? const Center(
+                          child: Text('No matching organization found'),
+                        )
+                            : ListView.separated(
+                          keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) =>
+                          const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final entry = filtered[index];
+                            return ListTile(
+                              leading: const Icon(Icons.business_outlined),
+                              title: Text(displayOrg(entry.value)),
+                              trailing: entry.key == _selectedOrgId
+                                  ? const Icon(Icons.check_circle)
+                                  : null,
+                              onTap: () {
+                                FocusScope.of(sheetContext).unfocus();
+                                Navigator.of(sheetContext).pop(entry.key);
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!mounted || selectedId == null || selectedId == _selectedOrgId) {
+      return;
+    }
+
+    // Only accept organizations still available to the logged-in user.
+    final orgState = context.read<UserOrgBloc>().state;
+    if (orgState is! UserOrgSuccess ||
+        !orgState.userOrg.any(
+              (org) => org.organizationId.toString() == selectedId,
+        )) {
+      return;
+    }
+
+    setState(() => _selectedOrgId = selectedId);
+    // Preserve the existing automatic batch status API call.
+    _loadBatchStatus();
+  }
+
   Widget _organizationInput() {
     return BlocBuilder<UserOrgBloc, UserOrgState>(
       builder: (context, orgState) {
@@ -309,41 +427,36 @@ class _OrgBatchStatusPanelState extends State<_OrgBatchStatusPanel> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<String>(
-              // Key allows Flutter to reset the field if access rights change.
-              key: ValueKey<String>('org-${selected ?? "none"}'),
-              initialValue: selected,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: 'Organization',
-                prefixIcon: const Icon(Icons.business_outlined),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                isDense: true,
-              ),
-              hint: Text(orgState is UserOrgLoading
-                  ? 'Loading organizations...'
-                  : 'Select organization'),
-              items: uniqueOrgs.entries.map((entry) {
-                return DropdownMenuItem<String>(
-                  value: entry.key,
-                  child: Text(
-                    displayOrg(entry.value),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-              }).toList(growable: false),
-              onChanged: loaded && uniqueOrgs.isNotEmpty
-                  ? (orgId) {
-                if (orgId == null || orgId == _selectedOrgId) return;
-                FocusScope.of(context).unfocus();
-                setState(() => _selectedOrgId = orgId);
-                // No Get / Search button: load immediately after selection.
-                _loadBatchStatus();
-              }
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: loaded && uniqueOrgs.isNotEmpty
+                  ? () => _showOrganizationPicker(uniqueOrgs, displayOrg)
                   : null,
+              child: InputDecorator(
+                isEmpty: selected == null,
+                decoration: InputDecoration(
+                  // labelText: 'Organization',
+                  prefixIcon: const Icon(Icons.business_outlined),
+                  suffixIcon: const Icon(Icons.arrow_drop_down),
+                  enabled: loaded && uniqueOrgs.isNotEmpty,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  isDense: true,
+                ),
+                child: Text(
+                  selected != null
+                      ? displayOrg(uniqueOrgs[selected]!)
+                      : orgState is UserOrgLoading
+                      ? 'Loading organizations...'
+                      : 'Select organization',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: selected == null
+                      ? TextStyle(color: Theme.of(context).hintColor)
+                      : null,
+                ),
+              ),
             ),
             if (orgState is UserOrgLoading) ...[
               const SizedBox(height: 5),

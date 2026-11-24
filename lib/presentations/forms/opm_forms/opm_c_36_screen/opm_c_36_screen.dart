@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
 
@@ -2309,42 +2308,6 @@ extension _OpmC36BatchActionExtension on _OpmC36BodyState {
 // Inlined from opm_c_36_ingredient_actions.dart
 // ============================================================================
 extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
-  // Keep the quantity field freely editable, including deletion of the
-  // decimal point from anywhere in the number. For example, deleting '.'
-  // from '12.34' must be allowed to produce the intermediate text '1234'.
-  //
-  // Do not enforce Current Stock here: intermediate edits may temporarily
-  // exceed it. The existing Apply Change validation remains the authority
-  // for the final quantity (see _editQuantity and _validateStockQuantity).
-  TextInputFormatter _ingredientQuantityFormatter() {
-    return TextInputFormatter.withFunction((oldValue, newValue) {
-      final String input = newValue.text;
-
-      // Empty and '.' are valid intermediate editing states. They cannot
-      // be submitted because num.tryParse validates the final quantity.
-      if (input.isEmpty || input == '.') return newValue;
-
-      // Digits with up to one decimal separator. This allows removing
-      // any character without restrictions on the deletion order.
-      if (RegExp(r'^\d*\.?\d*$').hasMatch(input)) {
-        return newValue;
-      }
-      return oldValue;
-    });
-  }
-
-  String _stockLimitMessage(BatchMaterial item) {
-    return 'Plan Quantity cannot exceed Current Stock '
-        '(${_formatNumber(item.currentStock)} ${item.primaryUom}).';
-  }
-
-  bool _validateStockQuantity(BatchMaterial item, num quantity) {
-    if (quantity < 0 || quantity > item.currentStock) {
-      _showMessage(_stockLimitMessage(item));
-      return false;
-    }
-    return true;
-  }
   // ============================================================
   // EDIT INGREDIENT QTY
   // ============================================================
@@ -2431,28 +2394,19 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
 
                     TextField(
                       controller: qtyController,
-                      inputFormatters: [
-                        _ingredientQuantityFormatter(),
-                      ],
                       onChanged: (_) {
                         if (error != null) {
                           setModalState(() => error = null);
                         }
                       },
                       keyboardType:
-                      const TextInputType
-                          .numberWithOptions(
-                        decimal: true,
-                      ),
+                      const TextInputType.numberWithOptions(decimal: true, signed: true),
                       decoration:
                       InputDecoration(
                         labelText:
                         'Quantity',
                         suffixText:
                         item.uom,
-                        helperText:
-                        'Maximum: ${_formatNumber(item.currentStock)} ${item.primaryUom}',
-                        helperMaxLines: 2,
                         errorText: error,
                         border:
                         const OutlineInputBorder(),
@@ -2478,28 +2432,13 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                                 .trim(),
                           );
 
-                          if (qty == null) {
+                          if (qty == null || !qty.isFinite) {
                             setModalState(
                                   () {
                                 error =
                                 'Enter valid quantity';
                               },
                             );
-                            return;
-                          }
-
-                          if (qty < 0) {
-                            setModalState(
-                                  () {
-                                error =
-                                'Quantity cannot be negative';
-                              },
-                            );
-                            return;
-                          }
-
-                          if (qty > item.currentStock) {
-                            setModalState(() => error = _stockLimitMessage(item));
                             return;
                           }
 
@@ -2658,10 +2597,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         }
                       },
                       keyboardType:
-                      const TextInputType
-                          .numberWithOptions(
-                        decimal: true,
-                      ),
+                      const TextInputType.numberWithOptions(decimal: true, signed: true),
                       textInputAction:
                       TextInputAction.next,
                       decoration: InputDecoration(
@@ -2680,10 +2616,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       controller:
                       costAllocController,
                       keyboardType:
-                      const TextInputType
-                          .numberWithOptions(
-                        decimal: true,
-                      ),
+                      const TextInputType.numberWithOptions(decimal: true, signed: true),
                       textInputAction:
                       TextInputAction.done,
                       decoration:
@@ -2730,7 +2663,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                                 .trim(),
                           );
 
-                          if (qty == null || !qty.isFinite || qty < 0) {
+                          if (qty == null || !qty.isFinite) {
                             setModalState(
                                   () {
                                 error =
@@ -2740,13 +2673,11 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             return;
                           }
 
-                          if (costAlloc == null ||
-                              costAlloc < 0 ||
-                              costAlloc > 1) {
+                          if (costAlloc == null || !costAlloc.isFinite) {
                             setModalState(
                                   () {
                                 error =
-                                'Cost Allocation must be between 0 and 1.';
+                                'Enter a valid numeric Cost Allocation.';
                               },
                             );
                             return;
@@ -2818,7 +2749,6 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     required BatchMaterial item,
     required num newQty,
   }) {
-    if (!_validateStockQuantity(item, newQty)) return;
 
     final int? materialDetailId =
         item.materialDetailId;
@@ -2880,10 +2810,6 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
   }) {
     // Product and By Product: no Current Stock restriction.
     final bool byProduct = item.lineType == 2;
-    if (!newQty.isFinite || newQty < 0) {
-      _showMessage('Enter valid Plan Quantity.');
-      return;
-    }
 
     final int? materialDetailId =
         item.materialDetailId;
@@ -3068,13 +2994,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         Expanded(
                           child: TextField(
                             controller: qtyController,
-                            inputFormatters: [
-                              _ingredientQuantityFormatter(),
-                            ],
                             keyboardType:
-                            const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
+                            const TextInputType.numberWithOptions(decimal: true, signed: true),
                             textInputAction: TextInputAction.done,
                             decoration: const InputDecoration(
                               labelText: 'Plan Qty',
@@ -3156,7 +3077,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             return;
                           }
 
-                          if (qty == null || qty < 0) {
+                          if (qty == null || !qty.isFinite) {
                             setModalState(() {
                               error = 'Enter valid Plan Qty.';
                             });
@@ -3395,7 +3316,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                             child: TextField(
                               controller: qtyController,
                               keyboardType:
-                              const TextInputType.numberWithOptions(decimal: true),
+                              const TextInputType.numberWithOptions(decimal: true, signed: true),
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
                                 labelText: 'Plan Qty',
@@ -3429,7 +3350,7 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                       TextField(
                         controller: costController,
                         keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                        const TextInputType.numberWithOptions(decimal: true, signed: true),
                         textInputAction: TextInputAction.done,
                         decoration: InputDecoration(
                           labelText: 'Cost Allocation',
@@ -3482,15 +3403,12 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                               validationError = byProduct
                                   ? 'This By Product is already pending.'
                                   : 'This product is already in Pending Products.';
-                            } else if (qty == null || !qty.isFinite || qty <= 0) {
-                              validationError = 'Plan Qty must be greater than zero.';
+                            } else if (qty == null || !qty.isFinite) {
+                              validationError = 'Enter a valid numeric Plan Qty.';
                             } else if (uom.isEmpty) {
                               validationError = 'UOM not found for the selected product.';
-                            } else if (allocation == null ||
-                                !allocation.isFinite ||
-                                allocation < 0 ||
-                                allocation > 1) {
-                              validationError = 'Cost Allocation must be between 0 and 1.';
+                            } else if (allocation == null || !allocation.isFinite) {
+                              validationError = 'Enter a valid numeric Cost Allocation.';
                             }
 
                             if (validationError != null) {
@@ -4144,11 +4062,9 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                             if (inventoryId ==
                                 null ||
                                 qty == null ||
-                                qty < 0 ||
-                                costAlloc ==
-                                    null ||
-                                costAlloc <
-                                    0) {
+                                !qty.isFinite ||
+                                costAlloc == null ||
+                                !costAlloc.isFinite) {
                               setModalState(
                                     () {
                                   error =
@@ -4169,37 +4085,6 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                                 costAlloc,
                               ),
                             );
-                          }
-
-                          // --------------------------------------
-                          // VALIDATE TOTAL COST ALLOCATION
-                          // --------------------------------------
-
-                          final double total =
-                          replacements
-                              .fold<
-                              double>(
-                            0,
-                                (
-                                sum,
-                                product,
-                                ) =>
-                            sum +
-                                product
-                                    .costAlloc,
-                          );
-
-                          if ((total - 1.0)
-                              .abs() >
-                              0.0001) {
-                            setModalState(
-                                  () {
-                                error =
-                                'Total Cost Allocation must be 1.00';
-                              },
-                            );
-
-                            return;
                           }
 
                           // --------------------------------------
@@ -4385,49 +4270,6 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
 // Inlined from opm_c_36_submit_actions.dart
 // ============================================================================
 extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
-  bool _validateProductCostAllocationBeforeSubmit() {
-    final bool hasProductAction = _pendingActions.any((action) {
-      const productActions = {
-        'UPDATE_PRODUCT',
-        'ADD_PRODUCT',
-      };
-      // By Products share ADD_PRODUCT but must not trigger product-only
-      // cost-allocation validation.
-      if (_toInt(action['line_type']) == 2) return false;
-      return productActions.contains(action['action']);
-    });
-
-    if (!hasProductAction) return true;
-
-    if (_products.isEmpty && _pendingAddedProducts.isEmpty) {
-      _showMessage('No product found for Cost Allocation validation.');
-      return false;
-    }
-
-    // Existing products reflect any staged UPDATE_PRODUCT values. New draft
-    // products have not yet been inserted into _products or the database.
-    final double existingTotal = _products.fold<double>(
-      0.0,
-          (sum, product) => sum + product.costAlloc.toDouble(),
-    );
-    final double pendingTotal = _pendingAddedProducts.values.fold<double>(
-      0.0,
-          (sum, product) => sum + product.costAlloc,
-    );
-    final double total = existingTotal + pendingTotal;
-
-    // Same tolerance as the EBS Package's final COST_ALLOC = 1 validation.
-    if (!total.isFinite || (total - 1.0).abs() > 0.000001) {
-      _showMessage(
-        'Total Product Cost Allocation must be 1.0000. '
-            'Current total: ${total.toStringAsFixed(6)}. '
-            'Adjust existing Product allocation before saving.',
-      );
-      return false;
-    }
-    return true;
-  }
-
   // ============================================================
   // SUBMIT POST
   // ============================================================
@@ -4465,10 +4307,6 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
         'Logged User ID not found',
       );
 
-      return;
-    }
-
-    if (!_validateProductCostAllocationBeforeSubmit()) {
       return;
     }
 
