@@ -1,3 +1,4 @@
+//
 // import 'dart:convert';
 //
 // import 'package:flutter/material.dart';
@@ -1217,34 +1218,30 @@
 //     );
 //   }
 //
-//   Widget _buildInfoRow(String title, String value) {
-//     return Padding(
-//       padding: const EdgeInsets.only(bottom: 6),
-//       child: Row(
-//         crossAxisAlignment: CrossAxisAlignment.start,
-//         children: [
-//           SizedBox(
-//             width: 120,
-//             child: Text(
-//               title,
+//   Widget _buildInlineInfoCell(String title, String value) {
+//     return Expanded(
+//       child: Text.rich(
+//         TextSpan(
+//           children: [
+//             TextSpan(
+//               text: "$title: ",
 //               style: const TextStyle(
 //                 fontSize: 12.5,
 //                 fontWeight: FontWeight.w600,
 //                 color: Colors.black54,
 //               ),
 //             ),
-//           ),
-//           Expanded(
-//             child: Text(
-//               value,
+//             TextSpan(
+//               text: value,
 //               style: const TextStyle(
 //                 fontSize: 12.5,
 //                 fontWeight: FontWeight.w700,
 //                 color: Colors.black87,
 //               ),
 //             ),
-//           ),
-//         ],
+//           ],
+//         ),
+//         softWrap: true,
 //       ),
 //     );
 //   }
@@ -1492,10 +1489,23 @@
 //             ],
 //           ),
 //           const SizedBox(height: 12),
-//           _buildInfoRow("UOM", item.uom),
-//           _buildInfoRow("Current Price", _formatNum(item.currentPoPrice)),
-//           _buildInfoRow("Last Price", _formatNum(item.lastPoPrice)),
-//           _buildInfoRow("Cancelled Qty", _formatNum(item.cancelledQty)),
+//           Row(
+//             crossAxisAlignment: CrossAxisAlignment.start,
+//             children: [
+//               _buildInlineInfoCell("UOM", item.uom),
+//               const SizedBox(width: 10),
+//               _buildInlineInfoCell("Cancelled Qty", _formatNum(item.cancelledQty)),
+//             ],
+//           ),
+//           const SizedBox(height: 8),
+//           Row(
+//             crossAxisAlignment: CrossAxisAlignment.start,
+//             children: [
+//               _buildInlineInfoCell("Current Price", _formatNum(item.currentPoPrice)),
+//               const SizedBox(width: 10),
+//               _buildInlineInfoCell("Last Price", _formatNum(item.lastPoPrice)),
+//             ],
+//           ),
 //         ],
 //       ),
 //     );
@@ -2299,7 +2309,7 @@
 
 
 
-
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -2400,6 +2410,18 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
   final TextEditingController _vehicleNumberController =
   TextEditingController();
 
+  final TextEditingController _vehicleEntryDateController =
+  TextEditingController();
+  final TextEditingController _truckEntryTimeController =
+  TextEditingController();
+  final TextEditingController _gateSerial2Controller = TextEditingController();
+  final TextEditingController _challanNumber2Controller =
+  TextEditingController();
+
+  Timer? _systemDateTimeTimer;
+  bool _vehicleEntryDateEdited = false;
+  bool _truckEntryTimeEdited = false;
+
   final Map<int, TextEditingController> _receivedQtyControllers = {};
 
   late UserInfoModel loggedUser;
@@ -2449,6 +2471,13 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
     /// _organizationIdController.text = "164";
     /// _getSerialNoController.text = "SER-001";
     /// _deliveryChallanNoController.text = "CH-001";
+
+    _updateSystemEntryDateTime();
+    _systemDateTimeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && !_isSubmitting) {
+        _updateSystemEntryDateTime();
+      }
+    });
 
     _fetchUserOrgList();
   }
@@ -2728,12 +2757,17 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
 
   @override
   void dispose() {
+    _systemDateTimeTimer?.cancel();
     _poHeaderIdController.dispose();
     _organizationIdController.dispose();
     _getSerialNoController.dispose();
     _deliveryChallanNoController.dispose();
     _vatChallanNoController.dispose();
     _vehicleNumberController.dispose();
+    _vehicleEntryDateController.dispose();
+    _truckEntryTimeController.dispose();
+    _gateSerial2Controller.dispose();
+    _challanNumber2Controller.dispose();
     _searchController.dispose();
     _clearReceivedQtyControllers();
     super.dispose();
@@ -2920,6 +2954,7 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
   }
 
   Future<void> _submitSelectedItems() async {
+    if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
 
     if (_selectedPoLineIds.isEmpty) {
@@ -2977,12 +3012,12 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
 
       lines.add({
         "po_line_id": item.poLineId,
-        "po_line_location_id": item.poLineLocationId,
-        "po_distribution_id": item.poDistributionId,
-        "inventory_item_id": item.inventoryItemId,
-        "receive_qty": receiveQty,
+        "quantity": receiveQty,
       });
     }
+
+    // Refresh only untouched fields; preserve user-selected date and time.
+    _updateSystemEntryDateTime();
 
     final Map<String, dynamic> payload = {
       "po_header_id": poHeaderId,
@@ -2990,6 +3025,12 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
       "get_seril_no": getSerialNo,
       "dele_challan_no": deliveryChallanNo,
       "user_name": loggedUser.userId.toString(),
+      "vat_challan_ref": _vatChallanNoController.text.trim(),
+      "vehicle_info": _vehicleNumberController.text.trim(),
+      "vehicle_entry_date": _vehicleEntryDateController.text.trim(),
+      "truck_entry_time": _truckEntryTimeController.text.trim(),
+      "gate_serial2": _gateSerial2Controller.text.trim(),
+      "challen_number2": _challanNumber2Controller.text.trim(),
       "lines": lines,
     };
 
@@ -3812,6 +3853,142 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
     );
   }
 
+  String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+  void _updateSystemEntryDateTime() {
+    // Use one local device timestamp for both API fields.
+    final now = DateTime.now();
+    final date = '${now.year.toString().padLeft(4, '0')}-'
+        '${_twoDigits(now.month)}-${_twoDigits(now.day)}';
+    final time = '${_twoDigits(now.hour)}:'
+        '${_twoDigits(now.minute)}:${_twoDigits(now.second)}';
+
+    if (!_vehicleEntryDateEdited &&
+        _vehicleEntryDateController.text != date) {
+      _vehicleEntryDateController.text = date;
+    }
+    if (!_truckEntryTimeEdited &&
+        _truckEntryTimeController.text != time) {
+      _truckEntryTimeController.text = time;
+    }
+  }
+
+  Future<void> _pickVehicleEntryDate() async {
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+    final initialDate = DateTime.tryParse(
+      _vehicleEntryDateController.text,
+    ) ?? DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: DateTime(initialDate.year - 100),
+      lastDate: DateTime(initialDate.year + 100, 12, 31),
+    );
+    if (!mounted || _isSubmitting || date == null) return;
+
+    _vehicleEntryDateEdited = true;
+    _vehicleEntryDateController.text =
+    '${date.year.toString().padLeft(4, '0')}-'
+        '${_twoDigits(date.month)}-${_twoDigits(date.day)}';
+  }
+
+  Future<void> _pickTruckEntryTime() async {
+    if (_isSubmitting) return;
+    FocusScope.of(context).unfocus();
+    final now = DateTime.now();
+    final parts = _truckEntryTimeController.text.split(':');
+    final hour = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
+    final minute = parts.length > 1 ? int.tryParse(parts[1]) : null;
+    final initialTime = TimeOfDay(
+      hour: hour ?? now.hour,
+      minute: minute ?? now.minute,
+    );
+    final time = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (!mounted || _isSubmitting || time == null) return;
+
+    _truckEntryTimeEdited = true;
+    _truckEntryTimeController.text =
+    '${_twoDigits(time.hour)}:${_twoDigits(time.minute)}:00';
+  }
+
+  Widget _buildGrnSubmitField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    bool isRequired = false,
+    bool readOnly = false,
+    VoidCallback? onTap,
+    IconData? pickerIcon,
+    TextCapitalization capitalization = TextCapitalization.none,
+    TextInputAction inputAction = TextInputAction.next,
+  }) {
+    return TextFormField(
+      controller: controller,
+      enabled: !_isSubmitting,
+      readOnly: readOnly,
+      onTap: _isSubmitting ? null : onTap,
+      textInputAction: inputAction,
+      textCapitalization: capitalization,
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        suffixIcon: pickerIcon == null
+            ? null
+            : IconButton(
+          onPressed: _isSubmitting ? null : onTap,
+          icon: Icon(pickerIcon, size: 18),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+        ),
+        suffixIconConstraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+        labelText: isRequired ? '$label *' : label,
+        labelStyle: const TextStyle(fontSize: 12),
+        hintText: hint,
+        hintStyle: const TextStyle(fontSize: 11),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: 14,
+        ),
+        filled: true,
+        fillColor: const Color(0xffF7F9FC),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      validator: isRequired
+          ? (value) {
+        if (value == null || value.trim().isEmpty) {
+          return 'Required';
+        }
+        return null;
+      }
+          : null,
+    );
+  }
+
+  Widget _buildGrnSubmitRow(Widget left, Widget right) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 8),
+        Expanded(child: right),
+      ],
+    );
+  }
+
   Widget _buildSubmitSection() {
     if (_grnItems.isEmpty) return const SizedBox.shrink();
 
@@ -3843,96 +4020,65 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
             ),
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            controller: _getSerialNoController,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: "Get Serial No",
-              hintText: "Example: SER-001",
-              filled: true,
-              fillColor: const Color(0xffF7F9FC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: Colors.grey.shade300,
-                ),
-              ),
+          _buildGrnSubmitRow(
+            _buildGrnSubmitField(
+              controller: _getSerialNoController,
+              label: 'Get Serial No',
+              hint: 'SER-001',
+              isRequired: true,
             ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return "Get Serial No required";
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _deliveryChallanNoController,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: "Delivery Challan No",
-              hintText: "Example: CH-001",
-              filled: true,
-              fillColor: const Color(0xffF7F9FC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: Colors.grey.shade300,
-                ),
-              ),
-            ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return "Delivery Challan No required";
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _vatChallanNoController,
-            textInputAction: TextInputAction.next,
-            decoration: InputDecoration(
-              labelText: "VAT Challan No",
-              hintText: "Enter VAT Challan No",
-              filled: true,
-              fillColor: const Color(0xffF7F9FC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: Colors.grey.shade300,
-                ),
-              ),
+            _buildGrnSubmitField(
+              controller: _deliveryChallanNoController,
+              label: 'Delivery Challan No',
+              hint: 'CH-001',
+              isRequired: true,
             ),
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            controller: _vehicleNumberController,
-            textInputAction: TextInputAction.done,
-            textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(
-              labelText: "Vehicle Number",
-              hintText: "Enter Vehicle Number",
-              filled: true,
-              fillColor: const Color(0xffF7F9FC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: Colors.grey.shade300,
-                ),
-              ),
+          _buildGrnSubmitRow(
+            _buildGrnSubmitField(
+              controller: _vatChallanNoController,
+              label: 'VAT Challan No',
+              hint: 'VAT Challan No',
+            ),
+            _buildGrnSubmitField(
+              controller: _vehicleNumberController,
+              label: 'Vehicle Number',
+              hint: 'Vehicle Number',
+              capitalization: TextCapitalization.characters,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildGrnSubmitRow(
+            _buildGrnSubmitField(
+              controller: _vehicleEntryDateController,
+              label: 'Vehicle Entry Date',
+              hint: 'YYYY-MM-DD',
+              readOnly: true,
+              onTap: _pickVehicleEntryDate,
+              pickerIcon: Icons.calendar_today_outlined,
+            ),
+            _buildGrnSubmitField(
+              controller: _truckEntryTimeController,
+              label: 'Truck Entry Time',
+              hint: 'HH:mm:ss',
+              readOnly: true,
+              onTap: _pickTruckEntryTime,
+              pickerIcon: Icons.access_time,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildGrnSubmitRow(
+            _buildGrnSubmitField(
+              controller: _gateSerial2Controller,
+              label: 'Gate Serial No 2',
+              hint: 'Gate Serial No 2',
+            ),
+            _buildGrnSubmitField(
+              controller: _challanNumber2Controller,
+              label: 'Challan Number 2',
+              hint: 'Challan Number 2',
+              inputAction: TextInputAction.done,
             ),
           ),
           const SizedBox(height: 12),
@@ -4607,4 +4753,3 @@ class MultipleItemGrnItem {
     return num.tryParse(value.toString()) ?? 0;
   }
 }
-
