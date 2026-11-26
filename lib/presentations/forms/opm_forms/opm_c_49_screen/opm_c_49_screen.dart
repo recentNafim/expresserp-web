@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:developer';
 
 import 'package:flutter/material.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:http/http.dart' as http;
@@ -110,44 +109,6 @@ class _Opm49ProductionEntry {
     required this.locatorName,
   });
 
-  Map<String, dynamic> toJson() => <String, dynamic>{
-    'productKey': productKey,
-    'inventoryItemId': inventoryItemId,
-    'batchId': batchId,
-    'goodQty': goodQty,
-    'badQty': badQty,
-    'totalQty': totalQty,
-    'shiftName': shiftName,
-    'hr': hr,
-    'machineName': machineName,
-    'subInventoryCode': subInventoryCode,
-    'locatorId': locatorId,
-    'locatorName': locatorName,
-  };
-
-  factory _Opm49ProductionEntry.fromJson(Map<String, dynamic> json) {
-    int parseId(String key) => int.tryParse(json[key]?.toString() ?? '') ?? 0;
-    final entry = _Opm49ProductionEntry(
-      productKey: json['productKey']?.toString() ?? '',
-      inventoryItemId: parseId('inventoryItemId'),
-      batchId: parseId('batchId'),
-      goodQty: json['goodQty']?.toString() ?? '',
-      badQty: json['badQty']?.toString() ?? '',
-      totalQty: json['totalQty']?.toString() ?? '',
-      shiftName: json['shiftName']?.toString() ?? '',
-      hr: num.tryParse(json['hr']?.toString() ?? '') ?? 0,
-      machineName: json['machineName']?.toString() ?? '',
-      subInventoryCode: json['subInventoryCode']?.toString() ?? '',
-      locatorId: parseId('locatorId'),
-      locatorName: json['locatorName']?.toString() ?? '',
-    );
-    if (entry.productKey.isEmpty || entry.inventoryItemId <= 0 ||
-        entry.batchId <= 0 || entry.subInventoryCode.isEmpty ||
-        entry.locatorId <= 0 || entry.locatorName.isEmpty) {
-      throw const FormatException('Invalid saved production entry');
-    }
-    return entry;
-  }
 }
 
 class _Opm49OrgProductItem {
@@ -165,6 +126,14 @@ class _Opm49OrgProductItem {
 
   String get label => [itemCode, itemName]
       .where((part) => part.trim().isNotEmpty).join(' - ');
+}
+
+// Ingredient additions are staged independently of product cost allocation.
+class _Opm49AddedIngredient {
+  final _Opm49OrgProductItem item;
+  final num planQty;
+
+  const _Opm49AddedIngredient({required this.item, required this.planQty});
 }
 
 class _Opm49AddedProduct {
@@ -462,7 +431,7 @@ class OpmC49ScreenBody extends StatefulWidget {
   State<OpmC49ScreenBody> createState() => _OpmC49ScreenBodyState();
 }
 
-class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBindingObserver {
+class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> {
   // Parent page scrolls when QR history reaches its top/bottom edge.
   final ScrollController _pageScrollController = ScrollController();
 
@@ -479,17 +448,19 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   Map<String, Map<String, dynamic>> _batchProductMaterialDetails =
   <String, Map<String, dynamic>>{};
   int _batchProductMaterialRequestId = 0;
+  bool _loadingBatchProductMaterialDetails = false;
 
   // Only the selected batch's INGREDIENT rows (line_type = -1).
-  // Null means the MATERIAL response has not been loaded yet. Keeping the
-  // cache separate from product metadata avoids repeat GETs on card taps.
+  // Kept separate from product metadata. The edit sheet requests fresh
+  // stock and status when opened, and Save validates again.
   List<Map<String, dynamic>>? _batchIngredientsCache;
 
 
-  // OPM-C-36 compatible Product Add / Edit staging. Save Product Changes
+  // OPM-C-36 compatible Product and Ingredient staging. Save Changes
   // is separate from Save Production and uses POST batch_update.
   final List<Map<String, dynamic>> _pendingBatchProductActions = [];
   final Map<int, _Opm49AddedProduct> _pendingAddedBatchProducts = {};
+  final Map<int, _Opm49AddedIngredient> _pendingAddedBatchIngredients = {};
   final Map<int, Map<String, num>> _pendingEditedBatchProducts = {};
   List<_Opm49OrgProductItem> _organizationProductItems = [];
   int? _organizationProductItemsOrgId;
@@ -522,30 +493,12 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   String? _pendingDetailAttemptKey;
   bool _isLoadingPendingProductDetails = false;
 
-  // Persist the incomplete form on this device, separately for each user.
-  // Hive is already initialized by main.dart (Hive.initFlutter()).
-  Box<String>? _productionDraftBox;
-  late final String _productionDraftKey;
-  bool _draftReady = false;
-  bool _restoringProductionDraft = false;
-  bool _suppressDraftWrites = false;
-  // Prevent an org-only draft from being recreated immediately after Save.
-  bool _draftClearedAfterSuccess = false;
-  bool _applyingRestoredControllerValues = false;
   static const bool _showProductSearch = false; // Re-enable when needed.
-  String _draftRestoreStep = '';
-  Map<String, dynamic>? _productionDraftToRestore;
-  String? _shiftNameToRestore;
-
-  String _draftString(String key) =>
-      _productionDraftToRestore?[key]?.toString().trim() ?? '';
-
-  int? _draftInt(String key) =>
-      int.tryParse(_draftString(key));
 
   // Staged entries are keyed by actual batch/product identifiers, not by
   // the currently selected dropdown state. A saved product is never retried.
   final Map<String, _Opm49ProductionEntry> _productionEntries = {};
+  // In-memory submission protection only; discarded with this screen state.
   final Set<String> _submittedProductionProductKeys = <String>{};
   _Opm49ProductionEntry? _stagedSelectionToRestore;
   String _stagedSelectionRestorePhase = '';
@@ -578,7 +531,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   void _tryRestoreStagedSubInventory(SubInvListState state) {
     final entry = _stagedSelectionToRestore;
     final product = _selectedBatchProduct;
-    if (!mounted || _restoringProductionDraft || entry == null ||
+    if (!mounted || entry == null ||
         product == null || !_entryMatchesProduct(entry, product) ||
         _stagedSelectionRestorePhase != 'subinventory' ||
         !state.isSuccess || state.isLoading) return;
@@ -608,7 +561,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   void _tryRestoreStagedLocator(LocatorListState state) {
     final entry = _stagedSelectionToRestore;
     final product = _selectedBatchProduct;
-    if (!mounted || _restoringProductionDraft || entry == null ||
+    if (!mounted || entry == null ||
         product == null || !_entryMatchesProduct(entry, product) ||
         _stagedSelectionRestorePhase != 'locator' ||
         !state.isSuccess || state.isLoading) return;
@@ -626,241 +579,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     _cancelStagedSelectionRestoration();
   }
 
-  // Write every change straight to the open Hive box; other routes can
-  // immediately read the latest snapshot when returning to this screen.
-  void _onProductionFieldChanged() {
-    // A human edit made during a delayed locator/subinventory restoration
-    // takes precedence over the stored values. Programmatic restoration is
-    // excluded so it cannot accidentally cancel itself.
-    if (_restoringProductionDraft && !_applyingRestoredControllerValues &&
-        (_draftRestoreStep == 'subinventory' ||
-            _draftRestoreStep == 'locator')) {
-      _stopRestoringDraftForManualSelection();
-    }
-    _persistProductionDraft();
-  }
-
-  void _persistProductionDraft() {
-    final box = _productionDraftBox;
-    if (!_draftReady || _restoringProductionDraft ||
-        _suppressDraftWrites || _draftClearedAfterSuccess ||
-        box == null || !mounted) return;
-    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    if (org == null) return;
-
-    final shift = context.read<VariableStateHandlerCubit<ShiftData>>().state;
-    final subInv = context.read<SubInvListBloc>().state.selectedValue;
-    final locator = context.read<LocatorListBloc>().state.selectedValue;
-    final selected = _selectedBatchProduct;
-    final payload = jsonEncode(<String, dynamic>{
-      'orgId': org.organizationId,
-      'orgCode': org.organizationCode,
-      'batchNo': _selectedPendingBatchNo,
-      'inventoryItemId': selected?.inventoryItemId,
-      'materialDetailId': selected?.materialDetailId,
-      'goodQty': goodQtyTextController.text,
-      'badQty': badQtyTextController.text,
-      'hr': hrTextController.text,
-      'shiftName': shift?.shiftName ?? '',
-      'subInventory': subInv?.secondaryInventory,
-      'locatorId': locator?.secondaryLocator,
-      'locatorName': locator?.fullLocator,
-      'uncertainProductionProductKey': _uncertainProductionProductKey,
-      'productionEntries': _productionEntries.values
-          .map((entry) => entry.toJson()).toList(),
-      'submittedProductionProductKeys':
-      _submittedProductionProductKeys.toList(),
-    });
-    // Hive updates its in-memory value immediately; do not postpone writes
-    // behind an async Future chain, which can let the next page read stale data.
-    box.put(_productionDraftKey, payload).catchError((Object error) {
-      debugPrint('OPM49 draft write error: $error');
-    });
-  }
-
-  void _clearProductionDraftAfterSuccess() {
-    _suppressDraftWrites = true;
-    _draftClearedAfterSuccess = true;
-    _restoringProductionDraft = false;
-    _productionDraftToRestore = null;
-    final box = _productionDraftBox;
-    if (box == null) return;
-    box.delete(_productionDraftKey).catchError((Object error) {
-      debugPrint('OPM49 draft delete error: $error');
-    });
-  }
-
-  void _stopRestoringDraftForManualSelection() {
-    if (!_restoringProductionDraft) return;
-    _restoringProductionDraft = false;
-    _productionDraftToRestore = null;
-    _draftRestoreStep = '';
-    _shiftNameToRestore = null;
-  }
-
-  void _finishRestoringDraft() {
-    _restoringProductionDraft = false;
-    _productionDraftToRestore = null;
-    _draftRestoreStep = '';
-    // Do not override a restored selection with navigation handoff data.
-    final currentOrg =
-        context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    if (currentOrg == null) {
-      _tryApplyInitialOrganization(context.read<UserOrgBloc>().state);
-    }
-  }
-
-  Future<void> _initializeProductionDraft() async {
-    try {
-      final box = await Hive.openBox<String>('opm49_unsaved_production');
-      if (!mounted) return;
-      _productionDraftBox = box;
-      final stored = box.get(_productionDraftKey);
-      if (stored != null && stored.isNotEmpty) {
-        final decoded = jsonDecode(stored);
-        if (decoded is Map) {
-          _productionDraftToRestore = Map<String, dynamic>.from(decoded);
-          _uncertainProductionProductKey =
-              decoded['uncertainProductionProductKey']?.toString();
-          final rawEntries = decoded['productionEntries'];
-          if (rawEntries is List) {
-            for (final raw in rawEntries) {
-              if (raw is! Map) continue;
-              try {
-                final entry = _Opm49ProductionEntry.fromJson(
-                    Map<String, dynamic>.from(raw));
-                _productionEntries[entry.productKey] = entry;
-              } catch (error) {
-                debugPrint('OPM49 ignored invalid staged product: $error');
-              }
-            }
-          }
-          final rawSubmitted = decoded['submittedProductionProductKeys'];
-          if (rawSubmitted is List) {
-            for (final key in rawSubmitted) {
-              final value = key?.toString() ?? '';
-              if (value.isNotEmpty) _submittedProductionProductKeys.add(value);
-            }
-          }
-          _restoringProductionDraft = true;
-          _draftRestoreStep = 'organization';
-          // Immediately make the saved Batch visible while its real Org and
-          // PENDING_BATCH list are loading. Never submit it until its real
-          // product data has been fetched and validated.
-          final lastBatch = _cleanBatchNumber(_draftString('batchNo'));
-          if (lastBatch.isNotEmpty) _selectedPendingBatchNo = lastBatch;
-        }
-      }
-    } catch (error) {
-      debugPrint('OPM49: Could not load saved draft: $error');
-    } finally {
-      if (!mounted) return;
-      _draftReady = true;
-      final orgState = context.read<UserOrgBloc>().state;
-      if (orgState is UserOrgInitial || orgState is UserOrgError) {
-        context.read<UserOrgBloc>().add(UserOrgGet(
-          userId: loggedUser.userId, orgType: 'prod',
-        ));
-      }
-      if (_restoringProductionDraft) {
-        _tryRestoreOrganization(orgState);
-      } else {
-        _tryApplyInitialOrganization(orgState);
-      }
-    }
-  }
-
-  void _tryRestoreOrganization(UserOrgState state) {
-    if (!mounted || !_restoringProductionDraft ||
-        _draftRestoreStep != 'organization' || state is! UserOrgSuccess) return;
-    final id = _draftInt('orgId');
-    final code = _draftString('orgCode').toUpperCase();
-    UserOrg? match;
-    for (final option in state.userOrg) {
-      if (id != null && option.organizationId == id &&
-          (code.isEmpty ||
-              (option.organizationCode ?? '').toUpperCase() == code)) {
-        match = option;
-        break;
-      }
-    }
-    if (match == null) {
-      debugPrint('OPM49: Stored Organization is not available yet; keeping draft.');
-      return;
-    }
-    _draftRestoreStep = 'batch';
-    _onSelectOrg(match);
-  }
-
-  void _tryRestoreBatchNumber() {
-    if (!mounted || !_restoringProductionDraft ||
-        _draftRestoreStep != 'batch') return;
-    final requested = _draftString('batchNo');
-    final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
-    if (org == null ||
-        _pendingForOrganizationId != org.organizationId ||
-        _isLoadingPendingBatches) return;
-    if (requested.isEmpty) {
-      _finishRestoringDraft(); // Draft has only an organization selected.
-      return;
-    }
-    String? found;
-    for (final number in _pendingBatchNumbers) {
-      if (_normalizeHandoffBatch(number) ==
-          _normalizeHandoffBatch(requested)) {
-        found = number;
-        break;
-      }
-    }
-    if (found == null) {
-      // Keep the display value, as well as the persisted record, until the
-      // API starts reporting it or the user manually selects another batch.
-      if (_selectedPendingBatchNo != requested) {
-        setState(() => _selectedPendingBatchNo = requested);
-      }
-      debugPrint('OPM49: Stored Batch is not available yet; keeping draft.');
-      return;
-    }
-    _draftRestoreStep = 'product';
-    _onSelectPendingBatch(found);
-  }
-
-  void _tryRestoreProduct() {
-    if (!mounted || !_restoringProductionDraft ||
-        _draftRestoreStep != 'product' || _batchProducts.isEmpty) return;
-    // Restore ONLY the previously selected product, never the first product.
-    // If the user had not selected one, leave the product list unselected.
-    final wantedItemId = _draftInt('inventoryItemId');
-    final wantedDetailId = _draftInt('materialDetailId');
-    _Opm49BatchProduct? restored;
-    for (final product in _batchProducts) {
-      if (wantedItemId != null && product.inventoryItemId == wantedItemId &&
-          (wantedDetailId == null ||
-              product.materialDetailId == wantedDetailId)) {
-        restored = product;
-        break;
-      }
-    }
-    if (restored == null) {
-      _finishRestoringDraft();
-      return;
-    }
-    _onSelectProduct(restored);
-    _draftRestoreStep = 'subinventory';
-    _applyingRestoredControllerValues = true;
-    try {
-      goodQtyTextController.text = _draftString('goodQty');
-      badQtyTextController.text = _draftString('badQty');
-      hrTextController.text = _draftString('hr');
-      _recalculateTotal();
-    } finally {
-      _applyingRestoredControllerValues = false;
-    }
-    _shiftNameToRestore = _draftString('shiftName');
-    _tryRestoreShift(context.read<ShiftDataBloc>().state);
-    _tryRestoreSubInventory(context.read<SubInvListBloc>().state);
-  }
-
   void _tryRestoreShift(ShiftDataState state) {
     if (state is ShiftDataSuccess && _stagedShiftNameToRestore != null) {
       final wantedStaged = _stagedShiftNameToRestore!.trim().toLowerCase();
@@ -872,77 +590,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         }
       }
     }
-    final wanted = _shiftNameToRestore;
-    if (wanted == null || wanted.isEmpty || state is! ShiftDataSuccess ||
-        _selectedBatchProduct == null) return;
-    for (final shift in state.shiftList) {
-      if ((shift.shiftName ?? '').trim().toLowerCase() ==
-          wanted.toLowerCase()) {
-        context.read<VariableStateHandlerCubit<ShiftData>>().update(shift);
-        _shiftNameToRestore = null;
-        return;
-      }
-    }
   }
 
-  void _tryRestoreSubInventory(SubInvListState state) {
-    if (!mounted || !_restoringProductionDraft ||
-        _draftRestoreStep != 'subinventory' ||
-        state.isLoading || !state.isSuccess ||
-        _selectedBatchProduct == null) return;
-    final wanted = _draftString('subInventory');
-    if (wanted.isEmpty) {
-      _finishRestoringDraft();
-      return;
-    }
-    SubInventory? match;
-    final orgId = context.read<VariableStateHandlerCubit<UserOrg>>()
-        .state?.organizationId;
-    for (final option in state.subInvList) {
-      if (option.secondaryInventory == wanted &&
-          (option.inventoryItemId == null ||
-              option.inventoryItemId == _selectedBatchProduct!.inventoryItemId) &&
-          (option.organizationId == null || option.organizationId == orgId)) {
-        match = option;
-        break;
-      }
-    }
-    if (match == null) return; // Can still be waiting for the fresh API response.
-    _draftRestoreStep = 'locator';
-    context.read<SubInvListBloc>().add(SubInvListSelect(selectedValue: match));
-    context.read<LocatorListBloc>().add(LocatorListGet(
-      orgId: orgId!,
-      itemId: _selectedBatchProduct!.inventoryItemId!,
-      subInvCode: wanted,
-    ));
-  }
-
-  void _tryRestoreLocator(LocatorListState state) {
-    if (!mounted || !_restoringProductionDraft ||
-        _draftRestoreStep != 'locator' ||
-        state.isLoading || !state.isSuccess) return;
-    final id = _draftInt('locatorId');
-    final name = _draftString('locatorName');
-    if (id == null && name.isEmpty) {
-      _finishRestoringDraft();
-      return;
-    }
-    final subInvCode = context.read<SubInvListBloc>()
-        .state.selectedValue?.secondaryInventory;
-    for (final option in state.locatorList) {
-      if (option.subinventoryCode == subInvCode &&
-          (id != null ? option.secondaryLocator == id
-              : option.fullLocator == name)) {
-        context.read<LocatorListBloc>().add(
-          LocatorListSelect(selectedValue: option),
-        );
-        _finishRestoringDraft();
-        return;
-      }
-    }
-    // Never restore a Locator that doesn't belong to this product/subinventory.
-    if (state.locatorList.isNotEmpty) _finishRestoringDraft();
-  }
 
   bool _isOpeningBatchComplete = false;
 
@@ -993,8 +642,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   }
 
   void _tryApplyInitialOrganization(UserOrgState state) {
-    if (!_draftReady || _restoringProductionDraft ||
-        !mounted || !_hasHandoffOrganization || _handoffOrgApplied ||
+    if (!mounted || !_hasHandoffOrganization || _handoffOrgApplied ||
         _handoffCancelledByUser || state is! UserOrgSuccess) {
       return;
     }
@@ -1120,8 +768,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   // Apply navigation handoff ONLY if the requested number exists in the
   // canonical pending batch API response. Never fabricate a UserBatch.
   void _tryApplyInitialBatch([ProdBatchDataState? _]) {
-    if (!_draftReady || _restoringProductionDraft ||
-        !mounted || !_hasHandoffBatch || !_handoffOrgApplied ||
+    if (!mounted || !_hasHandoffBatch || !_handoffOrgApplied ||
         _handoffBatchApplied || _handoffCancelledByUser) {
       return;
     }
@@ -1231,13 +878,12 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
               _normalizeHandoffBatch(selected))) {
         // A successful refresh can temporarily omit a previously selected
         // batch (e.g. the batch moved to another status or the endpoint is
-        // eventually consistent). Do NOT silently discard the user's draft.
+        // eventually consistent). Keep the current session selection.
         // The selected number remains visible; production actions still
         // require a real UserBatch/product from the PRODUCTION API.
         debugPrint('OPM49: Batch $selected absent from refreshed pending list; '
-            'retaining saved selection.');
+            'retaining current selection.');
       }
-      _tryRestoreBatchNumber();
       _tryApplyInitialBatch();
     } catch (error, stackTrace) {
       log('OPM-C-49 PENDING BATCH ERROR', error: error, stackTrace: stackTrace);
@@ -1249,8 +895,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         _isLoadingPendingBatches = false;
         _pendingBatchError = error.toString().replaceFirst('Exception: ', '');
       });
-      // Leave the stored draft intact on a temporary network/API failure.
-      // A manual retry can resume the restoration from this step.
     }
   }
 
@@ -1283,18 +927,16 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
   void _onSelectPendingBatch(String? number) {
     if (number == null || number.trim().isEmpty) return;
-    if (!_restoringProductionDraft && _guardIncompleteProductionSwitch()) return;
+    if (_guardIncompleteProductionSwitch()) return;
     if (_hasPendingBatchProductChanges) {
-      _showMessage('Save or Discard Product changes before reloading or changing Batch.');
+      _showMessage('Save or Discard Product / Ingredient changes before reloading or changing Batch.');
       return;
     }
     if (_savingBatchProductChanges || _isSavingProduction) return;
-    _draftClearedAfterSuccess = false;
     FocusManager.instance.primaryFocus?.unfocus();
     _clearCurrentBatchSelection();
     setState(() => _selectedPendingBatchNo = number.trim());
     _fetchProductionBatchProducts();
-    _persistProductionDraft();
   }
 
   bool _isRowForSelectedBatch(UserBatch row, String batchNumber, String orgCode) {
@@ -1325,7 +967,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       _isLoadingPendingProductDetails = false;
     });
     _onSelectBatch(batchRows.first);
-    _tryRestoreProduct();
   }
 
   // The app's ProdBatchDataResponse model reads only "prod_batch_data".
@@ -1698,7 +1339,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       }
 
       if (matchedRows.isEmpty) {
-        // Keep the draft for retry if the server has no product rows.
+        // Keep the current session selection for retry.
         setState(() {
           _isLoadingPendingProductDetails = false;
           _pendingProductError =
@@ -1717,7 +1358,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
           row.inventoryItemId != null && row.inventoryItemId! > 0)
           .toList(growable: false);
       if (validRows.isEmpty) {
-        // Keep the draft for retry if the server has no product rows.
+        // Keep the current session selection for retry.
         setState(() {
           _isLoadingPendingProductDetails = false;
           _pendingProductError =
@@ -1738,7 +1379,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
               _normalizeHandoffBatch(batchNo)) {
         return;
       }
-      // Network errors should never discard the unsaved draft.
+      // Keep the current session selection on network errors.
       setState(() {
         _isLoadingPendingProductDetails = false;
         _pendingProductError = 'Failed to load Batch $batchNo: '
@@ -1769,45 +1410,32 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     loggedUser = context.read<LoggedUserInfoCubit>().state.userInfoModel!;
-    _productionDraftKey = 'user_${loggedUser.userId}';
-    for (final controller in <TextEditingController>[
-      goodQtyTextController, badQtyTextController, quantityTextController,
-      hrTextController,
-    ]) {
-      controller.addListener(_onProductionFieldChanged);
-    }
-    _initializeProductionDraft();
 
     // ✅ Screen open হলেই fixed batchShift API থেকে shift list load হবে.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<ShiftDataBloc>().add(GetShiftData());
+      final orgState = context.read<UserOrgBloc>().state;
+      if (orgState is UserOrgInitial || orgState is UserOrgError) {
+        context.read<UserOrgBloc>().add(UserOrgGet(
+          userId: loggedUser.userId, orgType: 'prod',
+        ));
+      }
 
       // The global UserOrgBloc may already be in Success before this screen
       // builds, so check its current state in addition to listening to changes.
-      if (_draftReady && _hasHandoffOrganization) {
+      if (_hasHandoffOrganization) {
         _tryApplyInitialOrganization(context.read<UserOrgBloc>().state);
       }
-      if (_draftReady && _hasHandoffBatch) {
+      if (_hasHandoffBatch) {
         _tryApplyInitialBatch(context.read<ProdBatchDataBloc>().state);
       }
     });
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _persistProductionDraft();
-    }
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     quantityTextController.dispose();
     goodQtyTextController.dispose();
     badQtyTextController.dispose();
@@ -1835,7 +1463,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   bool _customValidator() {
     if (_isSavingProduction || _savingBatchProductChanges) return false;
     if (_hasPendingBatchProductChanges) {
-      _showMessage('Save or Discard pending Product changes before Save Production.');
+      _showMessage('Save or Discard pending Product / Ingredient changes before Save Production.');
       return false;
     }
     final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
@@ -1932,7 +1560,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       locatorName: locator.fullLocator!,
     );
     setState(() => _productionEntries[key] = entry);
-    _persistProductionDraft();
     if (sheetContext.mounted) Navigator.of(sheetContext).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${product.itemCode}: Sub Inventory and Locator selected.')),
@@ -1944,7 +1571,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   Future<void> _submitAllProductions() async {
     if (_isSavingProduction || _savingBatchProductChanges) return;
     if (_hasPendingBatchProductChanges) {
-      _showMessage('Save or Discard Product changes before submitting Production.');
+      _showMessage('Save or Discard Product / Ingredient changes before submitting Production.');
       return;
     }
     final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
@@ -1952,13 +1579,16 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     final batchNo = _selectedPendingBatchNo;
     if (org?.organizationId == null || batch == null ||
         batchNo == null || batchNo.trim().isEmpty || _batchProducts.isEmpty ||
-        _isLoadingPendingProductDetails) {
+        _isLoadingPendingProductDetails || _loadingBatchProductMaterialDetails) {
       _showMessage('Load an Organization, Batch and all its Products first.');
       return;
     }
     final snapshot = List<_Opm49BatchProduct>.from(_batchProducts);
     final pending = <_Opm49BatchProduct>[];
+    final skipped = snapshot.where(_isZeroPlanProduct).toList();
     for (final product in snapshot) {
+      // No production transaction is needed for a zero-plan product.
+      if (skipped.contains(product)) continue;
       if (product.inventoryItemId == null || product.row.batchId == null ||
           product.inventoryItemId! <= 0 || product.row.batchId! <= 0) {
         _showMessage('Invalid product identifiers: ${product.label}');
@@ -1985,7 +1615,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       }
     }
     if (pending.isEmpty) {
-      _showMessage('All products already have a confirmed submission.');
+      _showMessage(skipped.length == snapshot.length
+          ? 'All Products have zero Plan Qty. No Production is required.'
+          : 'All required Products already have a confirmed submission.');
       return;
     }
     // If an earlier request timed out, require explicit history verification
@@ -2011,7 +1643,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       );
       if (!mounted || verified != true) return;
       _uncertainProductionProductKey = null;
-      _persistProductionDraft();
     }
     final approved = await showDialog<bool>(
       context: context,
@@ -2019,7 +1650,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         title: const Text('Submit All Productions?'),
         content: Text('${pending.length} product(s) will be sent to the '
             'existing Production API. Each product has its own Sub Inventory '
-            'and Locator. Already-confirmed products will be skipped.'),
+            'and Locator. Already-confirmed products will be skipped. '
+            '${skipped.length} zero-plan product(s) require no Production.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel')),
@@ -2029,6 +1661,18 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       ),
     );
     if (!mounted || approved != true) return;
+    // Material details may refresh while confirmation is open.
+    if (_loadingBatchProductMaterialDetails || _hasPendingBatchProductChanges ||
+        _savingBatchProductChanges || _isSavingProduction ||
+        _selectedPendingBatchNo != batchNo ||
+        context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId !=
+            org?.organizationId ||
+        _batchProducts.length != snapshot.length ||
+        !snapshot.every((p) => _batchProducts.contains(p) &&
+            _isZeroPlanProduct(p) == skipped.contains(p))) {
+      _showMessage('Product details changed. Review and submit again.');
+      return;
+    }
     final saveBloc = context.read<UserQrSaveBloc>();
     setState(() {
       _isSavingProduction = true;
@@ -2071,13 +1715,11 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
             errorMessage = '${product.itemCode}: ${result.error}';
             break; // Do not submit remaining rows after a confirmed error.
           }
-          // Only confirmed success is marked submitted, then persisted.
+          // Only confirmed success is marked submitted in this screen session.
           _submittedProductionProductKeys.add(key);
           newlySaved++;
-          _persistProductionDraft();
         } catch (error) {
           _uncertainProductionProductKey = key;
-          _persistProductionDraft();
           errorMessage = '${product.itemCode}: $error. Result not confirmed; '
               'check Production & QR History before retrying.';
           break;
@@ -2100,7 +1742,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         _showMessage('Submit stopped: $errorMessage');
         return;
       }
-      _clearProductionDraftAfterSuccess();
       quantityTextController.clear();
       goodQtyTextController.clear();
       badQtyTextController.clear();
@@ -2113,7 +1754,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       _clearBatchProducts();
       _resetPendingDetailLookup();
       setState(() => _selectedPendingBatchNo = null);
-      _suppressDraftWrites = false;
       _fetchPendingBatchNumbers(force: true);
       context.read<UserBasicDataBloc>().add(UserBasicDataGet2(
         userId: loggedUser.userId,
@@ -2122,7 +1762,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       ));
       ScaffoldMessenger.of(context).showSnackBar(
         CustomSnackBar.successSnackber(
-            message: 'All ${snapshot.length} products submitted successfully.'),
+            message: 'All ${snapshot.length - skipped.length} required products '
+                'submitted successfully.'
+                '${skipped.isEmpty ? '' : ' ${skipped.length} zero-plan product(s) skipped.'}'),
       );
       // Preserve existing post-Save Batch Complete navigation.
       _openBatchCompleteAfterSave(batchNo);
@@ -2228,15 +1870,14 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   // verified MATERIAL rows can also populate the selected batch's products.
   // A separate MATERIAL request still enriches read-only card fields.
   void _clearBatchProducts() {
-    if (!_restoringProductionDraft) {
-      _productionEntries.clear();
-      _submittedProductionProductKeys.clear();
-      _uncertainProductionProductKey = null;
-    }
+    _productionEntries.clear();
+    _submittedProductionProductKeys.clear();
+    _uncertainProductionProductKey = null;
     _cancelStagedSelectionRestoration();
     _stagedShiftNameToRestore = null;
     _bulkSubmissionProgress = '';
     ++_batchProductMaterialRequestId; // Ignore metadata from a previous batch.
+    _loadingBatchProductMaterialDetails = false;
     // No staged edits are carried from a previous batch into a new batch.
     _clearStagedBatchProductActions();
     _batchProductSearchController.clear();
@@ -2264,6 +1905,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         _Opm49BatchProduct(row)).toList(growable: false);
     ++_batchProductMaterialRequestId;
     setState(() {
+      _loadingBatchProductMaterialDetails = false;
       _batchProducts = rows;
       _batchProductsError = rows.isEmpty
           ? 'No product rows found for the selected batch.'
@@ -2297,13 +1939,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     }
   }
 
-  // Extra GET is read-only. It is never used to determine which product is
-  // selected or what quantities/IDs are submitted to Save Production.
+  // Extra GET is read-only. It supplies the saved Plan Qty for production
+  // eligibility, without changing transaction quantities or identifiers.
   Future<void> _loadBatchProductMaterialDetails({
     required int organizationId,
     required String batchNo,
   }) async {
     final requestId = ++_batchProductMaterialRequestId;
+    if (!mounted) return;
+    setState(() => _loadingBatchProductMaterialDetails = true);
     try {
       final uri = Uri.parse(
         '${_opmC49BaseUrl()}/ords/rpro/batch/batch_update',
@@ -2372,7 +2016,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       }
       setState(() {
         _batchProductMaterialDetails = details;
-        _materialBatchStatus = int.tryParse(decoded['batch_status']?.toString() ?? '');
+        _materialBatchStatus = _ingredientBatchStatus(Map<String, dynamic>.from(decoded));
         _batchIngredientsCache = List<Map<String, dynamic>>.unmodifiable(
           ingredientRows,
         );
@@ -2380,88 +2024,263 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     } catch (error) {
       // Missing optional presentation data must NOT interrupt production.
       debugPrint('OPM49 optional product card details unavailable: $error');
+    } finally {
+      if (mounted && requestId == _batchProductMaterialRequestId) {
+        setState(() => _loadingBatchProductMaterialDetails = false);
+      }
     }
   }
 
-  // MATERIAL is scoped to an Organization + Batch, not to an individual
-  // product. Therefore tapping ANY product shows that batch's ingredients.
-  // This read-only GET does not change the internal product selection or Save.
-  Future<List<Map<String, dynamic>>> _fetchBatchIngredientsForSheet({
-    required int organizationId,
-    required String batchNo,
-  }) async {
-    final existing = _batchIngredientsCache;
-    final currentOrg =
-        context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId;
-    if (existing != null && currentOrg == organizationId &&
-        _normalizeHandoffBatch(_selectedPendingBatchNo) ==
-            _normalizeHandoffBatch(batchNo)) {
-      return existing;
+  // MATERIAL is scoped to Organization + Batch, not to a product.
+  int? _ingredientBatchStatus(Map<String, dynamic> data) {
+    final text = _productionString(data, const ['batch_status', 'batchStatus'])
+        ?.trim().toUpperCase() ?? '';
+    switch (text) {
+      case 'PENDING': return 1;
+      case 'WIP':
+      case 'WORK IN PROCESS':
+      case 'WORK IN PROGRESS': return 2;
+      case 'COMPLETE':
+      case 'COMPLETED': return 3;
+      case 'CLOSED': return 4;
+      case 'CANCELLED':
+      case 'CANCELED': return -1;
+      default: return int.tryParse(text);
     }
+  }
 
-    final uri = Uri.parse(
-      '${_opmC49BaseUrl()}/ords/rpro/batch/batch_update',
-    ).replace(queryParameters: <String, String>{
+  bool _requiresIngredientOnHandLimit(int? status) => status == 2 || status == 3;
+
+  int? _ingredientMaterialId(Map<String, dynamic> row) =>
+      _productionInt(row, const ['material_detail_id', 'materialDetailId']);
+
+  bool _isIngredientRow(Map<String, dynamic> row) {
+    final type = _productionString(row, const ['line_type', 'lineType'])
+        ?.trim().toUpperCase();
+    return type == '-1' || type == 'INGREDIENT';
+  }
+
+  num? _ingredientPlanQty(Map<String, dynamic> row) =>
+      _productionNumber(row, const ['plan_qty', 'WIP_PLAN_QTY', 'ORIGINAL_QTY']);
+
+  num? _pendingIngredientQty(int? id) {
+    if (id == null) return null;
+    for (final action in _pendingBatchProductActions) {
+      if (action['action'] == 'UPDATE_QTY' && action['material_detail_id'] == id) {
+        return action['plan_qty'] as num;
+      }
+    }
+    return null;
+  }
+
+  bool _isCurrentIngredientBatch(int organizationId, String batchNo) =>
+      mounted && context.read<VariableStateHandlerCubit<UserOrg>>()
+          .state?.organizationId == organizationId &&
+          _selectedPendingBatchNo == batchNo;
+
+  String? _ingredientQuantityError({required Map<String, dynamic> row,
+    required num qty, required int? status}) {
+    if (!qty.isFinite) return 'Enter valid quantity.';
+    if (!_isIngredientRow(row)) return 'Invalid ingredient line.';
+    const knownStatuses = <int>{-1, 1, 2, 3, 4};
+    if (status == null || !knownStatuses.contains(status)) {
+      return 'Batch status unavailable. Reload the batch and try again.';
+    }
+    // Same quantity rules as OPM-C-36: limit WIP and Complete only.
+    if (!_requiresIngredientOnHandLimit(status)) return null;
+    if (qty < 0) return 'Ingredient quantity cannot be negative.';
+    final stock = _productionNumber(row, const ['current_stock']);
+    if (stock == null || !stock.isFinite) {
+      return 'On-hand stock unavailable. Reload the batch and try again.';
+    }
+    final uom = _productionString(row, const ['uom'])?.trim().toUpperCase() ?? '';
+    final primary = _productionString(row, const ['primary_uom'])?.trim().toUpperCase() ?? '';
+    if (uom.isEmpty || primary.isEmpty || uom != primary) {
+      return 'Cannot validate on-hand: quantity and stock UOM must match.';
+    }
+    if (qty > stock) {
+      return 'Quantity cannot exceed On-hand Stock: $stock $primary';
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> _fetchIngredientMaterialSnapshot({
+    required int organizationId, required String batchNo,
+  }) async {
+    final uri = Uri.parse('${_opmC49BaseUrl()}/ords/rpro/batch/batch_update')
+        .replace(queryParameters: {
       'p_organization_id': organizationId.toString(),
       'p_batch_no': _cleanBatchNumber(batchNo),
       'ptype': 'MATERIAL',
     });
-    final response = await http.get(
-      uri,
-      headers: const <String, String>{'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 30));
-
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 30));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('Ingredients API HTTP ${response.statusCode}');
-    }
-    if (response.body.trim().isEmpty) {
-      throw const FormatException('Ingredients API returned an empty response');
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map || decoded['materials'] is! List) {
       throw const FormatException('Ingredients data is missing in MATERIAL API');
     }
-    final statusCode = int.tryParse(decoded['status_code']?.toString() ?? '200');
-    final returnStatus =
-    (decoded['return_status']?.toString() ?? 'S').trim().toUpperCase();
+    final data = Map<String, dynamic>.from(decoded);
+    final statusCode = int.tryParse(data['status_code']?.toString() ?? '200');
+    final returnStatus = (data['return_status']?.toString() ?? '').trim().toUpperCase();
     if (statusCode != 200 || returnStatus != 'S') {
-      throw Exception(decoded['message']?.toString() ??
-          'Ingredients API returned an unsuccessful response');
+      throw Exception(data['message']?.toString() ?? 'Ingredients API failed');
     }
-
-    // Guard against a response that explicitly identifies a different batch.
-    final responseOrg = int.tryParse(decoded['organization_id']?.toString() ?? '');
-    final responseBatchNo = decoded['batch_no']?.toString();
+    final responseOrg = _productionInt(data, const ['organization_id']);
+    final responseBatch = _productionString(data, const ['batch_no']);
     if ((responseOrg != null && responseOrg != organizationId) ||
-        (responseBatchNo != null && responseBatchNo.trim().isNotEmpty &&
-            _normalizeHandoffBatch(responseBatchNo) !=
-                _normalizeHandoffBatch(batchNo))) {
+        (responseBatch != null && responseBatch.trim().isNotEmpty &&
+            _normalizeHandoffBatch(responseBatch) != _normalizeHandoffBatch(batchNo))) {
       throw const FormatException('Ingredients API returned a different batch');
     }
-
-    final ingredients = <Map<String, dynamic>>[];
-    for (final raw in decoded['materials'] as List) {
-      if (raw is! Map) continue;
-      final row = Map<String, dynamic>.from(raw);
-      final lineType = _productionString(
-        row, const ['line_type', 'lineType'],
-      )?.trim().toUpperCase();
-      if (lineType == '-1' || lineType == 'INGREDIENT') {
-        ingredients.add(row);
-      }
-    }
-
-    if (mounted &&
-        context.read<VariableStateHandlerCubit<UserOrg>>()
-            .state?.organizationId == organizationId &&
-        _normalizeHandoffBatch(_selectedPendingBatchNo) ==
-            _normalizeHandoffBatch(batchNo)) {
-      _batchIngredientsCache = List<Map<String, dynamic>>.unmodifiable(ingredients);
-    }
-    return ingredients;
+    return data;
   }
 
-  Widget _buildBatchIngredientCard(Map<String, dynamic> row, int index) {
+  List<Map<String, dynamic>> _ingredientRows(Map<String, dynamic> data) =>
+      (data['materials'] as List).whereType<Map>()
+          .map((raw) => Map<String, dynamic>.from(raw))
+          .where(_isIngredientRow).toList(growable: false);
+
+  Future<({List<Map<String, dynamic>> rows, int? status})> _fetchBatchIngredientsForSheet({
+    required int organizationId, required String batchNo,
+  }) async {
+    // Always fetch fresh stock/status when opening or retrying the sheet.
+    final data = await _fetchIngredientMaterialSnapshot(
+        organizationId: organizationId, batchNo: batchNo);
+    final ingredients = _ingredientRows(data);
+    if (!_isCurrentIngredientBatch(organizationId, batchNo)) {
+      throw StateError('Selected batch changed. Reopen Ingredients.');
+    }
+    _materialBatchStatus = _ingredientBatchStatus(data);
+    _batchIngredientsCache = List<Map<String, dynamic>>.unmodifiable(ingredients);
+    return (rows: _batchIngredientsCache!, status: _ingredientBatchStatus(data));
+  }
+
+  Future<void> _validateIngredientUpdatesBeforeSave({
+    required int organizationId, required String batchNo,
+    required List<Map<String, dynamic>> actions,
+  }) async {
+    final updates = actions.where((a) => a['action'] == 'UPDATE_QTY').toList();
+    if (updates.isEmpty) return;
+    final data = await _fetchIngredientMaterialSnapshot(
+        organizationId: organizationId, batchNo: batchNo);
+    final status = _ingredientBatchStatus(data);
+    final rows = <int, Map<String, dynamic>>{};
+    for (final row in _ingredientRows(data)) {
+      final id = _ingredientMaterialId(row);
+      if (id != null && id > 0) rows[id] = row;
+    }
+    for (final action in updates) {
+      final id = action['material_detail_id'];
+      final row = rows[id];
+      final qty = num.tryParse(action['plan_qty']?.toString() ?? '');
+      if (row == null || qty == null) {
+        throw Exception('Ingredient $id changed or is unavailable. Reload the batch.');
+      }
+      final error = _ingredientQuantityError(row: row, qty: qty, status: status);
+      if (error != null) {
+        final code = _productionString(row, const ['item_code']) ?? '$id';
+        throw Exception('$code: $error');
+      }
+    }
+  }
+
+  Future<bool> _editBatchIngredient(Map<String, dynamic> row, {
+    required BuildContext parentSheetContext, required int organizationId,
+    required String batchNo, required int? status,
+  }) async {
+    final id = _ingredientMaterialId(row);
+    if (!_canModifyBatchProducts || !_isCurrentIngredientBatch(organizationId, batchNo) ||
+        !_isIngredientRow(row) || id == null || id <= 0) return false;
+    final controller = TextEditingController(text:
+    (_pendingIngredientQty(id) ?? _ingredientPlanQty(row))?.toString() ?? '');
+    final uom = _productionString(row, const ['uom']) ?? '';
+    final primary = _productionString(row, const ['primary_uom']) ?? '';
+    final stock = _productionNumber(row, const ['current_stock']);
+    final name = _productionString(row, const ['item_description', 'item_name']) ?? 'Ingredient';
+    final code = _productionString(row, const ['item_code']) ?? '';
+    String? error;
+    num? qty;
+    try {
+      qty = await showModalBottomSheet<num>(
+        context: parentSheetContext, isScrollControlled: true,
+        useSafeArea: true, showDragHandle: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setModalState) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 8, 18,
+                  MediaQuery.of(sheetContext).viewInsets.bottom + 24),
+              child: SingleChildScrollView(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('Edit Ingredient', style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 10),
+                  Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(code, style: const TextStyle(color: _uiMuted)),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    // No formatter: allow deleting decimal and digits in any order.
+                    onChanged: (_) { if (error != null) setModalState(() => error = null); },
+                    decoration: InputDecoration(
+                      labelText: 'Quantity', suffixText: uom,
+                      errorText: error, errorMaxLines: 4,
+                      helperText: _requiresIngredientOnHandLimit(status)
+                          ? (stock != null && stock.isFinite
+                          ? 'On-hand: $stock $primary' : 'On-hand stock unavailable')
+                          : null,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final value = num.tryParse(controller.text.trim());
+                      final validation = value == null ? 'Enter valid quantity.' :
+                      _ingredientQuantityError(row: row, qty: value, status: status);
+                      if (validation != null) {
+                        setModalState(() => error = validation);
+                        return;
+                      }
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      await WidgetsBinding.instance.endOfFrame;
+                      if (sheetContext.mounted) Navigator.of(sheetContext).pop(value);
+                    },
+                    icon: const Icon(Icons.check), label: const Text('Apply Change'),
+                  ),
+                ],
+              )),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      _disposeBatchEditControllersLater([controller]);
+    }
+    if (qty == null || !_canModifyBatchProducts ||
+        !_isCurrentIngredientBatch(organizationId, batchNo)) return false;
+    final validation = _ingredientQuantityError(row: row, qty: qty, status: status);
+    if (validation != null) return false;
+    final newQty = qty;
+    setState(() {
+      _pendingBatchProductActions.removeWhere((a) =>
+      a['action'] == 'UPDATE_QTY' && a['material_detail_id'] == id);
+      _pendingBatchProductActions.add({
+        'action': 'UPDATE_QTY', 'material_detail_id': id, 'plan_qty': newQty,
+      });
+    });
+    return true;
+  }
+
+  Widget _buildBatchIngredientCard(Map<String, dynamic> row, int index, {
+    VoidCallback? onEdit,
+  }) {
     final lineNo = _productionString(
       row, const ['line_no', 'line_num', 'line_number'],
     )?.trim();
@@ -2474,16 +2293,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     final uom = _productionString(
       row, const ['uom', 'primary_uom', 'item_uom'],
     );
-    final planQty = _productionNumber(
-      row, const ['WIP_PLAN_QTY', 'plan_qty', 'ORIGINAL_QTY'],
-    );
+    final pendingQty = _pendingIngredientQty(_ingredientMaterialId(row));
+    final planQty = pendingQty ?? _ingredientPlanQty(row);
     final actualQty = _productionNumber(
       row, const ['actual_qty', 'TOTAL_QTY'],
     );
     final stock = _productionNumber(
       row, const ['current_stock', 'onhand_qty', 'on_hand_qty'],
     );
-    // Current Stock is display-only. It never limits editing or production.
+    // Stock is neutral in the card; validation applies only to Ingredient Edit.
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -2534,8 +2352,19 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                   ],
                 ),
               ),
+              IconButton(
+                tooltip: 'Edit Ingredient Quantity',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined, color: _uiBlue),
+              ),
             ],
           ),
+          if (pendingQty != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 5),
+              child: Text('Pending Change', style: TextStyle(
+                  color: _uiBlue, fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -2559,7 +2388,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
           const SizedBox(height: 9),
           _productSelectionMetric(
             title: 'Current Stock',
-            value: _displayProductQuantity(stock, uom),
+            value: _displayProductQuantity(stock,
+                _productionString(row, const ['primary_uom'])),
             icon: Icons.inventory_2_outlined,
             // Neutral display regardless of Current Stock vs Plan Qty.
           ),
@@ -2568,7 +2398,279 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     );
   }
 
-  void _showBatchIngredients(_Opm49BatchProduct product) {
+  // Match OPM-C-36: ingredients use Active_item GET, not the legacy
+  // OrgWiseStock DELETE endpoint used by the existing product picker.
+  Future<List<_Opm49OrgProductItem>> _fetchActiveIngredientItems(int orgId) async {
+    final uri = Uri.parse('${_opmC49BaseUrl()}/ords/rpro/invtran/orgwise_item')
+        .replace(queryParameters: {'type': 'Active_item', 'orgId': '$orgId'});
+    final response = await http.get(uri, headers: const {'Accept': 'application/json'})
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Active Item API HTTP ${response.statusCode}');
+    }
+    final decoded = jsonDecode(response.body);
+    List<dynamic>? raw;
+    if (decoded is List) {
+      raw = decoded;
+    } else if (decoded is Map) {
+      final data = Map<String, dynamic>.from(decoded);
+      final status = _productionInt(data, const ['status_code']);
+      final result = _productionString(data, const ['return_status'])?.trim().toUpperCase();
+      if ((status != null && status != 200) || (result != null && result != 'S')) {
+        throw Exception(data['message'] ?? 'Active Item API failed');
+      }
+      for (final key in const ['item_stock', 'itemStock', 'item_stock_list',
+        'stock_list', 'ORG_WISE_STOCK', 'items', 'item_list', 'orgwise_item',
+        'active_items', 'data', 'rows', 'result']) {
+        final value = _productionField(data, [key]);
+        if (value is List) { raw = value; break; }
+      }
+      if (raw == null) {
+        for (final value in data.values) {
+          if (value is List) { raw = value; break; }
+        }
+      }
+    }
+    if (raw == null) throw const FormatException('Invalid Active Item response');
+    final items = <_Opm49OrgProductItem>[];
+    final seen = <int>{};
+    for (final entry in raw) {
+      if (entry is! Map) continue;
+      final row = Map<String, dynamic>.from(entry);
+      final id = _productionInt(row, const ['inventoryItemId', 'inventory_item_id', 'itemId', 'ITEM_ID']);
+      if (id == null || id <= 0 || !seen.add(id)) continue;
+      // Prefer the exact UOM key, ignoring blank aliases as in OPM-C-36.
+      String uom = '';
+      for (final key in const ['UOM', 'uom', 'primary_uom_code', 'primary_uom',
+        'primaryUom', 'unit_of_measure', 'uom_code']) {
+        final exact = row[key];
+        final value = exact is String && exact.trim().isNotEmpty &&
+            exact.trim().toLowerCase() != 'null' ? exact : _productionField(row, [key]);
+        if (value is String && value.trim().isNotEmpty && value.trim().toLowerCase() != 'null') {
+          uom = value.trim().toUpperCase();
+          break;
+        }
+      }
+      items.add(_Opm49OrgProductItem(
+        inventoryItemId: id,
+        itemCode: _productionString(row, const ['itemCode', 'ITEM_CODE', 'segment1', 'item_number', 'item']) ?? '',
+        itemName: _productionString(row, const ['itemName', 'ITEM_NAME', 'itemDescription', 'description']) ?? '',
+        uom: uom,
+      ));
+    }
+    items.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+    return items;
+  }
+
+  Future<_Opm49OrgProductItem?> _chooseOrganizationIngredient({
+    required BuildContext parentSheetContext, required int organizationId,
+  }) async {
+    String query = '';
+    var request = _fetchActiveIngredientItems(organizationId);
+    return showModalBottomSheet<_Opm49OrgProductItem>(
+      context: parentSheetContext, isScrollControlled: true,
+      useSafeArea: true, showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setPickerState) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * .65,
+            child: Column(children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Align(alignment: Alignment.centerLeft,
+                    child: Text('Select Ingredient', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TextField(
+                  onChanged: (value) => setPickerState(() => query = value),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Search Item Code / Name / ID',
+                    border: OutlineInputBorder(), isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(child: FutureBuilder<List<_Opm49OrgProductItem>>(
+                future: request,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(child: SingleChildScrollView(child: Column(
+                      mainAxisSize: MainAxisSize.min, children: [
+                      Text('Could not load ingredients: ${snapshot.error}', textAlign: TextAlign.center),
+                      TextButton(onPressed: () => setPickerState(() {
+                        request = _fetchActiveIngredientItems(organizationId);
+                      }), child: const Text('Retry')),
+                    ],
+                    )));
+                  }
+                  final term = query.trim().toLowerCase();
+                  final items = (snapshot.data ?? const <_Opm49OrgProductItem>[])
+                      .where((item) => term.isEmpty || item.label.toLowerCase().contains(term) ||
+                      item.inventoryItemId.toString().contains(term)).toList();
+                  if (items.isEmpty) return const Center(child: Text('No matching ingredients'));
+                  return ListView.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return ListTile(
+                        leading: const Icon(Icons.inventory_2_outlined),
+                        title: Text(item.label),
+                        subtitle: Text('ID: ${item.inventoryItemId}  ·  UOM: ${item.uom}'),
+                        onTap: () async {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          await WidgetsBinding.instance.endOfFrame;
+                          if (sheetContext.mounted) Navigator.of(sheetContext).pop(item);
+                        },
+                      );
+                    },
+                  );
+                },
+              )),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _addOrEditBatchIngredient({
+    required BuildContext parentSheetContext, required int organizationId,
+    required String batchNo, _Opm49AddedIngredient? editing,
+  }) async {
+    if (!_canModifyBatchProducts || !_isCurrentIngredientBatch(organizationId, batchNo)) return false;
+    _Opm49OrgProductItem? selected = editing?.item;
+    final controller = TextEditingController(text: editing?.planQty.toString() ?? '');
+    String? error;
+    _Opm49AddedIngredient? result;
+    try {
+      result = await showModalBottomSheet<_Opm49AddedIngredient>(
+        context: parentSheetContext, isScrollControlled: true,
+        useSafeArea: true, showDragHandle: true,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setModalState) => SafeArea(top: false, child: Padding(
+            padding: EdgeInsets.fromLTRB(18, 8, 18, MediaQuery.of(sheetContext).viewInsets.bottom + 18),
+            child: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(editing == null ? 'Add Ingredient' : 'Edit Pending Ingredient',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Text('Batch $batchNo', style: const TextStyle(color: _uiMuted)),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: editing != null ? null : () async {
+                    final item = await _chooseOrganizationIngredient(
+                        parentSheetContext: sheetContext, organizationId: organizationId);
+                    if (item != null && sheetContext.mounted) {
+                      setModalState(() { selected = item; error = null; });
+                    }
+                  },
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  label: Text(selected?.label ?? 'Select Ingredient', maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+                if (selected != null) Text('Inventory Item ID: ${selected!.inventoryItemId}',
+                    style: const TextStyle(color: _uiMuted, fontSize: 12)),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: TextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(labelText: 'Plan Qty', border: OutlineInputBorder()),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(child: InputDecorator(
+                    decoration: const InputDecoration(labelText: 'UOM', border: OutlineInputBorder()),
+                    child: Text(selected?.uom.isNotEmpty == true ? selected!.uom : '-',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  )),
+                ]),
+                if (error != null) Padding(padding: const EdgeInsets.only(top: 10),
+                    child: Text(error!, style: const TextStyle(color: Colors.red))),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final item = selected;
+                    final qty = num.tryParse(controller.text.trim());
+                    // OPM-C-36 ADD_INGREDIENT validates selection, finite Qty
+                    // and UOM. On-hand validation is for existing UPDATE_QTY lines.
+                    if (item == null || qty == null || !qty.isFinite || item.uom.trim().isEmpty) {
+                      setModalState(() => error = item == null ? 'Please select an Ingredient Item.'
+                          : qty == null || !qty.isFinite ? 'Enter valid Plan Qty.'
+                          : 'UOM not found for the selected item.');
+                      return;
+                    }
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    await WidgetsBinding.instance.endOfFrame;
+                    if (sheetContext.mounted) Navigator.of(sheetContext).pop(
+                        _Opm49AddedIngredient(item: item, planQty: qty));
+                  },
+                  icon: Icon(editing == null ? Icons.add : Icons.check),
+                  label: Text(editing == null ? 'Add Ingredient' : 'Apply Change'),
+                ),
+              ],
+            )),
+          )),
+        ),
+      );
+    } finally {
+      _disposeBatchEditControllersLater([controller]);
+    }
+    final added = result;
+    if (added == null || !_canModifyBatchProducts ||
+        !_isCurrentIngredientBatch(organizationId, batchNo)) return false;
+    final id = added.item.inventoryItemId;
+    setState(() {
+      _pendingBatchProductActions.removeWhere((a) =>
+      a['action'] == 'ADD_INGREDIENT' && a['inventory_item_id'] == id);
+      _pendingAddedBatchIngredients[id] = added;
+      _pendingBatchProductActions.add({
+        'action': 'ADD_INGREDIENT',
+        'inventory_item_id': id,
+        'plan_qty': added.planQty,
+        'uom': added.item.uom.trim().toUpperCase(),
+      });
+    });
+    return true;
+  }
+
+  void _removePendingBatchIngredient(int id) {
+    if (!_canModifyBatchProducts) return;
+    setState(() {
+      _pendingAddedBatchIngredients.remove(id);
+      _pendingBatchProductActions.removeWhere((a) =>
+      a['action'] == 'ADD_INGREDIENT' && a['inventory_item_id'] == id);
+    });
+  }
+
+  Widget _buildPendingBatchIngredientCard(_Opm49AddedIngredient ingredient, {
+    required VoidCallback? onEdit, required VoidCallback? onRemove,
+  }) => Card(
+    color: const Color(0xFFFFF7EB),
+    child: Padding(padding: const EdgeInsets.all(10), child: Row(children: [
+      const Icon(Icons.add_circle_outline, color: Color(0xFFC0761A)),
+      const SizedBox(width: 8),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(ingredient.item.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text('Plan Qty: ${ingredient.planQty} ${ingredient.item.uom}'),
+        const Text('Pending Save', style: TextStyle(color: Color(0xFFC0761A), fontSize: 11)),
+      ])),
+      IconButton(tooltip: 'Edit pending ingredient', onPressed: onEdit,
+          icon: const Icon(Icons.edit_outlined, color: _uiBlue)),
+      IconButton(tooltip: 'Remove pending ingredient', onPressed: onRemove,
+          icon: const Icon(Icons.delete_outline, color: Colors.red)),
+    ])),
+  );
+
+  Future<void> _showBatchIngredients(_Opm49BatchProduct product) async {
     final organizationId = context
         .read<VariableStateHandlerCubit<UserOrg>>()
         .state?.organizationId;
@@ -2581,11 +2683,11 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
     // Captured parameters ensure the sheet stays on the originally tapped
     // batch even if a later refresh changes the underlying screen data.
-    Future<List<Map<String, dynamic>>> request = _fetchBatchIngredientsForSheet(
+    Future<({List<Map<String, dynamic>> rows, int? status})> request = _fetchBatchIngredientsForSheet(
       organizationId: organizationId,
       batchNo: batchNo,
     );
-    showModalBottomSheet<void>(
+    final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -2632,7 +2734,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
               ),
               const Divider(height: 1, color: _uiBorder),
               Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
+                child: FutureBuilder<({List<Map<String, dynamic>> rows, int? status})>(
                   future: request,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState != ConnectionState.done) {
@@ -2667,17 +2769,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                         ),
                       );
                     }
-                    final ingredients = snapshot.data ?? const <Map<String, dynamic>>[];
-                    if (ingredients.isEmpty) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text('No ingredient lines found in this batch.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: _uiMuted)),
-                        ),
-                      );
-                    }
+                    final ingredients = snapshot.data?.rows ?? const <Map<String, dynamic>>[];
+                    final ingredientStatus = snapshot.data?.status;
+                    final pendingIngredients = _pendingAddedBatchIngredients.values.toList();
+                    final canEdit = _canModifyBatchProducts;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -2685,17 +2780,64 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                           padding: const EdgeInsets.fromLTRB(18, 13, 18, 8),
                           child: Row(
                             children: [
-                              const Spacer(),
-                              _smallTag('${ingredients.length} items'),
+                              Expanded(child: OutlinedButton.icon(
+                                onPressed: !canEdit ? null : () async {
+                                  final changed = await _addOrEditBatchIngredient(
+                                    parentSheetContext: sheetContext,
+                                    organizationId: organizationId, batchNo: batchNo,
+                                  );
+                                  if (changed && sheetContext.mounted) setSheetState(() {});
+                                },
+                                icon: const Icon(Icons.add_circle_outline),
+                                label: const Text('Add Ingredient'),
+                              )),
+                              const SizedBox(width: 8),
+                              _smallTag('${ingredients.length + pendingIngredients.length} items'),
                             ],
                           ),
                         ),
                         Expanded(
                           child: ListView.builder(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                            itemCount: ingredients.length,
-                            itemBuilder: (context, index) =>
-                                _buildBatchIngredientCard(ingredients[index], index),
+                            itemCount: ingredients.isEmpty && pendingIngredients.isEmpty
+                                ? 1 : ingredients.length + pendingIngredients.length,
+                            itemBuilder: (context, index) {
+                              if (ingredients.isEmpty && pendingIngredients.isEmpty) {
+                                return const Padding(padding: EdgeInsets.all(24),
+                                    child: Text('No ingredient lines found. Tap Add Ingredient.',
+                                        textAlign: TextAlign.center, style: TextStyle(color: _uiMuted)));
+                              }
+                              if (index >= ingredients.length) {
+                                final pending = pendingIngredients[index - ingredients.length];
+                                return _buildPendingBatchIngredientCard(pending,
+                                  onEdit: !canEdit ? null : () async {
+                                    final changed = await _addOrEditBatchIngredient(
+                                      parentSheetContext: sheetContext, organizationId: organizationId,
+                                      batchNo: batchNo, editing: pending,
+                                    );
+                                    if (changed && sheetContext.mounted) setSheetState(() {});
+                                  },
+                                  onRemove: !canEdit ? null : () {
+                                    _removePendingBatchIngredient(pending.item.inventoryItemId);
+                                    if (sheetContext.mounted) setSheetState(() {});
+                                  },
+                                );
+                              }
+                              final row = ingredients[index];
+                              final id = _ingredientMaterialId(row);
+                              return _buildBatchIngredientCard(row, index,
+                                onEdit: !_canModifyBatchProducts || id == null || id <= 0
+                                    ? null : () async {
+                                  final changed = await _editBatchIngredient(row,
+                                    parentSheetContext: sheetContext,
+                                    organizationId: organizationId,
+                                    batchNo: batchNo,
+                                    status: ingredientStatus,
+                                  );
+                                  if (changed && sheetContext.mounted) setSheetState(() {});
+                                },
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -2703,11 +2845,36 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                   },
                 ),
               ),
+              if (_hasPendingBatchProductChanges && _canModifyBatchProducts)
+                SafeArea(top: false, child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('${_pendingBatchProductActions.length} unsaved material change(s)',
+                        style: const TextStyle(color: _uiMuted, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(child: OutlinedButton(
+                        onPressed: () => Navigator.of(sheetContext).pop('discard'),
+                        child: const Text('Discard'),
+                      )),
+                      const SizedBox(width: 10),
+                      Expanded(child: FilledButton.icon(
+                        onPressed: () => Navigator.of(sheetContext).pop('save'),
+                        icon: const Icon(Icons.save_outlined),
+                        label: const Text('Save Changes'),
+                      )),
+                    ]),
+                  ]),
+                )),
             ],
           ),
         ),
       ),
     );
+    // Close the list sheet before displaying the existing confirmation/API messages.
+    if (!mounted || !_isCurrentIngredientBatch(organizationId, batchNo)) return;
+    if (action == 'save') await _savePendingBatchProductChanges();
+    if (action == 'discard') await _discardPendingBatchProductChanges();
   }
 
   Map<String, dynamic>? _materialDetailsFor(_Opm49BatchProduct item) {
@@ -2729,6 +2896,19 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     return num.tryParse(raw?.toString() ?? '');
   }
 
+  // Use the same saved Plan Qty for the card and production eligibility.
+  // Never use remaining quantity (TOTAL_PQTY) or treat a missing value as zero.
+  num? _batchProductPlanQty(_Opm49BatchProduct product) {
+    final details = _materialDetailsFor(product);
+    return _materialDetailNumber(details, 'WIP_PLAN_QTY') ??
+        _materialDetailNumber(details, 'plan_qty') ??
+        _materialDetailNumber(details, 'ORIGINAL_QTY') ??
+        product.row.originalQty;
+  }
+
+  bool _isZeroPlanProduct(_Opm49BatchProduct product) =>
+      _batchProductPlanQty(product) == 0;
+
   String _displayProductNumber(num? value, {int decimalPlaces = 2}) {
     if (value == null) return '—';
     final formatted = value.toStringAsFixed(decimalPlaces);
@@ -2749,6 +2929,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   // ============================================================
   void _clearStagedBatchProductActions() {
     _pendingBatchProductActions.clear();
+    _pendingAddedBatchIngredients.clear();
     _pendingAddedBatchProducts.clear();
     _pendingEditedBatchProducts.clear();
   }
@@ -3016,8 +3197,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     if (result == null || !mounted) return;
     setState(() {
       _pendingBatchProductActions.removeWhere((a) =>
-      (a['action'] == 'UPDATE_PRODUCT' || a['action'] == 'UPDATE_QTY' ||
-          a['action'] == 'PRODUCT_CHANGE') &&
+      (a['action'] == 'UPDATE_PRODUCT' || a['action'] == 'PRODUCT_CHANGE') &&
           ((a['material_detail_id'] == id) || (a['old_material_detail_id'] == id)));
       _pendingEditedBatchProducts[id] = result;
       _pendingBatchProductActions.add({
@@ -3248,7 +3428,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
   Future<void> _savePendingBatchProductChanges() async {
     if (!_checkProductChangeAllowed() || !_hasPendingBatchProductChanges) return;
-    if (!_validateBatchProductCostAllocation()) return;
+    final hasProductChanges = _pendingBatchProductActions.any((a) =>
+    a['action'] != 'UPDATE_QTY' && a['action'] != 'ADD_INGREDIENT');
+    if (hasProductChanges && !_validateBatchProductCostAllocation()) return;
     final orgId = context.read<VariableStateHandlerCubit<UserOrg>>()
         .state?.organizationId;
     final batchNo = _selectedPendingBatchNo;
@@ -3256,8 +3438,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Save Product Changes?'),
-        content: Text('${_pendingBatchProductActions.length} Product change(s) '
+        title: const Text('Save Material Changes?'),
+        content: Text('${_pendingBatchProductActions.length} Product / Ingredient change(s) '
             'will be submitted to Batch $batchNo.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false),
@@ -3267,15 +3449,20 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         ],
       ),
     );
-    if (!mounted || approved != true) return;
+    if (!mounted || approved != true || !_canModifyBatchProducts ||
+        !_isCurrentIngredientBatch(orgId, batchNo)) return;
     setState(() => _savingBatchProductChanges = true);
     try {
+      final actions = _pendingBatchProductActions.map((a) => Map<String, dynamic>.from(a)).toList();
+      await _validateIngredientUpdatesBeforeSave(
+          organizationId: orgId, batchNo: batchNo, actions: actions);
+      if (!_isCurrentIngredientBatch(orgId, batchNo)) return;
       final uri = Uri.parse('${_opmC49BaseUrl()}/ords/rpro/batch/batch_update');
       final body = <String, dynamic>{
         'organization_id': orgId,
         'batch_no': _cleanBatchNumber(batchNo),
         'user_name': loggedUser.userId.toString(),
-        'actions': List<Map<String, dynamic>>.from(_pendingBatchProductActions),
+        'actions': actions,
       };
       final response = await http.post(
         uri,
@@ -3295,15 +3482,26 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       if (decoded is! Map) {
         throw const FormatException('Batch Update returned a non-JSON-object response.');
       }
-      final returnStatus = decoded['return_status']?.toString().toUpperCase() ?? '';
+      final returnStatus = decoded['return_status']?.toString().trim().toUpperCase() ?? '';
       final statusCode = int.tryParse(decoded['status_code']?.toString() ?? '200');
-      if (returnStatus.isNotEmpty && returnStatus != 'S' ||
-          statusCode != null && statusCode != 200) {
+      if ((actions.any((a) => a['action'] == 'UPDATE_QTY' ||
+          a['action'] == 'ADD_INGREDIENT') && returnStatus != 'S') ||
+          (returnStatus.isNotEmpty && returnStatus != 'S') ||
+          (statusCode != null && statusCode != 200)) {
         throw Exception(decoded['message']?.toString() ?? 'Batch Update failed');
       }
       if (!mounted) return;
       setState(() { _clearStagedBatchProductActions(); });
-      _showMessage('Products updated successfully. Refreshing batch products...');
+      _showMessage('Material changes saved successfully. Refreshing batch...');
+      if (!hasProductChanges) {
+        // Ingredient-only save must not reload/reset the Production form.
+        setState(() {
+          _batchIngredientsCache = null;
+          _materialBatchStatus = null;
+        });
+        await _loadBatchProductMaterialDetails(organizationId: orgId, batchNo: batchNo);
+        return;
+      }
       // Refresh using PRODUCTION + MATERIAL, while retaining Quantity/Shift/
       // Subinventory/Locator on the Production form whenever the first item is unchanged.
       _preserveProductionFormOnProductRefresh = true;
@@ -3311,7 +3509,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       try { await _fetchProductionBatchProducts(); }
       finally { _preserveProductionFormOnProductRefresh = false; }
     } catch (error) {
-      if (mounted) _showMessage('Product update not confirmed: $error. '
+      if (mounted) _showMessage('Material update not confirmed: $error. '
           'Check Batch before retrying.');
     } finally {
       if (mounted) setState(() => _savingBatchProductChanges = false);
@@ -3323,8 +3521,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     final discard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Discard Product Changes?'),
-        content: const Text('All unsaved Product edits and additions will be removed.'),
+        title: const Text('Discard Material Changes?'),
+        content: const Text('All unsaved Product and Ingredient changes will be removed.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel')),
@@ -3367,7 +3565,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     _stagedShiftNameToRestore = validExisting?.shiftName;
 
     setState(() => _selectedBatchProduct = product);
-    if (validExisting != null && !_restoringProductionDraft) {
+    if (validExisting != null) {
       _stagedSelectionToRestore = validExisting;
       _stagedSelectionRestorePhase = 'subinventory';
       _tryRestoreShift(context.read<ShiftDataBloc>().state);
@@ -3381,11 +3579,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     } else {
       _showMessage('Selected product has no valid inventory item ID.');
     }
-    _persistProductionDraft();
   }
 
   void _selectAndOpenProductionSheet(_Opm49BatchProduct product) {
-    if (_isSavingProduction || _savingBatchProductChanges) return;
+    if (_isSavingProduction || _savingBatchProductChanges ||
+        _loadingBatchProductMaterialDetails) return;
+    if (_isZeroPlanProduct(product)) {
+      _showMessage('Plan Qty is zero. Production, Sub Inventory and Locator are not required.');
+      return;
+    }
     if (_submittedProductionProductKeys.contains(_singleProductionKey(product))) {
       _showMessage('${product.itemCode} has already been submitted.');
       return;
@@ -3500,7 +3702,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                                     tooltip: 'Close Production Entry',
                                     onPressed: saving ? null : () {
                                       FocusManager.instance.primaryFocus?.unfocus();
-                                      _persistProductionDraft();
                                       Navigator.of(sheetContext).pop();
                                     },
                                     icon: const Icon(Icons.close_rounded),
@@ -3511,7 +3712,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                             const Divider(height: 1),
                             if (_hasPendingBatchProductChanges)
                               _noticeBanner(
-                                text: 'Save or discard pending Product '
+                                text: 'Save or discard pending Product / Ingredient '
                                     'changes before saving Production.',
                                 color: const Color(0xFFB65B15),
                               ),
@@ -3533,7 +3734,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         ),
       ),
     );
-    if (mounted) _persistProductionDraft();
   }
 
   void _recalculateTotal() {
@@ -3681,8 +3881,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                     enabled: state is UserOrgSuccess && state.userOrg.isNotEmpty,
                     items: state is UserOrgSuccess ? state.userOrg : <UserOrg>[],
                     onChanged: (value) {
-                      _stopRestoringDraftForManualSelection();
-                      if (value != null) _draftClearedAfterSuccess = false;
                       setState(() {
                         _handoffCancelledByUser = true;
                         _handoffBatchUnavailable = false;
@@ -3705,7 +3903,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                       .map((number) => _BatchNumberOption(number))
                       .toList(growable: false),
                   onChanged: (option) {
-                    _stopRestoringDraftForManualSelection();
                     setState(() {
                       _handoffCancelledByUser = true;
                       _handoffBatchUnavailable = false;
@@ -3834,13 +4031,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     final uom = _materialDetailField(details, 'uom')?.toString();
     final stockUom =
         _materialDetailField(details, 'primary_uom')?.toString() ?? uom;
-    // MATERIAL API (v2) may provide WIP_PLAN_QTY and ORIGINAL_QTY in
-    // addition to plan_qty. Prefer WIP plan for the read-only card; keep the
-    // production model as the fallback and as the source for Save Production.
-    final num planQty = _materialDetailNumber(details, 'WIP_PLAN_QTY') ??
-        _materialDetailNumber(details, 'plan_qty') ??
-        _materialDetailNumber(details, 'ORIGINAL_QTY') ??
-        item.originalQty;
+    final num? planQty = _batchProductPlanQty(item);
+    final bool zeroPlan = _isZeroPlanProduct(item);
     final num actualQty = _materialDetailNumber(details, 'actual_qty') ??
         item.previouslyProducedQty;
     // Display-only: current stock does not affect editing or production.
@@ -3872,7 +4064,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: (_isSavingProduction || _savingBatchProductChanges)
+          onTap: (_isSavingProduction || _savingBatchProductChanges ||
+              _loadingBatchProductMaterialDetails || zeroPlan)
               ? null : () => _selectAndOpenProductionSheet(item),
           child: Padding(
             padding: const EdgeInsets.all(13),
@@ -3902,17 +4095,19 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                                 height: 1.3,
                               ),
                             ),
-                            if (isSelected || staged != null ||
+                            if (zeroPlan || isSelected || staged != null ||
                                 stagedProduction != null || wasSubmitted) ...[
                               const SizedBox(height: 4),
                               Text(
                                 wasSubmitted ? 'Submitted' :
+                                zeroPlan ? 'Not required · Plan Qty 0' :
                                 stagedProduction != null
                                     ? 'Ready · ${stagedProduction.subInventoryCode} / '
                                     '${stagedProduction.locatorName}'
                                     : staged != null ? 'Pending Edit' : 'Selected',
                                 style: TextStyle(
-                                  color: wasSubmitted || stagedProduction != null
+                                  color: zeroPlan ? _uiMuted :
+                                  wasSubmitted || stagedProduction != null
                                       ? _uiTeal : _uiBlue,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -4048,7 +4243,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'View Ingredients',
+                    tooltip: 'View / Edit Ingredients',
                     onPressed: _batchProducts.isNotEmpty
                         ? () => _showBatchIngredients(_batchProducts.first)
                         : null,
@@ -4086,6 +4281,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                     borderRadius: BorderRadius.circular(11)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Text('${_pendingBatchProductActions.length} unsaved material change(s)',
+                        style: const TextStyle(color: _uiMuted, fontSize: 12)),
+                    const SizedBox(height: 8),
                     Row(children: [
                       Expanded(child: OutlinedButton(
                         onPressed: _savingBatchProductChanges
@@ -4156,7 +4354,12 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                   ),
                 const SizedBox(height: 12),
                 Builder(builder: (context) {
-                  final complete = _batchProducts.where((product) {
+                  final requiredProducts = _batchProducts
+                      .where((product) => !_isZeroPlanProduct(product)).toList();
+                  final skippedCount = _batchProducts.length - requiredProducts.length;
+                  final hasPendingProduction = requiredProducts.any((product) =>
+                  !_submittedProductionProductKeys.contains(_singleProductionKey(product)));
+                  final complete = requiredProducts.where((product) {
                     final key = _singleProductionKey(product);
                     final entry = _productionEntries[key];
                     return _submittedProductionProductKeys.contains(key) ||
@@ -4165,12 +4368,17 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Configured $complete / ${_batchProducts.length} products',
+                      Text('Configured $complete / ${requiredProducts.length} products',
                           style: const TextStyle(fontSize: 12,
                               fontWeight: FontWeight.w700, color: _uiNavy)),
+                      if (skippedCount > 0)
+                        Text('$skippedCount zero-plan product(s) not required',
+                            style: const TextStyle(fontSize: 12, color: _uiMuted)),
                       const SizedBox(height: 8),
                       FilledButton.icon(
-                        onPressed: complete != _batchProducts.length ||
+                        onPressed: complete != requiredProducts.length ||
+                            !hasPendingProduction || _loadingBatchProductMaterialDetails ||
+                            _isLoadingPendingProductDetails ||
                             _isSavingProduction || _savingBatchProductChanges ||
                             _hasPendingBatchProductChanges
                             ? null : _submitAllProductions,
@@ -4207,10 +4415,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
   dynamic _onSelectOrg(UserOrg? value) {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (!_restoringProductionDraft && _guardIncompleteProductionSwitch()) return;
+    if (_guardIncompleteProductionSwitch()) return;
 
     if (_hasPendingBatchProductChanges) {
-      _showMessage('Save or Discard Product changes before changing Organization.');
+      _showMessage('Save or Discard Product / Ingredient changes before changing Organization.');
       return;
     }
     if (_savingBatchProductChanges || _isSavingProduction) return;
@@ -4243,13 +4451,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     _clearBatchProducts();
     setState(() {
       _pendingBatchNumbers = <String>[];
-      // _tryRestoreOrganization uses this same handler. During restoration
-      // the Org selector MUST NOT clear the saved Batch number. Manual Org
-      // changes still clear the old Batch as before.
-      _selectedPendingBatchNo = _restoringProductionDraft &&
-          _draftRestoreStep == 'batch'
-          ? _cleanBatchNumber(_draftString('batchNo'))
-          : null;
+      _selectedPendingBatchNo = null;
       _pendingBatchError = null;
       _pendingProductError = null;
       _pendingForOrganizationId = null;
@@ -4282,7 +4484,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         orgCode: value.organizationCode ?? "",
       ),
     );
-    _persistProductionDraft();
   }
 
   // ✅ Machine optional: null হলে reset হবে, না হলে update
@@ -4298,6 +4499,11 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
   dynamic _onSelectJO(PendingJo? value) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_guardIncompleteProductionSwitch()) return;
+    if (_savingBatchProductChanges || _isSavingProduction) return;
+    if (_hasPendingBatchProductChanges) {
+      _showMessage('Save or Discard Product / Ingredient changes first.');
+      return;
+    }
 
     final selectedOrg =
         context.read<VariableStateHandlerCubit<UserOrg>>().state;
@@ -4384,7 +4590,11 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
   // Complete the currently selected batch; no separate batch list is needed.
   Future<void> _completeSelectedBatch() async {
-    if (_isSavingProduction) return;
+    if (_isSavingProduction || _savingBatchProductChanges) return;
+    if (_hasPendingBatchProductChanges) {
+      _showMessage('Save or Discard Product / Ingredient changes before Batch Complete.');
+      return;
+    }
     if (_productionEntries.isNotEmpty ||
         _submittedProductionProductKeys.isNotEmpty ||
         _uncertainProductionProductKey != null) {
@@ -4470,7 +4680,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
   // Run only on a successful response from the existing completeBatch API.
   void _onSelectedBatchCompleted() {
-    _clearProductionDraftAfterSuccess();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Batch completed successfully.')),
     );
@@ -4493,7 +4702,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
     goodQtyTextController.clear();
     badQtyTextController.clear();
     hrTextController.clear();
-    _suppressDraftWrites = false;
 
     if (selectedOrg == null) return;
 
@@ -4666,7 +4874,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
 
   // DropdownButtonFormField requires its value to be an item from its
   // *current* items list. ShiftData has identity-based equality, so a Shift
-  // restored from Hive or an earlier batchShift GET cannot be passed directly
+  // selected during an earlier batchShift GET cannot be passed directly
   // after the API creates new ShiftData instances for the same Shift name.
   ShiftData? _findAvailableShift(
       List<ShiftData> shifts,
@@ -4741,13 +4949,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                       items: shiftList,
                       onChanged: (value) {
                         if (value == null) return;
-                        _stopRestoringDraftForManualSelection();
-                        _shiftNameToRestore = null;
                         _stagedShiftNameToRestore = null;
                         context.read<VariableStateHandlerCubit<ShiftData>>()
                             .update(value);
                         hrTextController.clear();
-                        _persistProductionDraft();
                       },
                     ),
                   ),
@@ -4960,22 +5165,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                     hintText: 'Sub Inventory',
                     items: state.subInvList,
                     onChanged: (value) {
-                      _stopRestoringDraftForManualSelection();
                       _cancelStagedSelectionRestoration();
                       context.read<LocatorListBloc>().add(LocatorListDeselect());
                       if (value == null) {
                         context.read<SubInvListBloc>().add(SubInvListDeselect());
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _persistProductionDraft();
-                        });
                         return;
                       }
                       context.read<SubInvListBloc>().add(
                         SubInvListSelect(selectedValue: value),
                       );
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _persistProductionDraft();
-                      });
                       final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
                       final product = _selectedBatchProduct;
                       if (org?.organizationId == null ||
@@ -5002,7 +5200,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                     hintText: 'Inventory Locator',
                     items: state.locatorList,
                     onChanged: (value) {
-                      _stopRestoringDraftForManualSelection();
                       _cancelStagedSelectionRestoration();
                       if (value == null) {
                         context.read<LocatorListBloc>().add(LocatorListDeselect());
@@ -5011,9 +5208,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
                           LocatorListSelect(selectedValue: value),
                         );
                       }
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _persistProductionDraft();
-                      });
                     },
                     validator: (value) => value == null
                         ? 'Please Select Inventory Locator' : null,
@@ -5525,22 +5719,17 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
       listeners: [
         BlocListener<UserOrgBloc, UserOrgState>(
           listener: (context, state) {
-            _tryRestoreOrganization(state);
             _tryApplyInitialOrganization(state);
           },
         ),
         BlocListener<SubInvListBloc, SubInvListState>(
           listener: (context, state) {
-            _tryRestoreSubInventory(state);
             _tryRestoreStagedSubInventory(state);
-            if (!state.isLoading) _persistProductionDraft();
           },
         ),
         BlocListener<LocatorListBloc, LocatorListState>(
           listener: (context, state) {
-            _tryRestoreLocator(state);
             _tryRestoreStagedLocator(state);
-            if (!state.isLoading) _persistProductionDraft();
           },
         ),
         BlocListener<ShiftDataBloc, ShiftDataState>(
@@ -5569,10 +5758,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody> with WidgetsBinding
         ),
       ],
       child: PopScope(
-        canPop: !_isSavingProduction,
-        onPopInvokedWithResult: (didPop, result) {
-          if (didPop) _persistProductionDraft();
-        },
+        canPop: !_isSavingProduction && !_savingBatchProductChanges,
         child: Scaffold(
           backgroundColor: _uiBackground,
           resizeToAvoidBottomInset: true,
