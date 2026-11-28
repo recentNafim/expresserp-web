@@ -61,7 +61,6 @@ class _Opm49BatchProduct {
   String get itemDescription => row.itemName?.trim() ?? '';
   int? get inventoryItemId => row.inventoryItemId;
   int? get materialDetailId => row.materialDetailId;
-  num get suggestedGoodQty => row.totalPQty ?? 0;
   num get previouslyProducedQty => row.totalQty ?? 0;
   num get originalQty => row.originalQty ?? 0;
   String get shiftName => row.shiftName ?? '';
@@ -493,7 +492,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
 
   bool get _canModifyBatchProducts =>
       !_isSavingProduction && !_savingBatchProductChanges &&
-          !_hasPartialOrUncertainSubmission;
+          !_hasPartialOrUncertainSubmission &&
+          _submittedProductionProductKeys.isEmpty;
 
   // Same PENDING_BATCH endpoint used in OPM-C-36 for Batch No dropdown.
   List<String> _pendingBatchNumbers = <String>[];
@@ -522,8 +522,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   String _stagedSelectionRestorePhase = '';
   String? _stagedShiftNameToRestore;
   String _bulkSubmissionProgress = '';
+  bool _productionSubmissionInterrupted = false;
   bool get _hasPartialOrUncertainSubmission =>
-      _submittedProductionProductKeys.isNotEmpty ||
+      _productionSubmissionInterrupted ||
           _uncertainProductionProductKey != null;
 
   bool _guardIncompleteProductionSwitch() {
@@ -1086,7 +1087,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
           'TOTAL_QTY': _productionNumber(current,
               const ['TOTAL_QTY', 'totalQty', 'actual_qty']),
           'TOTAL_PQTY': _productionNumber(current,
-              const ['TOTAL_PQTY', 'totalPQty', 'plan_qty', 'planned_qty']),
+              const ['TOTAL_PQTY', 'totalPQty', 'pending_qty', 'remaining_qty']),
           'JOB_ORDER_NO': _productionString(current,
               const ['JOB_ORDER_NO', 'jobOrderNo']),
           'BATCH_STATUS': _productionString(current,
@@ -1587,6 +1588,14 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     );
   }
 
+  bool _isConfirmedProductionPending(_Opm49BatchProduct product) {
+    final key = _singleProductionKey(product);
+    final entry = _productionEntries[key];
+    return !_isZeroPlanProduct(product) &&
+        !_submittedProductionProductKeys.contains(key) &&
+        entry != null && _entryMatchesProduct(entry, product);
+  }
+
   // A single click runs the existing single-product API for each staged
   // product in order. No invented bulk endpoint or unsupported JSON payload.
   Future<void> _submitAllProductions() async {
@@ -1605,47 +1614,45 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       return;
     }
     final snapshot = List<_Opm49BatchProduct>.from(_batchProducts);
-    final pending = <_Opm49BatchProduct>[];
     final skipped = snapshot.where(_isZeroPlanProduct).toList();
-    for (final product in snapshot) {
-      // No production transaction is needed for a zero-plan product.
-      if (skipped.contains(product)) continue;
-      if (product.inventoryItemId == null || product.row.batchId == null ||
-          product.inventoryItemId! <= 0 || product.row.batchId! <= 0) {
-        _showMessage('Invalid product identifiers: ${product.label}');
-        return;
-      }
-      final key = _singleProductionKey(product);
-      final entry = _productionEntries[key];
-      if (!_submittedProductionProductKeys.contains(key)) {
-        if (entry == null || !_entryMatchesProduct(entry, product)) {
-          _showMessage('Select Sub Inventory and Locator for ${product.label} first.');
-          return;
-        }
-        final good = num.tryParse(entry.goodQty);
-        final bad = _parseOptionalBadQty(entry.badQty);
-        final total = num.tryParse(entry.totalQty);
-        if (good == null || good <= 0 || bad == null || bad < 0 ||
-            total == null || total <= 0 || (good + bad - total).abs() > 0.00001 ||
-            entry.subInventoryCode.isEmpty || entry.locatorId <= 0 ||
-            entry.locatorName.isEmpty) {
-          _showMessage('Invalid staged Production data: ${product.label}.');
-          return;
-        }
-        pending.add(product);
-      }
-    }
+    final pending = snapshot.where(_isConfirmedProductionPending).toList();
     if (pending.isEmpty) {
-      _showMessage(skipped.length == snapshot.length
-          ? 'All Products have zero Plan Qty. No Production is required.'
-          : 'All required Products already have a confirmed submission.');
+      _showMessage('Confirm at least one Product with Sub Inventory and Locator.');
       return;
     }
+    // Validate only confirmed, unsent products. Unconfirmed rows are ignored.
+    final entries = <String, _Opm49ProductionEntry>{};
+    for (final product in pending) {
+      final key = _singleProductionKey(product);
+      final entry = _productionEntries[key]!;
+      final good = num.tryParse(entry.goodQty);
+      final bad = _parseOptionalBadQty(entry.badQty);
+      final total = num.tryParse(entry.totalQty);
+      if (entry.inventoryItemId <= 0 || entry.batchId <= 0 ||
+          good == null || !good.isFinite || good <= 0 ||
+          bad == null || !bad.isFinite || bad < 0 ||
+          total == null || !total.isFinite || total <= 0 ||
+          (good + bad - total).abs() > 0.00001 ||
+          entry.subInventoryCode.isEmpty || entry.locatorId <= 0 ||
+          entry.locatorName.isEmpty) {
+        _showMessage('Invalid confirmed Production data: ${product.label}.');
+        return;
+      }
+      entries[key] = entry;
+    }
+    final unconfirmedCount = snapshot.where((p) =>
+    !_isZeroPlanProduct(p) &&
+        !_submittedProductionProductKeys.contains(_singleProductionKey(p)) &&
+        !_isConfirmedProductionPending(p)).length;
     // If an earlier request timed out, require explicit history verification
     // before the user resends that exact product.
     final uncertainKey = _uncertainProductionProductKey;
-    if (uncertainKey != null && pending.any((p) =>
+    if (uncertainKey != null && !pending.any((p) =>
     _singleProductionKey(p) == uncertainKey)) {
+      _showMessage('Resolve the unconfirmed previous submission before continuing.');
+      return;
+    }
+    if (uncertainKey != null) {
       final verified = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -1663,7 +1670,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         ),
       );
       if (!mounted || verified != true) return;
-      _uncertainProductionProductKey = null;
     }
     final approved = await showDialog<bool>(
       context: context,
@@ -1671,7 +1677,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         title: const Text('Submit All Productions?'),
         content: Text('${pending.length} product(s) will be sent to the '
             'existing Production API. Each product has its own Sub Inventory '
-            'and Locator. Already-confirmed products will be skipped. '
+            'and Locator. Already-submitted products will be skipped. '
+            '$unconfirmedCount unconfirmed product(s) will not be sent. '
             '${skipped.length} zero-plan product(s) require no Production.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false),
@@ -1690,7 +1697,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
             org?.organizationId ||
         _batchProducts.length != snapshot.length ||
         !snapshot.every((p) => _batchProducts.contains(p) &&
-            _isZeroPlanProduct(p) == skipped.contains(p))) {
+            _isZeroPlanProduct(p) == skipped.contains(p)) ||
+        !pending.every((p) => _isConfirmedProductionPending(p) &&
+            identical(_productionEntries[_singleProductionKey(p)],
+                entries[_singleProductionKey(p)]))) {
       _showMessage('Product details changed. Review and submit again.');
       return;
     }
@@ -1706,7 +1716,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       for (final product in pending) {
         if (!mounted) return;
         final key = _singleProductionKey(product);
-        final entry = _productionEntries[key]!;
+        final entry = entries[key]!;
+        if (_uncertainProductionProductKey == key) {
+          _uncertainProductionProductKey = null;
+        }
         setState(() => _bulkSubmissionProgress =
         'Submitting ${newlySaved + 1}/${pending.length}: ${product.itemCode}');
         try {
@@ -1738,6 +1751,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
           }
           // Only confirmed success is marked submitted in this screen session.
           _submittedProductionProductKeys.add(key);
+          _productionEntries.remove(key);
           newlySaved++;
         } catch (error) {
           _uncertainProductionProductKey = key;
@@ -1757,10 +1771,41 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         ));
       }
       if (errorMessage != null) {
-        setState(() => _bulkSubmissionProgress =
-        'Saved $newlySaved/${pending.length} in this attempt. '
-            'Remaining products were not submitted.');
+        setState(() {
+          _productionSubmissionInterrupted = true;
+          _bulkSubmissionProgress =
+          'Saved $newlySaved/${pending.length} in this attempt. '
+              'Remaining confirmed products were not submitted.';
+        });
         _showMessage('Submit stopped: $errorMessage');
+        return;
+      }
+      // A successful subset is a normal outcome, not a failed bulk save.
+      // Keep the batch and submitted markers if other products remain.
+      final remainingCount = snapshot.where((p) =>
+      !_isZeroPlanProduct(p) &&
+          !_submittedProductionProductKeys.contains(_singleProductionKey(p))).length;
+      _productionSubmissionInterrupted = false;
+      if (remainingCount > 0) {
+        quantityTextController.clear();
+        goodQtyTextController.clear();
+        badQtyTextController.clear();
+        hrTextController.clear();
+        _cancelStagedSelectionRestoration();
+        _stagedShiftNameToRestore = null;
+        context.read<VariableStateHandlerCubit<ShiftData>>().reset();
+        context.read<SubInvListBloc>().add(SubInvListDeselect());
+        context.read<LocatorListBloc>().add(LocatorListDeselect());
+        setState(() {
+          _selectedBatchProduct = null;
+          _bulkSubmissionProgress = '$newlySaved confirmed product(s) submitted. '
+              '$remainingCount product(s) not submitted.';
+        });
+        _showMessage(_bulkSubmissionProgress);
+        // Do not navigate to Batch Complete for an intentional subset.
+        // Refresh read-only quantities while retaining confirmed success keys.
+        await _loadBatchProductMaterialDetails(
+            organizationId: org!.organizationId!, batchNo: batchNo);
         return;
       }
       quantityTextController.clear();
@@ -1783,8 +1828,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       ));
       ScaffoldMessenger.of(context).showSnackBar(
         CustomSnackBar.successSnackber(
-            message: 'All ${snapshot.length - skipped.length} required products '
-                'submitted successfully.'
+            message: '$newlySaved confirmed product(s) submitted successfully. '
+                'All required products are now submitted.'
                 '${skipped.isEmpty ? '' : ' ${skipped.length} zero-plan product(s) skipped.'}'),
       );
       // Preserve existing post-Save Batch Complete navigation.
@@ -1893,6 +1938,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   void _clearBatchProducts() {
     _productionEntries.clear();
     _submittedProductionProductKeys.clear();
+    _productionSubmissionInterrupted = false;
     _uncertainProductionProductKey = null;
     _cancelStagedSelectionRestoration();
     _stagedShiftNameToRestore = null;
@@ -2954,6 +3000,26 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   bool _isZeroPlanProduct(_Opm49BatchProduct product) =>
       _batchProductPlanQty(product) == 0;
 
+  num _suggestedProductionGoodQty(_Opm49BatchProduct product) {
+    final plan = _batchProductPlanQty(product);
+    if (plan == 0) return 0;
+    final pending = product.row.totalPQty;
+    final details = _materialDetailsFor(product);
+    final actual = _materialDetailNumber(details, 'actual_qty') ??
+        product.row.totalQty;
+    // A known fully produced line must not be prefilled with its full plan.
+    if (plan != null && actual != null && plan <= actual) return 0;
+    if (pending != null && pending.isFinite && pending > 0) return pending;
+    // Some PRODUCTION responses omit TOTAL_PQTY or supply zero despite
+    // remaining planned quantity. Use the MATERIAL plan and actual instead.
+    if (plan != null && plan.isFinite && actual != null && actual.isFinite) {
+      final remaining = plan - actual;
+      return remaining > 0 ? remaining : 0;
+    }
+    // Do not guess a remaining quantity when actual production is unknown.
+    return 0;
+  }
+
   String _displayProductNumber(num? value, {int decimalPlaces = 2}) {
     if (value == null) return '—';
     final formatted = value.toStringAsFixed(decimalPlaces);
@@ -3682,7 +3748,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
 
   void _onSelectProduct(_Opm49BatchProduct product) {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (identical(_selectedBatchProduct, product)) return;
     final org = context.read<VariableStateHandlerCubit<UserOrg>>().state;
     final batch = context.read<VariableStateHandlerCubit<UserBatch>>().state;
     if (org == null || batch == null) return;
@@ -3691,7 +3756,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     final validExisting = existing != null &&
         _entryMatchesProduct(existing, product) ? existing : null;
     goodQtyTextController.text = validExisting?.goodQty ??
-        product.suggestedGoodQty.toString();
+        _suggestedProductionGoodQty(product).toString();
     badQtyTextController.text = validExisting?.badQty ?? '0';
     _recalculateTotal();
     hrTextController.text = validExisting?.hr.toString() ?? '';
@@ -3729,9 +3794,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       _showMessage('${product.itemCode} has already been submitted.');
       return;
     }
-    if (!identical(_selectedBatchProduct, product)) {
-      _onSelectProduct(product);
-    }
+    _onSelectProduct(product);
     if (!mounted || !identical(_selectedBatchProduct, product)) return;
     _showProductionEntrySheet();
   }
@@ -4202,7 +4265,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: (_isSavingProduction || _savingBatchProductChanges ||
-              _loadingBatchProductMaterialDetails || zeroPlan)
+              _loadingBatchProductMaterialDetails || zeroPlan || wasSubmitted)
               ? null : () => _selectAndOpenProductionSheet(item),
           child: Padding(
             padding: const EdgeInsets.all(13),
@@ -4715,18 +4778,14 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
               final requiredProducts = _batchProducts
                   .where((product) => !_isZeroPlanProduct(product)).toList();
               final skippedCount = _batchProducts.length - requiredProducts.length;
-              final hasPendingProduction = requiredProducts.any((product) =>
-              !_submittedProductionProductKeys.contains(_singleProductionKey(product)));
-              final complete = requiredProducts.where((product) {
-                final key = _singleProductionKey(product);
-                final entry = _productionEntries[key];
-                return _submittedProductionProductKeys.contains(key) ||
-                    (entry != null && _entryMatchesProduct(entry, product));
-              }).length;
+              final confirmedCount = requiredProducts
+                  .where(_isConfirmedProductionPending).length;
+              final submittedCount = requiredProducts.where((product) =>
+                  _submittedProductionProductKeys.contains(_singleProductionKey(product))).length;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Configured $complete / ${requiredProducts.length} products',
+                  Text('Confirmed: $confirmedCount · Submitted: $submittedCount / ${requiredProducts.length}',
                       style: const TextStyle(fontSize: 12,
                           fontWeight: FontWeight.w700, color: _uiNavy)),
                   if (skippedCount > 0)
@@ -4734,8 +4793,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                         style: const TextStyle(fontSize: 12, color: _uiMuted)),
                   const SizedBox(height: 8),
                   FilledButton.icon(
-                    onPressed: complete != requiredProducts.length ||
-                        !hasPendingProduction || _loadingBatchProductMaterialDetails ||
+                    onPressed: confirmedCount == 0 || _loadingBatchProductMaterialDetails ||
                         _isLoadingPendingProductDetails ||
                         _isSavingProduction || _savingBatchProductChanges ||
                         _hasPendingBatchProductChanges
@@ -6139,31 +6197,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
 
 
 
-          // floatingActionButton: BlocBuilder<BatchCompActBloc, BatchCompActState>(
-          //   builder: (context, state) {
-          //     final selectedBatch =
-          //         context.watch<VariableStateHandlerCubit<UserBatch>>().state;
-          //     if (selectedBatch == null) return const SizedBox.shrink();
-          //     final completing = state.saveStatus == RequestStatus.loading;
-          //     return FloatingActionButton.extended(
-          //       heroTag: 'opm49-batch-complete',
-          //       tooltip: 'Complete Batch',
-          //       onPressed: (completing || _isSavingProduction) ? null : _completeSelectedBatch,
-          //       backgroundColor: _uiTeal,
-          //       foregroundColor: Colors.white,
-          //       icon: completing
-          //           ? const SizedBox(
-          //         width: 18, height: 18,
-          //         child: CircularProgressIndicator(
-          //             strokeWidth: 2, color: Colors.white),
-          //       )
-          //           : const Icon(Icons.task_alt_rounded, size: 21),
-          //       label: const Text('Complete Batch',
-          //           style: TextStyle(fontSize: 12.5,
-          //               fontWeight: FontWeight.w700)),
-          //     );
-          //   },
-          // ),
+
 
 
 
