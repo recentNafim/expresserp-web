@@ -2990,13 +2990,18 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
         .where((item) => _selectedPoLineIds.contains(item.poLineId))
         .toList();
 
+    if (selectedItems.isEmpty) {
+      _showSnackBar("No valid selected items found");
+      return;
+    }
+
     final List<Map<String, dynamic>> lines = [];
 
     for (final item in selectedItems) {
       final controller = _getReceivedQtyController(item);
       final receiveQty = num.tryParse(controller.text.trim()) ?? 0;
 
-      if (receiveQty <= 0) {
+      if (!receiveQty.isFinite || receiveQty <= 0) {
         _showSnackBar(
           "${item.itemCode} er receive qty 0 er cheye boro dite hobe",
         );
@@ -3010,9 +3015,27 @@ class _POC8ScreenBodyState extends State<POC8ScreenBody> {
         return;
       }
 
-      lines.add({
+      final requiredIds = <String, int>{
         "po_line_id": item.poLineId,
-        "quantity": receiveQty,
+        "po_line_location_id": item.poLineLocationId,
+        "po_distribution_id": item.poDistributionId,
+        "inventory_item_id": item.inventoryItemId,
+      };
+
+      final invalidIds = requiredIds.entries
+          .where((entry) => entry.value <= 0)
+          .map((entry) => entry.key)
+          .join(", ");
+
+      if (invalidIds.isNotEmpty) {
+        debugPrint("GRN invalid IDs for ${item.itemCode}: $requiredIds");
+        _showSnackBar("${item.itemCode}: Invalid $invalidIds");
+        return;
+      }
+
+      lines.add({
+        ...requiredIds,
+        "receive_qty": receiveQty,
       });
     }
 
