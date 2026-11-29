@@ -694,15 +694,10 @@ class _DashboardScreenBodyState extends State<TabletDashboardScreenBody> {
     final isLargeTablet = _isLargeTablet(context);
 
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
+      builder: (context, _) {
         final horizontalPadding = isLargeTablet ? 24.0 : isTablet ? 18.0 : 16.0;
-        // Compact quick actions: more buttons visible while scrolling.
-        final double actionWidth = isLargeTablet
-            ? 215.0
-            : isTablet
-            ? 185.0
-            : (width * 0.43).clamp(142.0, 176.0).toDouble();
+        // Use the reference dashboard's shared quick-action dimensions.
+        final double actionWidth = isLargeTablet ? 215.0 : 185.0;
 
         return Padding(
           padding: EdgeInsets.only(top: isTablet ? 18 : 20, bottom: 18),
@@ -735,8 +730,7 @@ class _DashboardScreenBodyState extends State<TabletDashboardScreenBody> {
               ),
               const SizedBox(height: 12),
               SizedBox(
-                // Taller, more prominent quick-action tiles on both devices.
-                height: isTablet ? 86 : 80,
+                height: 86,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
@@ -1428,8 +1422,6 @@ class _QuickLinkCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isTablet = _isTablet(context);
-
     // Keep the existing vibrant theme but give the tiles more depth.
     const gradients = <List<Color>>[
       [Color(0xFF10BE98), Color(0xFF078D78)],
@@ -1501,14 +1493,14 @@ class _QuickLinkCard extends StatelessWidget {
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: isTablet ? 14 : 11,
+                    horizontal: 14,
                     vertical: 9,
                   ),
                   child: Row(
                     children: [
                       Container(
-                        width: isTablet ? 38 : 34,
-                        height: isTablet ? 38 : 34,
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.22),
                           borderRadius: BorderRadius.circular(11),
@@ -1519,10 +1511,10 @@ class _QuickLinkCard extends StatelessWidget {
                         child: Icon(
                           icon,
                           color: Colors.white,
-                          size: isTablet ? 22 : 20,
+                          size: 22,
                         ),
                       ),
-                      SizedBox(width: isTablet ? 10 : 8),
+                      SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           title,
@@ -1531,7 +1523,7 @@ class _QuickLinkCard extends StatelessWidget {
                           textAlign: TextAlign.left,
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: isTablet ? 13.2 : 12.2,
+                            fontSize: 13.2,
                             fontWeight: FontWeight.w800,
                             height: 1.22,
                             shadows: [
@@ -1649,7 +1641,10 @@ class _ModuleGridCard extends StatelessWidget {
 
     return Material(
       color: Colors.transparent,
+      elevation: 3,
+      shadowColor: const Color(0xFF1B466A).withOpacity(0.18),
       borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         borderRadius: radius,
         onTap: onTap,
@@ -1660,13 +1655,14 @@ class _ModuleGridCard extends StatelessWidget {
             border: Border.all(color: _dashBorder, width: 1),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF1B466A).withOpacity(0.055),
-                blurRadius: 13,
+                color: const Color(0xFF1B466A).withOpacity(0.09),
+                blurRadius: 16,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
           child: Stack(
+            fit: StackFit.expand,
             children: [
               Positioned(
                 top: -22,
@@ -1677,6 +1673,21 @@ class _ModuleGridCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: iconColor.withOpacity(0.055),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 22,
+                bottom: -30,
+                child: Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: iconColor.withOpacity(0.12),
+                      width: 2,
+                    ),
                   ),
                 ),
               ),
@@ -1696,6 +1707,10 @@ class _ModuleGridCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: iconColor,
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.35),
+                          width: 1,
+                        ),
                         boxShadow: [
                           BoxShadow(
                             color: iconColor.withOpacity(0.22),
@@ -2425,5 +2440,3 @@ double _toDouble(dynamic value) {
 
   return double.tryParse(value.toString()) ?? 0.0;
 }
-
-
