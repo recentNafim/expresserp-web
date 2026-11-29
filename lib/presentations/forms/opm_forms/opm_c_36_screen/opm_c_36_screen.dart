@@ -15,6 +15,17 @@ import 'package:pran_rfl_erp/presentations/forms/opm_forms/opm_c_46_screen/opm_c
 
 const Color _primaryColor = Color(0xFF0D5CBD);
 
+// Sorting changes only the ingredient presentation, not the API list.
+enum _IngredientSort {
+  ascending('Ascending'),
+  descending('Descending'),
+  shortOnHandFirst('Short On-hand First'),
+  shortOnHandLast('Short On-hand Last');
+
+  const _IngredientSort(this.label);
+  final String label;
+}
+
 class OpmC36Screen extends StatelessWidget {
   const OpmC36Screen({
     super.key,
@@ -149,6 +160,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // Ingredient page supports both the existing card view and a compact table.
   // View choice stays in this screen's State; data and save actions are shared.
   bool _ingredientTableView = false;
+  _IngredientSort _ingredientSort = _IngredientSort.shortOnHandFirst;
 
   // ============================================================
   // PENDING ACTIONS
@@ -5219,6 +5231,83 @@ extension _OpmC36ViewShellExtension on _OpmC36BodyState {
 // Inlined from opm_c_36_view_ingredients.dart
 // ============================================================================
 extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
+  // Natural item-code ordering: 2 comes before 10, RM2 before RM10.
+  // Case-insensitive and deterministic for mixed numeric/alphanumeric codes.
+  int _compareIngredientCodes(String first, String second) {
+    final pattern = RegExp(r'[0-9]+|[^0-9]+');
+    final a = pattern.allMatches(first.trim().toLowerCase()).toList();
+    final b = pattern.allMatches(second.trim().toLowerCase()).toList();
+    for (int i = 0; i < a.length && i < b.length; i++) {
+      final left = a[i].group(0)!;
+      final right = b[i].group(0)!;
+      final leftNumber = BigInt.tryParse(left, radix: 10);
+      final rightNumber = BigInt.tryParse(right, radix: 10);
+      final result = leftNumber != null && rightNumber != null
+          ? leftNumber.compareTo(rightNumber)
+          : left.compareTo(right);
+      if (result != 0) return result;
+    }
+    return a.length.compareTo(b.length);
+  }
+
+  List<BatchMaterial> _sortIngredients(List<BatchMaterial> items) {
+    // Retain the existing shortage rule used by the stock-warning UI.
+    bool isShort(BatchMaterial item) => item.currentStock < item.planQty;
+
+    switch (_ingredientSort) {
+      case _IngredientSort.ascending:
+      case _IngredientSort.descending:
+      // Sort a separate indexed list so original data and edit indexes
+      // remain intact. Equal item codes retain their original order.
+        final indexed = items.asMap().entries.toList();
+        indexed.sort((a, b) {
+          final result = _ingredientSort == _IngredientSort.ascending
+              ? _compareIngredientCodes(a.value.itemCode, b.value.itemCode)
+              : _compareIngredientCodes(b.value.itemCode, a.value.itemCode);
+          return result != 0 ? result : a.key.compareTo(b.key);
+        });
+        return indexed.map((entry) => entry.value).toList();
+      case _IngredientSort.shortOnHandFirst:
+        return [
+          ...items.where(isShort),
+          ...items.where((item) => !isShort(item)),
+        ];
+      case _IngredientSort.shortOnHandLast:
+        return [
+          ...items.where((item) => !isShort(item)),
+          ...items.where(isShort),
+        ];
+    }
+  }
+
+  Widget _buildIngredientSortMenu() {
+    return SizedBox(
+      width: 20,
+      height: 46,
+      child: PopupMenuButton<_IngredientSort>(
+        tooltip: 'Sort Ingredients: ${_ingredientSort.label}',
+        enabled: !_isSubmitting,
+        initialValue: _ingredientSort,
+        padding: EdgeInsets.zero,
+        icon: Icon(
+          Icons.swap_vert,
+          size: 24,
+          color: _isSubmitting ? Colors.grey : _primaryColor,
+        ),
+        onSelected: (sort) {
+          setState(() => _ingredientSort = sort);
+        },
+        itemBuilder: (context) => _IngredientSort.values.map((sort) {
+          return CheckedPopupMenuItem<_IngredientSort>(
+            value: sort,
+            checked: sort == _ingredientSort,
+            child: Text(sort.label),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _buildIngredientList() {
     final String ingredientQuery =
     _ingredientSearchController.text.trim().toLowerCase();
@@ -5239,16 +5328,9 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
           itemDescription.contains(ingredientQuery);
     }).toList();
 
-    // Show low-stock ingredients first without changing the API list order.
-    // Keep the original _ingredients indexes used by material card actions.
-    final List<BatchMaterial> prioritizedIngredients = [
-      ...filteredIngredients.where(
-            (item) => item.currentStock < item.planQty,
-      ),
-      ...filteredIngredients.where(
-            (item) => item.currentStock >= item.planQty,
-      ),
-    ];
+    // Search first, then apply the chosen sorting to both views.
+    final List<BatchMaterial> sortedIngredients =
+    _sortIngredients(filteredIngredients);
 
     final List<Widget> listWidgets = [];
 
@@ -5324,10 +5406,10 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
     // ==========================================================
 
     for (int index = 0;
-    index < prioritizedIngredients.length;
+    index < sortedIngredients.length;
     index++) {
       final BatchMaterial item =
-      prioritizedIngredients[index];
+      sortedIngredients[index];
 
       final int originalIndex =
       _ingredients.indexOf(item);
@@ -5465,7 +5547,7 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
                   OutlinedButton.styleFrom(
                     padding:
                     const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 8,
                     ),
                   ),
                   icon:
@@ -5481,7 +5563,10 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
                 ),
               ),
 
-              const SizedBox(width: 4),
+              // const SizedBox(width: 4),
+
+              // Icon-only sorting menu in the fixed search row.
+              _buildIngredientSortMenu(),
 
               // Tap the view icon to choose Tile View or Table View.
               // This only changes presentation; data/edit/save stay shared.
@@ -5529,7 +5614,7 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
         // Both views use the same filtered/sorted ingredient items.
         Expanded(
           child: _ingredientTableView
-              ? _buildIngredientTable(prioritizedIngredients)
+              ? _buildIngredientTable(sortedIngredients)
               : RefreshIndicator(
             onRefresh: _refreshBatchData,
             child: ListView(
