@@ -910,10 +910,10 @@ class _SysAdminC8ScreenBodyState
                             textInputAction:
                             TextInputAction
                                 .search,
-                            inputFormatters: [
-                              FilteringTextInputFormatter
-                                  .digitsOnly,
-                            ],
+                            // inputFormatters: [
+                            //   FilteringTextInputFormatter
+                            //       .digitsOnly,
+                            // ],
                             decoration:
                             const InputDecoration(
                               labelText:

@@ -20,7 +20,8 @@ enum _IngredientSort {
   ascending('Ascending'),
   descending('Descending'),
   shortOnHandFirst('Short On-hand First'),
-  shortOnHandLast('Short On-hand Last');
+  shortOnHandLast('Short On-hand Last'),
+  AsPerRecipe('As per recipe');
 
   const _IngredientSort(this.label);
   final String label;
@@ -160,7 +161,7 @@ class _OpmC36BodyState extends State<_OpmC36Body> {
   // Ingredient page supports both the existing card view and a compact table.
   // View choice stays in this screen's State; data and save actions are shared.
   bool _ingredientTableView = false;
-  _IngredientSort _ingredientSort = _IngredientSort.shortOnHandFirst;
+  _IngredientSort _ingredientSort = _IngredientSort.AsPerRecipe;
 
   // ============================================================
   // PENDING ACTIONS
@@ -5255,6 +5256,9 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
     bool isShort(BatchMaterial item) => item.currentStock < item.planQty;
 
     switch (_ingredientSort) {
+      case _IngredientSort.AsPerRecipe:
+      // Filtering preserves the original API materials order.
+        return items;
       case _IngredientSort.ascending:
       case _IngredientSort.descending:
       // Sort a separate indexed list so original data and edit indexes
