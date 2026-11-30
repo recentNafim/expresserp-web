@@ -67,169 +67,6 @@
 //   }
 // }
 //
-// class SublineItem {
-//   const SublineItem({
-//     required this.subline,
-//     this.capacity,
-//     this.organizationId,
-//     this.slno,
-//   });
-//
-//   final String subline;
-//   final num? capacity;
-//   final int? organizationId;
-//   final int? slno;
-//
-//   /// API te subline name na, selected subline er SLNO pathate hobe.
-//   String get slnoText => slno?.toString() ?? "";
-//
-//   /// Dropdown-er internal/controller value hisebe SLNO rakha hocche.
-//   String get value => slnoText;
-//
-//   String get displayName => subline;
-//   String get selectedText => subline;
-//
-//   String get detailsText {
-//     final List<String> parts = [];
-//
-//     if (capacity != null) {
-//       parts.add("Capacity: $capacity");
-//     }
-//
-//     if (organizationId != null) {
-//       parts.add("Org ID: $organizationId");
-//     }
-//
-//     if (slno != null) {
-//       parts.add("SL: $slno");
-//     }
-//
-//     return parts.join(" | ");
-//   }
-//
-//   factory SublineItem.fromJson(Map<dynamic, dynamic> json) {
-//     return SublineItem(
-//       subline: _readStaticString(json, const [
-//         "subline",
-//         "SUBLINE",
-//         "Subline",
-//         "SUB_LINE",
-//         "sub_line",
-//       ]),
-//       capacity: _readStaticNum(json, const [
-//         "CAPACITY",
-//         "capacity",
-//       ]),
-//       organizationId: _readStaticInt(json, const [
-//         "ORGANIZATION_ID",
-//         "organization_id",
-//         "organizationId",
-//       ]),
-//       slno: _readStaticInt(json, const [
-//         "slno",
-//         "SLNO",
-//         "SL_NO",
-//         "sl_no",
-//       ]),
-//     );
-//   }
-//
-//   static String _readStaticString(
-//       Map<dynamic, dynamic> map,
-//       List<String> keys,
-//       ) {
-//     for (final String key in keys) {
-//       if (map.containsKey(key)) {
-//         final String text = (map[key] ?? "").toString().trim();
-//
-//         if (text.isNotEmpty && text.toLowerCase() != "null") {
-//           return text;
-//         }
-//       }
-//     }
-//
-//     final Map<String, dynamic> lowerMap = {};
-//
-//     map.forEach((dynamic key, dynamic value) {
-//       lowerMap[key.toString().toLowerCase()] = value;
-//     });
-//
-//     for (final String key in keys) {
-//       final dynamic value = lowerMap[key.toLowerCase()];
-//       final String text = (value ?? "").toString().trim();
-//
-//       if (text.isNotEmpty && text.toLowerCase() != "null") {
-//         return text;
-//       }
-//     }
-//
-//     return "";
-//   }
-//
-//   static int? _readStaticInt(
-//       Map<dynamic, dynamic> map,
-//       List<String> keys,
-//       ) {
-//     final String text = _readStaticString(map, keys);
-//
-//     if (text.isEmpty) return null;
-//
-//     return int.tryParse(text);
-//   }
-//
-//   static num? _readStaticNum(
-//       Map<dynamic, dynamic> map,
-//       List<String> keys,
-//       ) {
-//     final String text = _readStaticString(map, keys);
-//
-//     if (text.isEmpty) return null;
-//
-//     return num.tryParse(text);
-//   }
-// }
-//
-// class SublineResponse {
-//   const SublineResponse({
-//     required this.statusCode,
-//     required this.message,
-//     required this.sublineList,
-//   });
-//
-//   final int statusCode;
-//   final String message;
-//   final List<SublineItem> sublineList;
-//
-//   factory SublineResponse.fromJson(Map<String, dynamic> json) {
-//     final dynamic rawList = json['subline'] ?? json['SUBLINE'];
-//     final List<SublineItem> items = [];
-//
-//     if (rawList is List) {
-//       for (final dynamic item in rawList) {
-//         if (item is Map) {
-//           final SublineItem sublineItem = SublineItem.fromJson(item);
-//
-//           if (sublineItem.subline.trim().isNotEmpty) {
-//             items.add(sublineItem);
-//           }
-//         }
-//       }
-//     }
-//
-//     final Map<String, SublineItem> uniqueMap = {};
-//
-//     for (final SublineItem item in items) {
-//       uniqueMap[item.subline.trim().toUpperCase()] = item;
-//     }
-//
-//     return SublineResponse(
-//       statusCode: int.tryParse((json['status_code'] ?? '').toString()) ?? 0,
-//       message: (json['message'] ?? '').toString().trim(),
-//       sublineList: uniqueMap.values.toList(),
-//     );
-//   }
-// }
-//
 // class OpmC51Screen extends StatelessWidget {
 //   const OpmC51Screen({
 //     super.key,
@@ -272,7 +109,6 @@
 //
 //   final TextEditingController _shiftController = TextEditingController();
 //   final TextEditingController _hrController = TextEditingController();
-//   final TextEditingController _sublineController = TextEditingController();
 //
 //   UserInfoModel? loggedUser;
 //
@@ -289,11 +125,6 @@
 //   String? _shiftErrorMessage;
 //   List<ShiftItem> _shiftList = [];
 //   ShiftItem? _selectedShift;
-//
-//   bool _isSublineLoading = false;
-//   String? _sublineErrorMessage;
-//   List<SublineItem> _sublineList = [];
-//   SublineItem? _selectedSubline;
 //
 //   bool _isFpoCreateLoading = false;
 //   bool _isFpoConfirmDialogOpen = false;
@@ -339,7 +170,6 @@
 //     _quantityController.dispose();
 //     _shiftController.dispose();
 //     _hrController.dispose();
-//     _sublineController.dispose();
 //     super.dispose();
 //   }
 //
@@ -369,14 +199,6 @@
 //       setState(() {
 //         _companyText = companyName;
 //         _isPranCompanyValue = _resolveIsPranCompany();
-//
-//         if (!_isPranCompanyValue) {
-//           _sublineController.clear();
-//           _selectedSubline = null;
-//           _sublineList = [];
-//           _sublineErrorMessage = null;
-//           _isSublineLoading = false;
-//         }
 //       });
 //
 //       debugPrint(
@@ -394,11 +216,6 @@
 //       setState(() {
 //         _companyText = '';
 //         _isPranCompanyValue = false;
-//         _sublineController.clear();
-//         _selectedSubline = null;
-//         _sublineList = [];
-//         _sublineErrorMessage = null;
-//         _isSublineLoading = false;
 //       });
 //     }
 //   }
@@ -590,155 +407,7 @@
 //         _recipeSuccessMessage = null;
 //         _fpoCreateSuccessMessage = null;
 //         _fpoCreateErrorMessage = null;
-//
-//         _sublineList = [];
-//         _selectedSubline = null;
-//         _sublineErrorMessage = null;
-//         _sublineController.clear();
 //       });
-//     }
-//
-//     if (_isPranCompany) {
-//       await _getSublineList(
-//         organizationCode: value.organizationCode?.toString() ?? '',
-//       );
-//     }
-//   }
-//
-//   Future<void> _getSublineList({String? organizationCode}) async {
-//     if (_isSublineLoading) return;
-//
-//     final UserInfoModel? user =
-//         loggedUser ?? context.read<LoggedUserInfoCubit>().state.userInfoModel;
-//
-//     loggedUser = user;
-//
-//     if (user == null) {
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _isSublineLoading = false;
-//         _sublineList = [];
-//         _selectedSubline = null;
-//         _sublineErrorMessage = "User information not found. Please login again.";
-//         _sublineController.clear();
-//       });
-//
-//       _showSnackBar("User information not found. Please login again.");
-//       return;
-//     }
-//
-//     if (!_isPranCompany) {
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _isSublineLoading = false;
-//         _sublineList = [];
-//         _selectedSubline = null;
-//         _sublineErrorMessage = null;
-//         _sublineController.clear();
-//       });
-//       return;
-//     }
-//
-//     final UserOrg? selectedOrganization =
-//         context.read<VariableStateHandlerCubit<UserOrg>>().state;
-//
-//     final String selectedOrganizationCode =
-//     (organizationCode ??
-//         selectedOrganization?.organizationCode?.toString() ??
-//         '')
-//         .trim()
-//         .toUpperCase();
-//
-//     if (selectedOrganizationCode.isEmpty) {
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _isSublineLoading = false;
-//         _sublineList = [];
-//         _selectedSubline = null;
-//         _sublineErrorMessage =
-//         "Please select organization first to load subline.";
-//         _sublineController.clear();
-//       });
-//
-//       _showSnackBar("Please select organization first to load subline.");
-//       return;
-//     }
-//
-//     if (!mounted) return;
-//
-//     setState(() {
-//       _isSublineLoading = true;
-//       _sublineErrorMessage = null;
-//       _sublineList = [];
-//       _selectedSubline = null;
-//       _sublineController.clear();
-//     });
-//
-//     try {
-//       final Uri url = _u(
-//         '/ords/rpro/opm/batch/firm_plan_order_get_data',
-//         query: {
-//           'p_user_name': user.userId.toString(),
-//           'P_ORGANIZATION_CODE': selectedOrganizationCode,
-//         },
-//       );
-//
-//       final http.Response response = await http.delete(
-//         url,
-//         headers: const {
-//           'Accept': 'application/json',
-//         },
-//       );
-//
-//       if (response.statusCode != 200) {
-//         throw Exception("Server error: ${response.statusCode}");
-//       }
-//
-//       final dynamic decoded = jsonDecode(response.body);
-//
-//       if (decoded is! Map<String, dynamic>) {
-//         throw Exception("Invalid subline response.");
-//       }
-//
-//       final SublineResponse sublineResponse = SublineResponse.fromJson(decoded);
-//
-//       if (sublineResponse.statusCode != 200) {
-//         throw Exception(
-//           sublineResponse.message.isNotEmpty
-//               ? sublineResponse.message
-//               : "Failed to load subline list.",
-//         );
-//       }
-//
-//       if (sublineResponse.sublineList.isEmpty) {
-//         throw Exception("No subline data found from API.");
-//       }
-//
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _sublineList = sublineResponse.sublineList;
-//         _selectedSubline = null;
-//         _sublineController.clear();
-//         _sublineErrorMessage = null;
-//       });
-//     } catch (e) {
-//       if (!mounted) return;
-//
-//       setState(() {
-//         _sublineErrorMessage = e.toString().replaceFirst("Exception: ", "");
-//       });
-//
-//       _showSnackBar(_sublineErrorMessage ?? "Subline load failed.");
-//     } finally {
-//       if (mounted) {
-//         setState(() {
-//           _isSublineLoading = false;
-//         });
-//       }
 //     }
 //   }
 //
@@ -788,23 +457,12 @@
 //     (_selectedShift?.categoryName ?? _shiftController.text).trim();
 //     final String hr = _hrController.text.trim();
 //
-//     final bool isPranCompany = _isPranCompany;
-//
-//     // Subline is optional. Send its SLNO only when the user selects one.
-//     // final String sublineSlno = isPranCompany
-//     //     ? (_selectedSubline?.slnoText ?? '').trim()
-//     //     : '';
-//
 //     final Map<String, dynamic> queryParams = {
 //       'p_hr': hr,
 //       'P_ITEM_CODE': itemCode,
 //       'P_ORG_CODE': orgCode,
 //       'p_shift': shift,
 //     };
-//
-//     // if (isPranCompany && sublineSlno.isNotEmpty) {
-//     //   queryParams['p_subline'] = sublineSlno;
-//     // }
 //
 //     if (!mounted) return;
 //
@@ -857,11 +515,11 @@
 //       if (!mounted) return;
 //
 //       setState(() {
-//         _recipeSuccessMessage = recipeResponse.message;
+//         _recipeSuccessMessage = "Recipe data loaded successfully.";
 //         _recipeList = recipeResponse.recipeList;
 //       });
 //
-//       _showSnackBar(recipeResponse.message);
+//       _showSnackBar("Recipe data loaded successfully.");
 //     } catch (e) {
 //       if (!mounted) return;
 //
@@ -947,25 +605,21 @@
 //
 //   String _buildFpoSuccessMessageForUi({
 //     required String apiMessage,
-//     required bool isPranCompany,
+//     required String createdBatchNo,
 //     required String orgCode,
 //     required String productNo,
 //     required String recipeVersion,
-//     required String pranJobNo,
 //   }) {
 //     final String safeMessage = apiMessage.trim().isNotEmpty
 //         ? apiMessage.trim()
 //         : "Batch created successfully.";
 //
-//     if (!isPranCompany) {
-//       return safeMessage;
-//     }
-//
-//     final String batchNo = _readValueFromApiMessage(safeMessage, "Batch No");
+//     final String batchNo = createdBatchNo.trim().isNotEmpty
+//         ? createdBatchNo.trim()
+//         : _readValueFromApiMessage(safeMessage, "Batch No");
 //     final String org = _readValueFromApiMessage(safeMessage, "Org");
 //     final String product = _readValueFromApiMessage(safeMessage, "Product");
 //     final String version = _readValueFromApiMessage(safeMessage, "Version");
-//     final String apiSublineNo = _readValueFromApiMessage(safeMessage, "Subline");
 //     final String apiJobNo = _readValueFromApiMessage(safeMessage, "Job Order No");
 //
 //     final List<String> lines = [
@@ -991,14 +645,8 @@
 //       lines.add("Version: $displayVersion");
 //     }
 //
-//     // PRAN-er khetre API message-er "Subline" value-i user-er Job No hisebe show korte hobe.
-//     // Example: Subline: 10106260332, Job Order No: 320 => UI te Job No: 10106260332
-//     final String displayJobNo = apiSublineNo.trim().isNotEmpty
-//         ? apiSublineNo.trim()
-//         : (pranJobNo.trim().isNotEmpty ? pranJobNo.trim() : apiJobNo);
-//
-//     if (displayJobNo.trim().isNotEmpty) {
-//       lines.add("Job No: $displayJobNo");
+//     if (apiJobNo.trim().isNotEmpty) {
+//       lines.add("Job No: $apiJobNo");
 //     }
 //
 //     return lines.join("\n");
@@ -1078,12 +726,6 @@
 //         ? recipe.pHr.trim()
 //         : _hrController.text.trim();
 //
-//     // Optional subline: pass the selected SLNO, otherwise pass "null".
-//     // Do not use a server-populated recipe.pSubline as an implicit selection.
-//     final String subline = _isPranCompany
-//         ? (_selectedSubline?.slnoText ?? '').trim()
-//         : '';
-//
 //     if (shift.isEmpty) {
 //       _showSnackBar("Shift not found.");
 //       return;
@@ -1093,14 +735,6 @@
 //       _showSnackBar("HR not found.");
 //       return;
 //     }
-//
-//     final bool isPranCompany = _isPranCompany;
-//
-//     // API te subline-er SLNO pathano hoy, but UI te actual subline number Job No hisebe show korte hobe.
-//     // Example: selected subline = 10106260332, SLNO = 320.
-//     final String pranJobDisplayNo = isPranCompany && subline.isNotEmpty
-//         ? (_selectedSubline?.displayName ?? '').trim()
-//         : '';
 //
 //     if (!mounted) return;
 //
@@ -1116,7 +750,6 @@
 //       batchUom: recipe.primaryUomCode,
 //       shift: shift,
 //       hr: hr,
-//       subline: isPranCompany && subline.isNotEmpty ? subline : "null",
 //     );
 //
 //     _isFpoConfirmDialogOpen = false;
@@ -1154,7 +787,6 @@
 //         'p_recipe_version': recipe.recipeVersion,
 //         'p_attribute10': shift,
 //         'p_attribute11': hr,
-//         'p_attribute21': isPranCompany && subline.isNotEmpty ? subline : 'null',
 //         'TYPE': 'GENERAL',
 //
 //       };
@@ -1222,11 +854,10 @@
 //
 //       final String successMessage = _buildFpoSuccessMessageForUi(
 //         apiMessage: apiSuccessMessage,
-//         isPranCompany: isPranCompany,
+//         createdBatchNo: createdBatchNo,
 //         orgCode: recipe.organizationCode,
 //         productNo: recipe.itemCode,
 //         recipeVersion: recipe.recipeVersion,
-//         pranJobNo: pranJobDisplayNo,
 //       );
 //
 //       if (!mounted) return;
@@ -1294,7 +925,6 @@
 //     required String batchUom,
 //     required String shift,
 //     required String hr,
-//     required String subline,
 //   }) async {
 //     if (!mounted) return false;
 //
@@ -1454,42 +1084,17 @@
 //     );
 //   }
 //
-//   // Clearing subline must also invalidate recipes generated with the old value.
-//   void _clearSelectedSubline() {
-//     if (!mounted || _selectedSubline == null) return;
-//
-//     setState(() {
-//       _selectedSubline = null;
-//       _sublineController.clear();
-//       _recipeList = [];
-//       _recipeErrorMessage = null;
-//       _recipeSuccessMessage = null;
-//       _fpoCreateSuccessMessage = null;
-//       _fpoCreateErrorMessage = null;
-//     });
-//   }
-//
-//   void _clearDependentResults({bool clearSubline = false}) {
+//   void _clearDependentResults() {
 //     setState(() {
 //       _recipeList = [];
 //       _recipeErrorMessage = null;
 //       _recipeSuccessMessage = null;
 //       _fpoCreateSuccessMessage = null;
 //       _fpoCreateErrorMessage = null;
-//
-//       if (clearSubline) {
-//         _sublineList = [];
-//         _selectedSubline = null;
-//         _sublineErrorMessage = null;
-//         _sublineController.clear();
-//       }
 //     });
 //   }
 //
 //   Widget _manualProductionFields() {
-//     final UserOrg? selectedOrganization =
-//         context.watch<VariableStateHandlerCubit<UserOrg>>().state;
-//
 //     return Card(
 //       elevation: 2,
 //       margin: EdgeInsets.zero,
@@ -1667,31 +1272,6 @@
 //                 return null;
 //               },
 //             ),
-//
-//             if (_isPranCompany && selectedOrganization != null) ...[
-//               const SizedBox(height: 8),
-//               Align(
-//                 alignment: Alignment.centerRight,
-//                 child: TextButton.icon(
-//                   onPressed: _isSublineLoading
-//                       ? null
-//                       : () => _getSublineList(
-//                     organizationCode:
-//                     selectedOrganization.organizationCode
-//                         ?.toString() ??
-//                         '',
-//                   ),
-//                   icon: _isSublineLoading
-//                       ? const SizedBox(
-//                     height: 16,
-//                     width: 16,
-//                     child: CircularProgressIndicator(strokeWidth: 2),
-//                   )
-//                       : const Icon(Icons.refresh),
-//                   label: const Text("Reload Subline"),
-//                 ),
-//               ),
-//             ],
 //           ],
 //         ),
 //       ),
@@ -1807,152 +1387,6 @@
 //     );
 //   }
 //
-//   Widget _sublineDropdownField() {
-//     if (!_isPranCompany) {
-//       return const SizedBox.shrink();
-//     }
-//
-//     final SublineItem? currentValue =
-//     _selectedSubline != null && _sublineList.contains(_selectedSubline)
-//         ? _selectedSubline
-//         : null;
-//
-//     return Column(
-//       crossAxisAlignment: CrossAxisAlignment.start,
-//       children: [
-//         DropdownButtonFormField<SublineItem>(
-//           // Reset FormField state when selection is cleared programmatically.
-//           key: ValueKey<String>(_selectedSubline?.slnoText ?? 'no-subline'),
-//           value: currentValue,
-//           isExpanded: true,
-//           menuMaxHeight: 320,
-//           decoration: _inputDecoration(
-//             label: "Subline (Optional)",
-//             hintText: _isSublineLoading
-//                 ? "Loading subline..."
-//                 : _sublineList.isEmpty
-//                 ? "No subline available (optional)"
-//                 : "Select Subline (optional)",
-//           ).copyWith(
-//             suffixIcon: _isSublineLoading
-//                 ? const Padding(
-//               padding: EdgeInsets.all(12),
-//               child: SizedBox(
-//                 height: 18,
-//                 width: 18,
-//                 child: CircularProgressIndicator(strokeWidth: 2),
-//               ),
-//             )
-//                 : Row(
-//               mainAxisSize: MainAxisSize.min,
-//               children: [
-//                 if (_selectedSubline != null)
-//                   IconButton(
-//                     tooltip: "Clear Subline",
-//                     onPressed: _clearSelectedSubline,
-//                     icon: const Icon(Icons.clear),
-//                   ),
-//                 IconButton(
-//                   tooltip: "Reload Subline",
-//                   onPressed: () => _getSublineList(),
-//                   icon: const Icon(Icons.refresh),
-//                 ),
-//               ],
-//             ),
-//           ),
-//           selectedItemBuilder: (BuildContext context) {
-//             return _sublineList.map((SublineItem item) {
-//               return Align(
-//                 alignment: Alignment.centerLeft,
-//                 child: Text(
-//                   item.selectedText,
-//                   overflow: TextOverflow.ellipsis,
-//                   maxLines: 1,
-//                   style: const TextStyle(
-//                     fontSize: 13,
-//                     fontWeight: FontWeight.w600,
-//                   ),
-//                 ),
-//               );
-//             }).toList();
-//           },
-//           items: _sublineList.map((SublineItem item) {
-//             return DropdownMenuItem<SublineItem>(
-//               value: item,
-//               child: Padding(
-//                 padding: const EdgeInsets.symmetric(vertical: 6),
-//                 child: Column(
-//                   crossAxisAlignment: CrossAxisAlignment.start,
-//                   mainAxisSize: MainAxisSize.min,
-//                   children: [
-//                     Text(
-//                       item.selectedText,
-//                       overflow: TextOverflow.ellipsis,
-//                       maxLines: 1,
-//                       style: const TextStyle(
-//                         fontSize: 13,
-//                         fontWeight: FontWeight.w600,
-//                       ),
-//                     ),
-//                     if (item.detailsText.isNotEmpty) ...[
-//                       const SizedBox(height: 2),
-//                       Text(
-//                         item.detailsText,
-//                         overflow: TextOverflow.ellipsis,
-//                         maxLines: 1,
-//                         style: const TextStyle(
-//                           fontSize: 11,
-//                           color: Colors.blueGrey,
-//                         ),
-//                       ),
-//                     ],
-//                   ],
-//                 ),
-//               ),
-//             );
-//           }).toList(),
-//           onChanged: _isSublineLoading || _sublineList.isEmpty
-//               ? null
-//               : (SublineItem? value) {
-//             setState(() {
-//               _selectedSubline = value;
-//               // Controller-e selected subline er SLNO store hobe.
-//               _sublineController.text = value?.slnoText ?? "";
-//
-//               _recipeList = [];
-//               _recipeErrorMessage = null;
-//               _recipeSuccessMessage = null;
-//               _fpoCreateSuccessMessage = null;
-//               _fpoCreateErrorMessage = null;
-//             });
-//           },
-//           // No required-field validation: leaving Subline empty is valid.
-//           validator: (_) => null,
-//         ),
-//         if (_sublineErrorMessage != null) ...[
-//           const SizedBox(height: 8),
-//           Container(
-//             width: double.infinity,
-//             padding: const EdgeInsets.all(10),
-//             decoration: BoxDecoration(
-//               color: Colors.red.shade50,
-//               border: Border.all(color: Colors.red.shade200),
-//               borderRadius: BorderRadius.circular(8),
-//             ),
-//             child: Text(
-//               _sublineErrorMessage!,
-//               style: const TextStyle(
-//                 color: Colors.red,
-//                 fontWeight: FontWeight.w500,
-//                 fontSize: 12,
-//               ),
-//             ),
-//           ),
-//         ],
-//       ],
-//     );
-//   }
-//
 //   Widget _recipeInputDetails() {
 //     return Card(
 //       elevation: 2,
@@ -1976,9 +1410,7 @@
 //                   child: TextFormField(
 //                     controller: _hrController,
 //                     keyboardType: TextInputType.number,
-//                     textInputAction: _isPranCompany
-//                         ? TextInputAction.next
-//                         : TextInputAction.done,
+//                     textInputAction: TextInputAction.done,
 //                     decoration: _inputDecoration(
 //                       label: "HR",
 //                       hintText: "2",
@@ -1994,10 +1426,6 @@
 //                 ),
 //               ],
 //             ),
-//             // if (_isPranCompany) ...[
-//             //   const SizedBox(height: 12),
-//             //   _sublineDropdownField(),
-//             // ],
 //             const SizedBox(height: 14),
 //             SizedBox(
 //               height: 48,
@@ -2227,7 +1655,6 @@
 
 
 
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -2334,6 +1761,11 @@ class _OpmC51Body extends StatefulWidget {
 class _OpmC51BodyState extends State<_OpmC51Body> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
+  // Keep only the last organization for each user/company in this app session.
+  static final Map<String, int> _lastOrganizationIds = <String, int>{};
+  String? _organizationCacheKey;
+  int _itemRequestId = 0;
+
   final TextEditingController _quantityController = TextEditingController();
 
   final TextEditingController _shiftController = TextEditingController();
@@ -2382,8 +1814,16 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     loggedUser =
         context.read<LoggedUserInfoCubit>().state.userInfoModel;
 
+    final userId = loggedUser?.userId;
+    if (userId != null) {
+      _organizationCacheKey = '$_baseUrl|$userId';
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+
+      // BlocListener does not receive an already-loaded initial state.
+      _restoreOrganization(context.read<UserOrgBloc>().state);
 
       // Company login user model theke na, CompanySelectScreen-e
       // select kore local database-e save kora CompanyModel theke load hobe.
@@ -2544,10 +1984,13 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
   }
 
   Future<void> _loadItemsForOrganization(int organizationId) async {
+    if (!mounted) return;
+    final int requestId = ++_itemRequestId;
     if (organizationId <= 0) {
       setState(() {
         _itemList = [];
         _selectedItem = null;
+        _isItemLoading = false;
         _itemErrorMessage = 'Invalid organization ID.';
       });
       return;
@@ -2603,7 +2046,7 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
           .where((item) => item.itemCode.isNotEmpty)
           .toList();
 
-      if (!mounted) return;
+      if (!mounted || requestId != _itemRequestId) return;
       setState(() {
         _itemList = items;
         if (items.isEmpty) {
@@ -2611,33 +2054,49 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         }
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _itemRequestId) return;
       setState(() {
         _itemErrorMessage = e.toString().replaceFirst('Exception: ', '');
       });
     } finally {
-      if (mounted) setState(() => _isItemLoading = false);
+      if (mounted && requestId == _itemRequestId) {
+        setState(() => _isItemLoading = false);
+      }
+    }
+  }
+
+  void _restoreOrganization(UserOrgState state) {
+    if (!mounted || state is! UserOrgSuccess) return;
+
+    final key = _organizationCacheKey;
+    if (key == null) return;
+    final savedId = _lastOrganizationIds[key];
+    if (savedId == null) return;
+
+    final cubit = context.read<VariableStateHandlerCubit<UserOrg>>();
+    if (cubit.state != null) return;
+
+    // Restore only an organization present in the current user's list.
+    for (final org in state.userOrg) {
+      if (org.organizationId == savedId) {
+        _onOrganizationChanged(org);
+        return;
+      }
     }
   }
 
   Future<void> _onOrganizationChanged(UserOrg? value) async {
-    if (value == null) return;
+    if (!mounted || value == null) return;
 
-    context
-        .read<VariableStateHandlerCubit<UserOrg>>()
-        .update(value);
-
-    await _loadItemsForOrganization(value.organizationId ?? 0);
-
-    if (mounted) {
-      setState(() {
-        _recipeList = [];
-        _recipeErrorMessage = null;
-        _recipeSuccessMessage = null;
-        _fpoCreateSuccessMessage = null;
-        _fpoCreateErrorMessage = null;
-      });
+    final key = _organizationCacheKey;
+    final orgId = value.organizationId;
+    if (key != null && orgId != null && orgId > 0) {
+      _lastOrganizationIds[key] = orgId;
     }
+
+    context.read<VariableStateHandlerCubit<UserOrg>>().update(value);
+    _clearDependentResults();
+    await _loadItemsForOrganization(orgId ?? 0);
   }
 
   Future<void> _submitRecipeData() async {
@@ -3324,6 +2783,9 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
   }
 
   Widget _manualProductionFields() {
+    final UserOrg? selectedOrganization =
+        context.watch<VariableStateHandlerCubit<UserOrg>>().state;
+
     return Card(
       elevation: 2,
       margin: EdgeInsets.zero,
@@ -3339,19 +2801,21 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 4),
-            const Text(
-              "Select organization and item, then enter batch quantity.",
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.blueGrey,
-              ),
-            ),
+            // const SizedBox(height: 4),
+            // const Text(
+            //   "Select organization and item, then enter batch quantity.",
+            //   style: TextStyle(
+            //     fontSize: 12,
+            //     color: Colors.blueGrey,
+            //   ),
+            // ),
             const SizedBox(height: 14),
 
-            BlocBuilder<UserOrgBloc, UserOrgState>(
+            BlocConsumer<UserOrgBloc, UserOrgState>(
+              listener: (context, state) => _restoreOrganization(state),
               builder: (context, state) {
                 return CustomDropdownSearch<UserOrg>(
+                  value: selectedOrganization,
                   hintText: "Select Org",
                   enabled: state is UserOrgSuccess
                       ? state.userOrg.isNotEmpty
