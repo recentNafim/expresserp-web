@@ -55,12 +55,31 @@ String _opmC49BaseUrl() {
 class _Opm49BatchProduct {
   final UserBatch row;
 
-  const _Opm49BatchProduct(this.row);
+  // Saved Byproduct lines use the same production form as Product lines.
+  final Map<String, dynamic>? byProductMaterial;
+  bool get isByProduct => byProductMaterial != null;
+
+  const _Opm49BatchProduct(this.row, {this.byProductMaterial});
 
   String get itemCode => row.itemCode?.trim() ?? '';
   String get itemDescription => row.itemName?.trim() ?? '';
-  int? get inventoryItemId => row.inventoryItemId;
-  int? get materialDetailId => row.materialDetailId;
+  int? _materialIdFor(List<String> keys) {
+    final material = byProductMaterial;
+    if (material == null) return null;
+    for (final entry in material.entries) {
+      final key = entry.key.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+      if (!keys.contains(key)) continue;
+      final value = entry.value;
+      final id = value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
+      if (id != null && id > 0) return id;
+    }
+    return null;
+  }
+
+  int? get inventoryItemId =>
+      _materialIdFor(const ['inventoryitemid']) ?? row.inventoryItemId;
+  int? get materialDetailId =>
+      _materialIdFor(const ['materialdetailid']) ?? row.materialDetailId;
   num get previouslyProducedQty => row.totalQty ?? 0;
   num get originalQty => row.originalQty ?? 0;
   String get shiftName => row.shiftName ?? '';
@@ -435,6 +454,18 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   late final TabController _materialTabController;
   int _materialTabIndex = 0;
   List<Map<String, dynamic>> _batchByProducts = [];
+  List<_Opm49BatchProduct> _batchByProductProductionRows = [];
+  List<_Opm49BatchProduct> get _allProductionRows => [
+    ..._batchProducts, ..._batchByProductProductionRows,
+  ];
+
+  // The current save event identifies a line by batch + item, not line type
+  // or material_detail_id. Do not submit an ambiguous repeated output item.
+  bool _hasAmbiguousOutputItem(_Opm49BatchProduct item) {
+    final matches = _allProductionRows.where((p) =>
+    p.inventoryItemId == item.inventoryItemId && p.row.batchId == item.row.batchId);
+    return matches.length > 1 && matches.any((p) => p.isByProduct);
+  }
   String? _batchByProductsError;
   bool _byProductMaterialLoaded = false;
   String _byProductQuery = '';
@@ -626,6 +657,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     final orgId = context.read<VariableStateHandlerCubit<UserOrg>>()
         .state?.organizationId;
     return '$orgId::${_normalizeHandoffBatch(_selectedPendingBatchNo)}::'
+        '${product.isByProduct ? 2 : 1}::'
         '${product.materialDetailId ?? 0}::${product.inventoryItemId ?? 0}';
   }
 
@@ -1500,9 +1532,13 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       _showMessage('Please select one Batch Product first.');
       return false;
     }
-    if (_isLoadingPendingProductDetails || !_batchProducts.any((p) =>
+    if (_isLoadingPendingProductDetails || !_allProductionRows.any((p) =>
         identical(p, product))) {
       _showMessage('Selected product is no longer available. Select a product again.');
+      return false;
+    }
+    if (_hasAmbiguousOutputItem(product)) {
+      _showMessage('Repeated output item: the Production API cannot distinguish these lines.');
       return false;
     }
     if (product.inventoryItemId == null || product.inventoryItemId! <= 0 ||
@@ -1546,7 +1582,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     final subInv = context.read<SubInvListBloc>().state.selectedValue!;
     final locator = context.read<LocatorListBloc>().state.selectedValue!;
     final code = subInv.secondaryInventory?.trim() ?? '';
-    if (code.isEmpty || locator.subinventoryCode != code ||
+    final orgId = context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId;
+    if ((subInv.inventoryItemId != null && subInv.inventoryItemId != product.inventoryItemId) ||
+        (subInv.organizationId != null && subInv.organizationId != orgId) ||
+        code.isEmpty || locator.subinventoryCode != code ||
         locator.secondaryLocator == null ||
         (locator.fullLocator ?? '').trim().isEmpty) {
       _showMessage('Please select a valid Sub Inventory and matching Locator.');
@@ -1588,7 +1627,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   bool _isConfirmedProductionPending(_Opm49BatchProduct product) {
     final key = _singleProductionKey(product);
     final entry = _productionEntries[key];
-    return !_isZeroPlanProduct(product) &&
+    return (!_isZeroPlanProduct(product) || product.isByProduct) &&
         !_submittedProductionProductKeys.contains(key) &&
         entry != null && _entryMatchesProduct(entry, product);
   }
@@ -1610,11 +1649,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       _showMessage('Load an Organization, Batch and all its Products first.');
       return;
     }
-    final snapshot = List<_Opm49BatchProduct>.from(_batchProducts);
-    final skipped = snapshot.where(_isZeroPlanProduct).toList();
+    if (!_byProductMaterialLoaded) {
+      _showMessage('Reload Byproduct details before submitting Production.');
+      return;
+    }
+    final snapshot = List<_Opm49BatchProduct>.from(_allProductionRows);
+    final skipped = snapshot.where(_isUnconfirmedZeroPlanOutput).toList();
     final pending = snapshot.where(_isConfirmedProductionPending).toList();
     if (pending.isEmpty) {
-      _showMessage('Confirm at least one Product with Sub Inventory and Locator.');
+      _showMessage('Confirm at least one Product or Byproduct with Sub Inventory and Locator.');
       return;
     }
     // Validate only confirmed, unsent products. Unconfirmed rows are ignored.
@@ -1625,7 +1668,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       final good = num.tryParse(entry.goodQty);
       final bad = _parseOptionalBadQty(entry.badQty);
       final total = num.tryParse(entry.totalQty);
-      if (entry.inventoryItemId <= 0 || entry.batchId <= 0 ||
+      if (_hasAmbiguousOutputItem(product) ||
+          entry.inventoryItemId <= 0 || entry.batchId <= 0 ||
           good == null || !good.isFinite || good <= 0 ||
           bad == null || !bad.isFinite || bad < 0 ||
           total == null || !total.isFinite || total <= 0 ||
@@ -1672,7 +1716,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Submit All Productions?'),
-        content: Text('${pending.length} product(s) will be sent to the '
+        content: Text('${pending.length} Product/Byproduct line(s) will be sent to the '
             'existing Production API. Each product has its own Sub Inventory '
             'and Locator. Already-submitted products will be skipped. '
             '$unconfirmedCount unconfirmed product(s) will not be sent. '
@@ -1692,9 +1736,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         _selectedPendingBatchNo != batchNo ||
         context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId !=
             org?.organizationId ||
-        _batchProducts.length != snapshot.length ||
-        !snapshot.every((p) => _batchProducts.contains(p) &&
-            _isZeroPlanProduct(p) == skipped.contains(p)) ||
+        !_byProductMaterialLoaded ||
+        _allProductionRows.length != snapshot.length ||
+        !snapshot.every((p) => _allProductionRows.contains(p) &&
+            _isUnconfirmedZeroPlanOutput(p) == skipped.contains(p)) ||
         !pending.every((p) => _isConfirmedProductionPending(p) &&
             identical(_productionEntries[_singleProductionKey(p)],
                 entries[_singleProductionKey(p)]))) {
@@ -1826,7 +1871,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       ScaffoldMessenger.of(context).showSnackBar(
         CustomSnackBar.successSnackber(
             message: '$newlySaved confirmed product(s) submitted successfully. '
-                'All required products are now submitted.'
+                'All required Products and Byproducts are now submitted.'
                 '${skipped.isEmpty ? '' : ' ${skipped.length} zero-plan product(s) skipped.'}'),
       );
       // Preserve existing post-Save Batch Complete navigation.
@@ -1957,6 +2002,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       _batchProductMaterialDetails = <String, Map<String, dynamic>>{};
       _batchIngredientsCache = null;
       _batchByProducts = [];
+      _batchByProductProductionRows = [];
       _batchByProductsError = null;
       _byProductMaterialLoaded = false;
       _materialBatchStatus = null;
@@ -1984,10 +2030,12 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       _batchProductMaterialDetails = <String, Map<String, dynamic>>{};
       _batchIngredientsCache = null;
       _batchByProducts = [];
+      _batchByProductProductionRows = [];
       _batchByProductsError = null;
       _byProductMaterialLoaded = false;
       _materialBatchStatus = null;
-      _selectedBatchProduct = preserve && previousItemId != null
+      _selectedBatchProduct = preserve && previousItemId != null &&
+          _selectedBatchProduct?.isByProduct != true
           ? (rows.where((item) => item.inventoryItemId == previousItemId).isNotEmpty
           ? rows.firstWhere((item) => item.inventoryItemId == previousItemId)
           : null)
@@ -2093,8 +2141,54 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
               _normalizeHandoffBatch(batchNo)) {
         return;
       }
+      final selectedBatch = context.read<VariableStateHandlerCubit<UserBatch>>().state;
+      final selectedBatchId = selectedBatch?.batchId;
+      final returnedBatchId = _productionInt(Map<String, dynamic>.from(decoded),
+          const ['batch_id', 'batchId', 'batch_header_id']);
+      if (selectedBatchId == null || selectedBatchId <= 0 ||
+          (returnedBatchId != null && returnedBatchId != selectedBatchId)) {
+        throw const FormatException('MATERIAL batch ID does not match selected batch.');
+      }
+      final byProductProductionRows = <_Opm49BatchProduct>[];
+      final seenByProductIds = <int>{};
+      for (final row in byProductRows) {
+        final itemId = _byProductItemId(row);
+        final materialId = _productionInt(row, const ['material_detail_id', 'materialDetailId']);
+        final rowBatchId = _productionInt(row, const ['batch_id', 'batchId']);
+        if (itemId == null || itemId <= 0 || materialId == null || materialId <= 0 ||
+            (rowBatchId != null && rowBatchId != selectedBatchId)) {
+          throw const FormatException('Byproduct has invalid production identifiers.');
+        }
+        if (!seenByProductIds.add(materialId)) continue;
+        final plan = _productionNumber(row, const ['WIP_PLAN_QTY', 'plan_qty', 'ORIGINAL_QTY']);
+        final actual = _productionNumber(row, const ['actual_qty', 'TOTAL_QTY']);
+        byProductProductionRows.add(_Opm49BatchProduct(UserBatch.fromMap(<String, dynamic>{
+          'batch_id': selectedBatchId,
+          'material_detail_id': materialId,
+          'inventory_item_id': itemId,
+          'BATCH_NO': batchNo,
+          'ORGANIZATION_CODE': selectedBatch?.organizationCode,
+          'ITEM_CODE': _productionString(row, const ['item_code', 'itemCode', 'segment1']),
+          'ITEM_NAME': _productionString(row, const ['item_description', 'item_name', 'itemName', 'description']),
+          'ORIGINAL_QTY': plan,
+          'TOTAL_QTY': actual,
+          'TOTAL_PQTY': plan != null && actual != null ? plan - actual : null,
+          'SHIFT_NAME': selectedBatch?.shiftName,
+        }), byProductMaterial: row));
+      }
       setState(() {
         _batchProductMaterialDetails = details;
+        _batchByProductProductionRows = List<_Opm49BatchProduct>.unmodifiable(byProductProductionRows);
+        final previous = _selectedBatchProduct;
+        if (previous != null && previous.isByProduct) {
+          _selectedBatchProduct = null;
+          for (final item in _batchByProductProductionRows) {
+            if (_singleProductionKey(item) == _singleProductionKey(previous)) {
+              _selectedBatchProduct = item;
+              break;
+            }
+          }
+        }
         _batchByProducts = List<Map<String, dynamic>>.unmodifiable(byProductRows);
         _batchByProductsError = null;
         _byProductMaterialLoaded = true;
@@ -2966,6 +3060,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   }
 
   Map<String, dynamic>? _materialDetailsFor(_Opm49BatchProduct item) {
+    if (item.isByProduct) return item.byProductMaterial;
     final materialId = item.materialDetailId;
     if (materialId != null && materialId > 0) {
       final match = _batchProductMaterialDetails['m:$materialId'];
@@ -2996,6 +3091,13 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
 
   bool _isZeroPlanProduct(_Opm49BatchProduct product) =>
       _batchProductPlanQty(product) == 0;
+
+  // Zero-plan Byproducts can still be produced if explicitly confirmed.
+  // They remain optional; ordinary zero-plan Products keep the old rule.
+  bool _isUnconfirmedZeroPlanOutput(_Opm49BatchProduct product) =>
+      _isZeroPlanProduct(product) &&
+          !_isConfirmedProductionPending(product) &&
+          !_submittedProductionProductKeys.contains(_singleProductionKey(product));
 
   num _suggestedProductionGoodQty(_Opm49BatchProduct product) {
     final plan = _batchProductPlanQty(product);
@@ -3771,7 +3873,13 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   void _selectAndOpenProductionSheet(_Opm49BatchProduct product) {
     if (_isSavingProduction || _savingBatchProductChanges ||
         _loadingBatchProductMaterialDetails) return;
-    if (_isZeroPlanProduct(product)) {
+    // Byproducts can open the form for inspection even for ambiguous IDs.
+    // Confirmation and submission still reject ambiguous output lines.
+    if (!product.isByProduct && _hasAmbiguousOutputItem(product)) {
+      _showMessage('Repeated output item: the Production API cannot distinguish these lines.');
+      return;
+    }
+    if (!product.isByProduct && _isZeroPlanProduct(product)) {
       _showMessage('Plan Qty is zero. Production, Sub Inventory and Locator are not required.');
       return;
     }
@@ -3865,8 +3973,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        const Text('New Production',
-                                          style: TextStyle(
+                                        Text(product.isByProduct ? 'New Byproduct Production' : 'New Production',
+                                          style: const TextStyle(
                                             color: _uiNavy,
                                             fontWeight: FontWeight.w800,
                                             fontSize: 19,
@@ -4213,11 +4321,14 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   // The only OPM-C-49-specific parts are product selection and data bindings.
   Widget _buildProductSelectionCard(_Opm49BatchProduct item) {
     final details = _materialDetailsFor(item);
-    final uom = _materialDetailField(details, 'uom')?.toString();
+    final uom = item.isByProduct ? _byProductUom(item.byProductMaterial!) :
+    _materialDetailField(details, 'uom')?.toString();
     final stockUom =
         _materialDetailField(details, 'primary_uom')?.toString() ?? uom;
     final num? planQty = _batchProductPlanQty(item);
     final bool zeroPlan = _isZeroPlanProduct(item);
+    final bool blockedZeroPlan = zeroPlan && !item.isByProduct;
+    final bool ambiguousOutput = _hasAmbiguousOutputItem(item);
     final num actualQty = _materialDetailNumber(details, 'actual_qty') ??
         item.previouslyProducedQty;
     // Display-only: current stock does not affect editing or production.
@@ -4227,14 +4338,24 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         ? null : _productionInt(details,
         const ['material_detail_id', 'materialDetailId']));
     final staged = effectiveDetailId == null
-        ? null : _pendingEditedBatchProducts[effectiveDetailId];
+        ? null : item.isByProduct
+        ? (_pendingEditedBatchByProducts.containsKey(effectiveDetailId)
+        ? <String, num>{'plan_qty': _pendingEditedBatchByProducts[effectiveDetailId]!} : null)
+        : _pendingEditedBatchProducts[effectiveDetailId];
     final shownAllocation = staged?['cost_alloc'] ?? allocation;
-    final bool isSelected = identical(_selectedBatchProduct, item);
+    // Resolve the nullable map lookup separately from the ternary expression.
+    final num? stagedPlanQty = staged?['plan_qty'];
+    final num? shownPlanQty = item.isByProduct
+        ? (stagedPlanQty ?? planQty)
+        : planQty;
+    final bool isSelected = _selectedBatchProduct != null &&
+        _singleProductionKey(_selectedBatchProduct!) == _singleProductionKey(item);
     final key = _singleProductionKey(item);
     final stagedProduction = _productionEntries[key];
     final wasSubmitted = _submittedProductionProductKeys.contains(key);
 
     return Padding(
+      key: ValueKey<String>('production:$key'),
       padding: const EdgeInsets.only(bottom: 10),
       child: Card(
         margin: EdgeInsets.zero,
@@ -4250,7 +4371,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: (_isSavingProduction || _savingBatchProductChanges ||
-              _loadingBatchProductMaterialDetails || zeroPlan || wasSubmitted)
+              _loadingBatchProductMaterialDetails || blockedZeroPlan || wasSubmitted)
               ? null : () => _selectAndOpenProductionSheet(item),
           child: Padding(
             padding: const EdgeInsets.all(13),
@@ -4285,13 +4406,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                               const SizedBox(height: 4),
                               Text(
                                 wasSubmitted ? 'Submitted' :
-                                zeroPlan ? 'Not required · Plan Qty 0' :
                                 stagedProduction != null
                                     ? 'Ready · ${stagedProduction.subInventoryCode} / '
                                     '${stagedProduction.locatorName}'
-                                    : staged != null ? 'Pending Edit' : 'Selected',
+                                    : staged != null ? 'Pending Edit'
+                                    : blockedZeroPlan ? 'Not required · Plan Qty 0'
+                                    : zeroPlan ? 'Optional production · Plan Qty 0'
+                                    : 'Selected',
                                 style: TextStyle(
-                                  color: zeroPlan ? _uiMuted :
+                                  color: blockedZeroPlan ? _uiMuted :
                                   wasSubmitted || stagedProduction != null
                                       ? _uiTeal : _uiBlue,
                                   fontSize: 11,
@@ -4299,13 +4422,24 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                                 ),
                               ),
                             ],
+                            if (ambiguousOutput)
+                              const Text(
+                                'Repeated item ID: submission requires a unique output line.',
+                                style: TextStyle(fontSize: 11, color: Color(0xFFB65B15)),
+                              ),
                           ],
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Edit Product Qty & Cost Allocation',
+                        tooltip: item.isByProduct ? 'Edit Byproduct' : 'Edit Product Qty & Cost Allocation',
                         onPressed: _canModifyBatchProducts
-                            ? () => _editExistingBatchProduct(item) : null,
+                            ? () {
+                          if (item.isByProduct) {
+                            _editExistingBatchByProduct(item.byProductMaterial!);
+                          } else {
+                            _editExistingBatchProduct(item);
+                          }
+                        } : null,
                         icon: const Icon(Icons.edit_outlined, color: _uiBlue),
                       ),
                       // Icon(isSelected ? Icons.check_circle_rounded :
@@ -4323,7 +4457,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                     Expanded(
                       child: _productSelectionMetric(
                         title: 'Plan Qty',
-                        value: _displayProductQuantity(planQty, uom),
+                        value: _displayProductQuantity(shownPlanQty, uom),
                         icon: Icons.assignment_outlined,
                       ),
                     ),
@@ -4348,8 +4482,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                         icon: Icons.inventory_outlined,
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                    if (!item.isByProduct) const SizedBox(width: 10),
+                    if (!item.isByProduct) Expanded(
                       child: _productSelectionMetric(
                         title: 'Cost Allocation',
                         value: _displayProductNumber(
@@ -4384,7 +4518,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         ? allocation : null;
   }
 
-  // Byproducts are material lines, never normal production submission rows.
+  // Saved Byproducts can be selected for production; pending additions must be saved first.
   bool _isByProductRow(Map<String, dynamic> row) {
     final type = _productionString(row, const ['line_type', 'lineType'])
         ?.trim().toUpperCase();
@@ -4494,34 +4628,25 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         else if (_batchByProductsError != null || !_byProductMaterialLoaded) ...[
           Text(_batchByProductsError ?? 'Byproduct details have not loaded.'),
           TextButton.icon(icon: const Icon(Icons.refresh), label: const Text('Reload Byproduct'),
-              onPressed: orgId == null || batchNo == null || !_canModifyBatchProducts ? null :
+              onPressed: orgId == null || batchNo == null || _isSavingProduction ||
+                  _savingBatchProductChanges ? null :
                   () => _loadBatchProductMaterialDetails(organizationId: orgId, batchNo: batchNo)),
         ] else if (rows.isEmpty)
           Padding(padding: const EdgeInsets.all(12), child: Text(
               term.isEmpty ? 'No Byproduct found in this batch.' : 'No matching Byproduct.'))
-        else for (final row in rows) _buildByProductCard(row, canEdit: canEdit),
+        else for (final row in rows) _buildByProductCard(row),
       ],
     );
   }
 
-  Widget _buildByProductCard(Map<String, dynamic> row, {required bool canEdit}) {
-    final id = _productionInt(row, const ['material_detail_id', 'materialDetailId']);
-    final pending = _pendingEditedBatchByProducts[id];
-    final qty = pending ?? _productionNumber(row, const ['WIP_PLAN_QTY', 'plan_qty', 'ORIGINAL_QTY']);
-    final uom = _byProductUom(row);
-    return Card(margin: const EdgeInsets.only(bottom: 8), child: Padding(
-      padding: const EdgeInsets.all(12), child: Row(children: [
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_byProductLabel(row), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text('Plan Qty: ${_displayProductQuantity(qty, uom)}'),
-        Text('UOM: ${uom.isEmpty ? "-" : uom}'),
-        if (pending != null) const Text('Pending Save', style: TextStyle(color: _uiBlue, fontSize: 12)),
-      ])),
-      IconButton(tooltip: 'Edit Byproduct', icon: const Icon(Icons.edit_outlined, color: _uiBlue),
-          onPressed: canEdit && id != null && id > 0 ? () => _editExistingBatchByProduct(row) : null),
-    ]),
-    ));
+  Widget _buildByProductCard(Map<String, dynamic> row) {
+    for (final item in _batchByProductProductionRows) {
+      if (identical(item.byProductMaterial, row)) {
+        return _buildProductSelectionCard(item);
+      }
+    }
+    return ListTile(title: Text(_byProductLabel(row)),
+        subtitle: const Text('Production details unavailable. Reload Byproduct.'));
   }
 
   // The page already owns its vertical scroll; avoid an unbounded TabBarView.
@@ -4600,6 +4725,71 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
             _buildBatchProductList()
           else
             _buildByProductList(),
+          if (_batchProducts.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            if (_materialTabIndex == 0 && !_byProductMaterialLoaded &&
+                !_loadingBatchProductMaterialDetails)
+              Builder(builder: (context) {
+                final orgId = context.read<VariableStateHandlerCubit<UserOrg>>()
+                    .state?.organizationId;
+                final batchNo = _selectedPendingBatchNo;
+                return TextButton.icon(
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reload Byproduct details before submitting'),
+                  onPressed: orgId == null || batchNo == null || _isSavingProduction ||
+                      _savingBatchProductChanges ? null : () =>
+                      _loadBatchProductMaterialDetails(organizationId: orgId, batchNo: batchNo),
+                );
+              }),
+            Builder(builder: (context) {
+              final requiredProducts = _allProductionRows.where((product) =>
+              !_isUnconfirmedZeroPlanOutput(product)).toList();
+              final skippedCount = _allProductionRows.length - requiredProducts.length;
+              final confirmedCount = requiredProducts
+                  .where(_isConfirmedProductionPending).length;
+              final submittedCount = requiredProducts.where((product) =>
+                  _submittedProductionProductKeys.contains(_singleProductionKey(product))).length;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Confirmed: $confirmedCount · Submitted: $submittedCount / ${requiredProducts.length}',
+                      style: const TextStyle(fontSize: 12,
+                          fontWeight: FontWeight.w700, color: _uiNavy)),
+                  if (skippedCount > 0)
+                    Text('$skippedCount zero-plan product(s) not required',
+                        style: const TextStyle(fontSize: 12, color: _uiMuted)),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: confirmedCount == 0 || !_byProductMaterialLoaded || _loadingBatchProductMaterialDetails ||
+                        _isLoadingPendingProductDetails ||
+                        _isSavingProduction || _savingBatchProductChanges ||
+                        _hasPendingBatchProductChanges
+                        ? null : _submitAllProductions,
+                    icon: _isSavingProduction
+                        ? const SizedBox(width: 17, height: 17,
+                        child: CircularProgressIndicator(
+                            color: Colors.white, strokeWidth: 2))
+                        : const Icon(Icons.cloud_upload_outlined),
+                    label: Text(_isSavingProduction
+                        ? _bulkSubmissionProgress
+                        : 'Submit All Products / Byproducts'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(50),
+                      backgroundColor: _uiBlue,
+                    ),
+                  ),
+                  if (_bulkSubmissionProgress.isNotEmpty &&
+                      !_isSavingProduction)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(_bulkSubmissionProgress,
+                          style: const TextStyle(color: _uiMuted,
+                              fontSize: 12)),
+                    ),
+                ],
+              );
+            }),
+          ],
         ],
       )),
     );
@@ -4699,54 +4889,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                 child: Text('No matching product found.'),
               ),
             const SizedBox(height: 12),
-            Builder(builder: (context) {
-              final requiredProducts = _batchProducts
-                  .where((product) => !_isZeroPlanProduct(product)).toList();
-              final skippedCount = _batchProducts.length - requiredProducts.length;
-              final confirmedCount = requiredProducts
-                  .where(_isConfirmedProductionPending).length;
-              final submittedCount = requiredProducts.where((product) =>
-                  _submittedProductionProductKeys.contains(_singleProductionKey(product))).length;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Confirmed: $confirmedCount · Submitted: $submittedCount / ${requiredProducts.length}',
-                      style: const TextStyle(fontSize: 12,
-                          fontWeight: FontWeight.w700, color: _uiNavy)),
-                  if (skippedCount > 0)
-                    Text('$skippedCount zero-plan product(s) not required',
-                        style: const TextStyle(fontSize: 12, color: _uiMuted)),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: confirmedCount == 0 || _loadingBatchProductMaterialDetails ||
-                        _isLoadingPendingProductDetails ||
-                        _isSavingProduction || _savingBatchProductChanges ||
-                        _hasPendingBatchProductChanges
-                        ? null : _submitAllProductions,
-                    icon: _isSavingProduction
-                        ? const SizedBox(width: 17, height: 17,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
-                        : const Icon(Icons.cloud_upload_outlined),
-                    label: Text(_isSavingProduction
-                        ? _bulkSubmissionProgress
-                        : 'Submit All Products'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      backgroundColor: _uiBlue,
-                    ),
-                  ),
-                  if (_bulkSubmissionProgress.isNotEmpty &&
-                      !_isSavingProduction)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(_bulkSubmissionProgress,
-                          style: const TextStyle(color: _uiMuted,
-                              fontSize: 12)),
-                    ),
-                ],
-              );
-            }),
+
           ],
       ],
     );
@@ -5577,7 +5720,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   // Confirm this product's fields; the bottom-of-list button submits all.
   // Explicit foreground colors prevent theme overrides from hiding the label.
   Widget _buildSaveProductionButton(BuildContext sheetContext) {
-    if (_batchProducts.isEmpty) return const SizedBox.shrink();
+    if (_allProductionRows.isEmpty) return const SizedBox.shrink();
 
     return Padding(
       padding: const EdgeInsets.only(top: 16),
@@ -5633,7 +5776,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                   ? 'Submitting Products...'
                   : _selectedBatchProduct == null
                   ? 'Select a Product First'
-                  : 'Confirm Product (${_selectedBatchProduct!.itemCode})',
+                  : 'Confirm ${_selectedBatchProduct!.isByProduct ? 'Byproduct' : 'Product'} (${_selectedBatchProduct!.itemCode})',
                   style: const TextStyle(
                       fontSize: 15.5, fontWeight: FontWeight.w800)),
             ),
