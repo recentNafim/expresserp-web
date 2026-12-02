@@ -842,20 +842,93 @@ class DataRepoImpl implements DataRepo {
     return decodedRes.batchCloseData ?? [];
   }
 
+  // @override
+  // Future<void> batchClose({
+  //   required String userId,
+  //   required int batchid,
+  // }) async {
+  //   var response = await httpService.postCall(
+  //     endPoint: ApiEndPoints.batchClose,
+  //     parameters: {"userid": userId, "batchid": batchid},
+  //   );
+  //   var decodedRes = GenericResponse.fromJson(response);
+  //   if (decodedRes.statusCode != 200) {
+  //     throw ApiDataException(decodedRes.message);
+  //   }
+  // }
+  //
+
+
+
   @override
   Future<void> batchClose({
     required String userId,
     required int batchid,
   }) async {
-    var response = await httpService.postCall(
-      endPoint: ApiEndPoints.batchClose,
-      parameters: {"userid": userId, "batchid": batchid},
-    );
-    var decodedRes = GenericResponse.fromJson(response);
-    if (decodedRes.statusCode != 200) {
-      throw ApiDataException(decodedRes.message);
+    try {
+      final response = await httpService.postCall(
+        endPoint: ApiEndPoints.batchClose,
+        parameters: {
+          "userid": userId,
+          "batchid": batchid,
+        },
+      );
+
+      debugPrint('========== BATCH CLOSE RESPONSE ==========');
+      debugPrint('Batch ID: $batchid');
+      debugPrint('Response: $response');
+
+      final decodedRes = GenericResponse.fromJson(response);
+
+      debugPrint('Status Code: ${decodedRes.statusCode}');
+      debugPrint('Message: ${decodedRes.message}');
+      debugPrint('Error Message: ${decodedRes.errorMessage}');
+      debugPrint('==========================================');
+
+      final errorMessage =
+          decodedRes.errorMessage?.toString().trim() ?? '';
+
+      final message =
+          decodedRes.message?.toString().trim() ?? '';
+
+      if (decodedRes.statusCode != 200) {
+        throw ApiDataException(
+          errorMessage.isNotEmpty
+              ? errorMessage
+              : message.isNotEmpty
+              ? message
+              : response.toString(),
+        );
+      }
+
+      // Verify batch status after close request.
+      final batchList = await getBatchCloseData(
+        userId: userId,
+      );
+
+      final isStillCompleted = batchList.any(
+            (batch) =>
+        batch.batchId == batchid &&
+            (batch.batchStatus ?? '')
+                .trim()
+                .toLowerCase() ==
+                'completed',
+      );
+
+      if (isStillCompleted) {
+        throw ApiDataException(
+          'Batch close failed. Status is still Completed.\n'
+              'API Response: $response',
+        );
+      }
+
+    } catch (e, stackTrace) {
+      debugPrint('BATCH CLOSE ERROR: $e');
+      debugPrintStack(stackTrace: stackTrace);
+      rethrow;
     }
   }
+
 
   @override
   Future<List<BatchCompData>> getBatchCompData({required String userId}) async {
