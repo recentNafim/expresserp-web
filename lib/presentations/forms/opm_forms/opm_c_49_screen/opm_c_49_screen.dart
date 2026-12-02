@@ -479,9 +479,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   // RAM-only cache for the selected organization. Share in-flight requests.
   int _organizationItemGeneration = 0;
   Future<bool>? _organizationItemsInFlight;
-  Future<Map<int, String>>? _byProductUomsInFlight;
-  Map<int, String> _byProductActiveUoms = <int, String>{};
-  bool _byProductUomsLoaded = false;
   bool _savingBatchProductChanges = false;
   String? _organizationProductItemsError;
   int? _materialBatchStatus;
@@ -3061,8 +3058,8 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     return true;
   }
 
-  // OPM-C-36 obtains organization items from this ORDS endpoint using DELETE
-  // as its configured retrieval method. Match that existing API contract.
+  // Shared Product and Byproduct item source. Preserve the existing
+  // Add Product OrgWiseStock DELETE API contract.
   Future<bool> _fetchOrganizationProductItems({bool force = false}) {
     final orgId = context.read<VariableStateHandlerCubit<UserOrg>>()
         .state?.organizationId;
@@ -3159,22 +3156,13 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     }
   }
 
-  Future<bool> _preloadByProductItems(int orgId) async {
-    // Both requests start together; the item picker joins the same futures.
-    final results = await Future.wait<Object>([
-      _fetchOrganizationProductItems(),
-      _loadByProductActiveUoms(orgId),
-    ]);
-    return results.first as bool;
-  }
-
   Future<_Opm49OrgProductItem?> _chooseOrganizationProduct({bool byProduct = false}) async {
     final orgId = context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId;
     if (orgId == null || orgId <= 0) return null;
     final generation = _organizationItemGeneration;
     if (!byProduct && (!await _fetchOrganizationProductItems() || !mounted)) return null;
     if (!mounted || generation != _organizationItemGeneration) return null;
-    Future<bool> ready = byProduct ? _preloadByProductItems(orgId) : Future.value(true);
+    Future<bool> ready = _fetchOrganizationProductItems();
     String query = '';
     return showModalBottomSheet<_Opm49OrgProductItem>(
       context: context,
@@ -3220,8 +3208,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                   TextButton.icon(
                     icon: const Icon(Icons.refresh), label: const Text('Retry'),
                     onPressed: () => setSheetState(() {
-                      ready = byProduct ? _preloadByProductItems(orgId)
-                          : _fetchOrganizationProductItems(force: true);
+                      ready = _fetchOrganizationProductItems(force: true);
                     }),
                   ),
                 ]))
@@ -3231,7 +3218,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                   itemCount: visible.length,
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (context, i) {
-                    final item = byProduct ? _withByProductUom(visible[i], _byProductActiveUoms) : visible[i];
+                    final item = visible[i];
                     return ListTile(
                       leading: const Icon(Icons.inventory_2_outlined),
                       title: Text(item.label),
@@ -3376,13 +3363,12 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       _showMessage('$productName can only be added to a Pending Batch (status 1).');
       return;
     }
-    // Byproduct forms open immediately; organization selection preloads both
-    // sources, and the picker joins the in-flight requests if needed.
+    // Byproduct forms open immediately; both pickers use the same preloaded
+    // organization item list and join the same in-flight request if needed.
     if (!byProduct && (!await _fetchOrganizationProductItems() || !mounted ||
         !_isCurrentIngredientBatch(orgId, batchNo))) return;
     if (!_isCurrentIngredientBatch(orgId, batchNo) || !_canModifyBatchProducts) return;
-    _Opm49OrgProductItem? selected = editing == null ? null :
-    (byProduct ? _withByProductUom(editing.item, _byProductActiveUoms) : editing.item);
+    _Opm49OrgProductItem? selected = editing?.item;
     final qtyController = TextEditingController(
       text: editing == null ? '' : (byProduct ? editing.planQty.toString() : _displayProductNumber(editing.planQty, decimalPlaces: 5)),
     );
@@ -3411,7 +3397,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
                   final result = await _chooseOrganizationProduct(byProduct: byProduct);
                   if (result != null && sheetContext.mounted) {
                     setSheetState(() {
-                      selected = byProduct ? _withByProductUom(result, _byProductActiveUoms) : result;
+                      selected = result;
                       error = null;
                     });
                   }
@@ -3451,8 +3437,7 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: () async {
-                  final item = byProduct && selected != null
-                      ? _withByProductUom(selected!, _byProductActiveUoms) : selected;
+                  final item = selected;
                   final qty = num.tryParse(qtyController.text.trim());
                   final allocation = byProduct ? 0.0 : double.tryParse(costController.text.trim());
                   String? validation;
@@ -4419,66 +4404,6 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
   String _byProductUom(Map<String, dynamic> row) =>
       (_productionString(row, const ['UOM', 'uom_code', 'primary_uom_code', 'primary_uom', 'unit_of_measure']) ?? '').trim().toUpperCase();
 
-  Future<Map<int, String>> _loadByProductActiveUoms(int orgId) {
-    if (_byProductUomsInFlight != null) return _byProductUomsInFlight!;
-    if (_byProductUomsLoaded) return Future.value(_byProductActiveUoms);
-    final generation = _organizationItemGeneration;
-    final future = _requestByProductActiveUoms(orgId, generation);
-    _byProductUomsInFlight = future;
-    return future.whenComplete(() {
-      if (generation == _organizationItemGeneration) _byProductUomsInFlight = null;
-    });
-  }
-
-  Future<Map<int, String>> _requestByProductActiveUoms(int orgId, int generation) async {
-    final uoms = <int, String>{};
-    try {
-      final uri = Uri.parse('${_opmC49BaseUrl()}/ords/rpro/invtran/orgwise_item')
-          .replace(queryParameters: {'type': 'Active_item', 'orgId': '$orgId'});
-      final response = await http.get(uri, headers: const {'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 30));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('Active Item HTTP ${response.statusCode}');
-      }
-      final decoded = jsonDecode(response.body);
-      List<dynamic> rows = [];
-      if (decoded is List) {
-        rows = decoded;
-      } else if (decoded is Map) {
-        for (final key in const ['items', 'item_stock', 'item_list', 'orgwise_item', 'active_items', 'data', 'rows', 'result']) {
-          final value = _productionField(Map<String, dynamic>.from(decoded), [key]);
-          if (value is List) { rows = value; break; }
-        }
-        if (rows.isEmpty) {
-          for (final value in decoded.values) {
-            if (value is List) { rows = value; break; }
-          }
-        }
-      }
-      for (final raw in rows) {
-        if (raw is! Map) continue;
-        final row = Map<String, dynamic>.from(raw);
-        final id = _productionInt(row, const ['inventory_item_id', 'inventoryItemId', 'itemId', 'ITEM_ID']);
-        final uom = _byProductUom(row);
-        if (id != null && id > 0 && uom.isNotEmpty) uoms[id] = uom;
-      }
-      if (mounted && generation == _organizationItemGeneration &&
-          context.read<VariableStateHandlerCubit<UserOrg>>().state?.organizationId == orgId) {
-        _byProductActiveUoms = uoms;
-        _byProductUomsLoaded = true;
-      }
-    } catch (error) {
-      debugPrint('OPM49 Byproduct Active Item UOM unavailable: $error');
-      // Existing OrgWiseStock UOM remains a fallback.
-    }
-    return uoms;
-  }
-
-  _Opm49OrgProductItem _withByProductUom(_Opm49OrgProductItem item, Map<int, String> uoms) =>
-      _Opm49OrgProductItem(inventoryItemId: item.inventoryItemId,
-          itemCode: item.itemCode, itemName: item.itemName,
-          uom: uoms[item.inventoryItemId] ?? item.uom);
-
   Future<void> _editExistingBatchByProduct(Map<String, dynamic> row) async {
     if (!_checkProductChangeAllowed()) return;
     final orgId = context.read<VariableStateHandlerCubit<UserOrg>>().state!.organizationId!;
@@ -4878,18 +4803,15 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
     if (previousOrgId != value.organizationId) {
       ++_organizationItemGeneration;
       _organizationItemsInFlight = null;
-      _byProductUomsInFlight = null;
       _organizationProductItems = [];
       _organizationProductItemsOrgId = null;
       _organizationProductItemsError = null;
-      _byProductActiveUoms = <int, String>{};
-      _byProductUomsLoaded = false;
     }
-    // First update selected Org, then start both requests without blocking UI.
+    // First update selected Org, then preload the shared item list without blocking UI.
     context.read<VariableStateHandlerCubit<UserOrg>>().update(value);
     final orgId = value.organizationId;
     if (orgId != null && orgId > 0) {
-      _preloadByProductItems(orgId);
+      _fetchOrganizationProductItems();
     }
 
     // ✅ Shift list fixed API থেকে refresh হবে.

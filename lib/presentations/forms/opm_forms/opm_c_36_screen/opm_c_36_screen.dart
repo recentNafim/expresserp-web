@@ -3428,25 +3428,14 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
       return;
     }
 
-    // The By Product picker retains its existing item source. Ensure the
-    // Active_item list is available for the UOM lookup as well.
-    if (byProduct) {
-      final organizationId = _selectedOrganization!.organizationId;
-      if (_itemsForOrganizationId != organizationId ||
-          _organizationItems.isEmpty) {
-        await _fetchOrganizationItems(force: true);
-      }
-      if (!mounted ||
-          _selectedOrganization?.organizationId != organizationId) return;
-    }
-
+    // Product and By Product share the same active organization item list.
     final bool itemsReady = await _ensureOrganizationItemsLoaded(
-      activeOnly: !byProduct,
+      activeOnly: true,
     );
     if (!itemsReady || !mounted) return;
 
     _OrgItemOption? selectedItem =
-    _findOrganizationItemById(editing?.inventoryItemId, activeOnly: !byProduct);
+    _findOrganizationItemById(editing?.inventoryItemId, activeOnly: true);
     final qtyController = TextEditingController(
       text: editing == null ? '' : _formatNumber(editing.planQty),
     );
@@ -3507,11 +3496,11 @@ extension _OpmC36ProductActionExtension on _OpmC36BodyState {
                         onTap: () async {
                           final item = await _showItemPicker(
                             title: byProduct ? 'Select By Product' : 'Select Product',
-                            activeOnly: !byProduct,
+                            activeOnly: true,
                           );
                           if (item == null || !sheetContext.mounted) return;
                           setModalState(() {
-                            selectedItem = byProduct ? _withActiveItemUom(item) : item;
+                            selectedItem = item;
                             error = null;
                           });
                         },
