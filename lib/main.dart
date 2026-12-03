@@ -75,6 +75,17 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   if (kIsWeb) {
+    // Let Flutter display the standard text-selection toolbar (including
+    // Paste) for editable TextField/TextFormField widgets throughout the web
+    // app. Keep the built-in Ctrl/Cmd+V shortcuts, input formatters and
+    // read-only/disabled state; never read the clipboard automatically.
+    try {
+      await BrowserContextMenu.disableContextMenu();
+    } catch (error) {
+      // Clipboard/context-menu support must not prevent ERP startup.
+      debugPrint('Web text context menu setup failed: $error');
+    }
+
     try {
       await Hive.initFlutter();
       await DIContainer.configureLocalServices();
