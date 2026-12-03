@@ -1,6 +1,6 @@
 
 
-import 'dart:io';
+import 'package:pran_rfl_erp/common_widgets/picked_image_preview.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -75,8 +75,7 @@ class MultiImagePicker extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.file(
-                        File(f.path),
+                      child: PickedImagePreview(path: f.path,
                         width: thumbWidth,
                         height: thumbHeight,
                         fit: BoxFit.cover,

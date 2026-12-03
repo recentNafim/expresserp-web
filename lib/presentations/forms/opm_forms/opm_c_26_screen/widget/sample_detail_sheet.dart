@@ -1,7 +1,7 @@
 
 
 
-import 'dart:io';
+import 'package:pran_rfl_erp/common_widgets/picked_image_preview.dart';
 
 import 'package:flutter/material.dart';
 
@@ -73,8 +73,7 @@ class SampleDetailsSheet extends StatelessWidget {
                   final f = entry.productImages[i];
                   return ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.file(
-                      File(f.path),
+                    child: PickedImagePreview(path: f.path,
                       width: 140,
                       height: 92,
                       fit: BoxFit.cover,
@@ -90,8 +89,7 @@ class SampleDetailsSheet extends StatelessWidget {
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(entry.packagingImage!.path),
+                child: PickedImagePreview(path: entry.packagingImage!.path,
                   height: 160,
                   width: double.infinity,
                   fit: BoxFit.cover,
@@ -105,8 +103,7 @@ class SampleDetailsSheet extends StatelessWidget {
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  File(entry.trackingMarkImage!.path),
+                child: PickedImagePreview(path: entry.trackingMarkImage!.path,
                   height: 160,
                   width: double.infinity,
                   fit: BoxFit.cover,

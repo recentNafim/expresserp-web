@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import 'package:pran_rfl_erp/app_dependency/di_container.dart';
+import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pran_rfl_erp/app_data/models/grn_qr_list_response.dart';
@@ -126,6 +129,23 @@ class AppNavigation {
     navigatorKey: _rootNavigatorKey,
     // initialLocation: ModulesDashboardScreen.routePath,
     initialLocation: SplashScreen.routePath,
+    overridePlatformDefaultLocation: kIsWeb,
+    redirect: (context, state) async {
+      if (!kIsWeb) return null;
+      final path = state.uri.path;
+      if (path == SplashScreen.routePath ||
+          path == CompanySelectScreen.routePath ||
+          path == CompanySelectLoginScreen.routePath) {
+        return null;
+      }
+      final repository = getService<LocalDataRepository>();
+      final company = await repository.getCompany();
+      if (company == null) return SplashScreen.routePath;
+      if (path == LoginScreen.routePath) return null;
+      final user = await repository.getLoggedUser();
+      if (user == null) return LoginScreen.routePath;
+      return null;
+    },
     debugLogDiagnostics: true,
     routes: [
       GoRoute(

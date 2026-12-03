@@ -7,7 +7,6 @@
 
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,7 +97,7 @@ class _OpmC35BodyState extends State<_OpmC35Body> {
 
   DateTime? purchaseDate;
 
-  final List<File> photos = [];
+  final List<XFile> photos = [];
   bool isSubmitting = false;
 
   // ✅ MULTIPLE products
@@ -177,10 +176,10 @@ class _OpmC35BodyState extends State<_OpmC35Body> {
       imageQuality: 75,
     );
     if (x == null) return;
-    setState(() => photos.add(File(x.path)));
+    setState(() => photos.add(x));
   }
 
-  Future<String> _fileToBase64(File f) async {
+  Future<String> _fileToBase64(XFile f) async {
     final bytes = await f.readAsBytes();
     return base64Encode(bytes);
   }

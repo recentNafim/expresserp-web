@@ -2,7 +2,7 @@
 
 
 
-import 'dart:io';
+import 'package:pran_rfl_erp/common_widgets/picked_image_preview.dart';
 
 import 'package:flutter/material.dart';
 
@@ -97,7 +97,7 @@ class HistorySection extends StatelessWidget {
                         color: Colors.black.withOpacity(0.06),
                         child: e.productImages.isEmpty
                             ? Icon(Icons.inventory_2_outlined, color: appTheme.primary)
-                            : Image.file(File(e.productImages.first.path), fit: BoxFit.cover),
+                            : PickedImagePreview(path: e.productImages.first.path, fit: BoxFit.cover),
                       ),
                     ),
                     const SizedBox(width: 10),

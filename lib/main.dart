@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_notification_helper/firebase_notification_helper.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -72,6 +73,20 @@ class MyHttpOverrides extends HttpOverrides {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (kIsWeb) {
+    try {
+      await Hive.initFlutter();
+      await DIContainer.configureLocalServices();
+      runApp(const MyApp());
+    } catch (error, stackTrace) {
+      debugPrint('Web startup failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      runApp(const _WebStartupError());
+    }
+    return;
+  }
+
 
   // =============================================================
   // SSL FIX
@@ -595,3 +610,25 @@ class MyApp extends StatelessWidget {
 //     );
 //   }
 // }
+
+class _WebStartupError extends StatelessWidget {
+  const _WebStartupError();
+
+  @override
+  Widget build(BuildContext context) {
+    return const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Express ERP could not start. Reload the browser and check the developer console.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

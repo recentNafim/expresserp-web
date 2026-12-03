@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'tablet_modules_dashboard_screen.dart';
 
 import 'package:carousel_slider/carousel_slider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -74,7 +75,8 @@ class ModulesDashboardScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Shortest-side breakpoint avoids tablet layouts on rotated phones.
-    if (MediaQuery.sizeOf(context).shortestSide >= 600) {
+    if (MediaQuery.sizeOf(context).shortestSide >= 600 ||
+        (kIsWeb && MediaQuery.sizeOf(context).width >= 1024)) {
       return const TabletModulesDashboardScreen();
     }
     return MultiBlocProvider(

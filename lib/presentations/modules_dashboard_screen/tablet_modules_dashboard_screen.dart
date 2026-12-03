@@ -2448,6 +2448,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:carousel_slider/carousel_slider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -3279,7 +3280,7 @@ class _DashboardScreenBodyState extends State<TabletDashboardScreenBody>
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final columns = width >= 1250 ? 3 : 2;
+        final columns = kIsWeb && width >= 1000 ? 4 : width >= 1250 ? 3 : 2;
         final horizontalPadding = width >= 950 ? 24.0 : isTablet ? 18.0 : 16.0;
         final spacing = isTablet ? 14.0 : 11.0;
 
@@ -3312,6 +3313,62 @@ class _DashboardScreenBodyState extends State<TabletDashboardScreenBody>
   }
 
   Widget _buildMainBody(List<UserMenuItem> menuItems) {
+    if (kIsWeb && MediaQuery.sizeOf(context).width >= 1024) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 260,
+            child: Material(
+              color: Colors.white,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 12, 12),
+                    child: Text(
+                      'Express ERP / Modules',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.refresh),
+                    title: const Text('Refresh dashboard'),
+                    onTap: () async { await _refreshDashboard(); },
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: menuItems.length,
+                      itemBuilder: (context, index) {
+                        final name = (menuItems[index].moduleName ?? '').toString();
+                        return ListTile(
+                          leading: const Icon(Icons.apps_outlined),
+                          title: Text(name),
+                          trailing: const Icon(Icons.chevron_right, size: 18),
+                          onTap: () => context.pushNamed(
+                            ModuleScreen.routeName,
+                            extra: name,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: _buildDashboardContent(menuItems)),
+        ],
+      );
+    }
+    return _buildDashboardContent(menuItems);
+  }
+
+  Widget _buildDashboardContent(List<UserMenuItem> menuItems) {
     return RefreshIndicator(
       color: _dashPrimary,
       onRefresh: _refreshDashboard,

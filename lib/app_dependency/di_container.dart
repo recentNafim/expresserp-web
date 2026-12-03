@@ -58,6 +58,7 @@
 
 
 
+import 'package:flutter/foundation.dart';
 import 'package:get_it/get_it.dart';
 import 'package:pran_rfl_erp/app_data/api_service/http_service.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
@@ -67,6 +68,7 @@ import 'package:pran_rfl_erp/app_data/repositories/remote_data_repository/data_r
 import 'package:pran_rfl_erp/app_data/repositories/remote_data_repository/data_repo_impl.dart';
 import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/web_session_repository.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -154,6 +156,13 @@ abstract class DIContainer {
   }
 
   static Future<void> configureLocalServices() async {
+    if (kIsWeb) {
+      if (!getIt.isRegistered<LocalDataRepository>()) {
+        getIt.registerSingleton<LocalDataRepository>(WebSessionRepository());
+      }
+      return;
+    }
+
     /*
      * configureLocalServices একাধিকবার call হলেও
      * duplicate registration হবে না।

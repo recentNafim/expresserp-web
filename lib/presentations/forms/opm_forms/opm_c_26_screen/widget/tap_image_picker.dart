@@ -2,7 +2,7 @@
 
 
 
-import 'dart:io';
+import 'package:pran_rfl_erp/common_widgets/picked_image_preview.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -42,8 +42,7 @@ class TapImagePicker extends StatelessWidget {
         )
             : ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: Image.file(
-            File(file!.path),
+          child: PickedImagePreview(path: file!.path,
             fit: BoxFit.cover,
           ),
         ),
