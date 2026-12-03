@@ -8,8 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:http/http.dart' as http;
-import 'package:pran_rfl_erp/core/network/gateway_client_factory.dart';
 import 'package:hive_flutter/adapters.dart';
 
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
@@ -74,17 +72,21 @@ class MyHttpOverrides extends HttpOverrides {
 }
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
   if (kIsWeb) {
-    // Set the HTTP zone before initializing Flutter bindings, so the
-    // existing package:http requests use the gateway client.
-    await http.runWithClient<Future<void>>(
-      _startWeb,
-      createWebGatewayClient,
-    );
+    try {
+      await Hive.initFlutter();
+      await DIContainer.configureLocalServices();
+      runApp(const MyApp());
+    } catch (error, stackTrace) {
+      debugPrint('Web startup failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      runApp(const _WebStartupError());
+    }
     return;
   }
 
-  WidgetsFlutterBinding.ensureInitialized();
 
   // =============================================================
   // SSL FIX
@@ -111,19 +113,6 @@ Future<void> main() async {
   // Firebase fail করলেও app বন্ধ হবে না
   // =============================================================
   unawaited(_initializeFirebaseNotification());
-}
-
-Future<void> _startWeb() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await Hive.initFlutter();
-    await DIContainer.configureLocalServices();
-    runApp(const MyApp());
-  } catch (error, stackTrace) {
-    debugPrint('Web startup failed: $error');
-    debugPrintStack(stackTrace: stackTrace);
-    runApp(const _WebStartupError());
-  }
 }
 
 Future<void> _initializeFirebaseNotification() async {

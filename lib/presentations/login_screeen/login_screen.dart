@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -61,6 +62,7 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
   bool isCompanyConfiguring = false;
 
   String? companyErrorMessage;
+  bool _showNetworkPermissionHelp = false;
 
   /// যে base URL বর্তমানে LoginBloc-এর জন্য configured।
   String? _configuredBaseUrl;
@@ -125,6 +127,7 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
     setState(() {
       isCompanyLoading = true;
       companyErrorMessage = null;
+      _showNetworkPermissionHelp = false;
       _companyList.clear();
     });
 
@@ -356,9 +359,11 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
       setState(() {
         isCompanyLoading = false;
 
-        companyErrorMessage =
-        'Company list request timed out.\n'
-            'Please check your internet connection.';
+        _showNetworkPermissionHelp = kIsWeb;
+        companyErrorMessage = kIsWeb
+            ? 'Company connection timed out.'
+            : 'Company list request timed out.\n'
+                'Please check your internet connection.';
       });
     } on FormatException catch (error) {
       debugPrint(
@@ -387,9 +392,11 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
       setState(() {
         isCompanyLoading = false;
 
-        companyErrorMessage =
-        'Company list load failed.\n'
-            '${_cleanError(error)}';
+        _showNetworkPermissionHelp = kIsWeb && error is http.ClientException;
+        companyErrorMessage = _showNetworkPermissionHelp
+            ? 'Unable to connect to the ERP server.'
+            : 'Company list load failed.\n'
+                '${_cleanError(error)}';
       });
     }
   }
@@ -1036,6 +1043,11 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
                           height: 8,
                         ),
 
+                        if (kIsWeb && isCompanyLoading) ...[
+                          const _WebNetworkPermissionNotice(),
+                          const SizedBox(height: 8),
+                        ],
+
                         if (isCompanyLoading)
                           const Padding(
                             padding:
@@ -1074,6 +1086,7 @@ class _LoginScreenBodyState extends State<LoginScreenBody> {
                             companyErrorMessage!,
                             onRetry:
                             _loadCompanyList,
+                            showNetworkPermissionHelp: _showNetworkPermissionHelp,
                           )
                         else
                           DropdownButtonFormField<
@@ -1380,10 +1393,12 @@ class _CompanyErrorWidget
   const _CompanyErrorWidget({
     required this.message,
     required this.onRetry,
+    this.showNetworkPermissionHelp = false,
   });
 
   final String message;
   final VoidCallback onRetry;
+  final bool showNetworkPermissionHelp;
 
   @override
   Widget build(
@@ -1429,6 +1444,10 @@ class _CompanyErrorWidget
           const SizedBox(
             height: 8,
           ),
+          if (showNetworkPermissionHelp) ...[
+            const _WebNetworkPermissionNotice(recovery: true),
+            const SizedBox(height: 8),
+          ],
           OutlinedButton.icon(
             onPressed: onRetry,
             icon:
@@ -1449,6 +1468,70 @@ class _CompanyErrorWidget
 /// ================================================================
 /// COMPANY MODEL
 /// ================================================================
+
+
+class _WebNetworkPermissionNotice extends StatelessWidget {
+  const _WebNetworkPermissionNotice({this.recovery = false});
+
+  final bool recovery;
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF124B78);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F7FF),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFB8D5ED)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, color: ink, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  recovery ? 'Check network permission' : 'First-time browser access',
+                  style: const TextStyle(
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            recovery
+                ? 'If you blocked the browser permission, follow these steps:'
+                : 'Your browser may ask to access the local network. On an approved ERP site and trusted company network, select Allow. If available, tick Remember my choice.',
+            style: const TextStyle(color: ink, fontSize: 13, height: 1.4),
+          ),
+          if (recovery) ...[
+            const SizedBox(height: 8),
+            const Text(
+              '1. Click the site controls or permissions icon beside the address bar.\n'
+              '2. Open site permissions and find Local network access or Access local network devices.\n'
+              '3. On an approved ERP site, choose Allow or reset the blocked permission.\n'
+              '4. Select Retry below and approve the browser prompt if it appears.',
+              style: TextStyle(color: ink, fontSize: 13, height: 1.5),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'If already allowed, check your company network or VPN and contact IT about server access, CORS or certificates.',
+              style: TextStyle(color: ink, fontSize: 12, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
 
 class CompanyListItem {
   const CompanyListItem({
