@@ -60,11 +60,12 @@ const LinearGradient _dashHeaderGradient = LinearGradient(
   colors: [Color(0xFF113A60), Color(0xFF245F96)],
 );
 
+// Web uses the existing mobile dashboard styling at every browser width.
 bool _isTablet(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide >= 600;
+    !kIsWeb && MediaQuery.sizeOf(context).shortestSide >= 600;
 
 bool _isLargeTablet(BuildContext context) =>
-    MediaQuery.sizeOf(context).shortestSide >= 900;
+    !kIsWeb && MediaQuery.sizeOf(context).shortestSide >= 900;
 
 class ModulesDashboardScreen extends StatelessWidget {
   const ModulesDashboardScreen({super.key});
@@ -74,9 +75,9 @@ class ModulesDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Shortest-side breakpoint avoids tablet layouts on rotated phones.
-    if (MediaQuery.sizeOf(context).shortestSide >= 600 ||
-        (kIsWeb && MediaQuery.sizeOf(context).width >= 1024)) {
+    // Only native tablets use the dedicated tablet dashboard.
+    // Web keeps the mobile design with its existing responsive grid.
+    if (_isTablet(context)) {
       return const TabletModulesDashboardScreen();
     }
     return MultiBlocProvider(
