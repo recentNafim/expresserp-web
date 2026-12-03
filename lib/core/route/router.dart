@@ -133,17 +133,19 @@ class AppNavigation {
     redirect: (context, state) async {
       if (!kIsWeb) return null;
       final path = state.uri.path;
+      // Login owns company selection in adaptive_mobile_tablet.
+      // It must be reachable before a company or user has been saved.
       if (path == SplashScreen.routePath ||
-          path == CompanySelectScreen.routePath ||
-          path == CompanySelectLoginScreen.routePath) {
+          path == LoginScreen.routePath ||
+          path == CompanySelectScreen.routePath) {
         return null;
       }
       final repository = getService<LocalDataRepository>();
       final company = await repository.getCompany();
-      if (company == null) return SplashScreen.routePath;
-      if (path == LoginScreen.routePath) return null;
       final user = await repository.getLoggedUser();
-      if (user == null) return LoginScreen.routePath;
+      if (company == null || user == null) {
+        return LoginScreen.routePath;
+      }
       return null;
     },
     debugLogDiagnostics: true,
