@@ -4753,7 +4753,12 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
       });
 
       _showMessage(
-        'Batch updated successfully',
+        actions.any((action) =>
+        _toInt(action['line_type']) == 2 ||
+            action['action'] == 'ADD_BYPRODUCT' ||
+            action['action'] == 'UPDATE_BYPRODUCT')
+            ? 'Success! By Product changes saved.'
+            : 'Batch updated successfully',
       );
 
       // Reload fresh data.
