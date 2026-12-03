@@ -1,3 +1,4 @@
+import 'package:pran_rfl_erp/presentations/factory_dashboard/factory_dashboard_screen.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -350,6 +351,18 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody>
             ],
           ),
         ),
+        if (kIsWeb)
+          PopupMenuItem<String>(
+            value: "factory_dashboard",
+            child: Row(
+              children: [
+                const Icon(Icons.analytics_outlined, color: _dashPrimary, size: 22),
+                const SizedBox(width: 10),
+                Text("Factory Dashboard",
+                  style: textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.bold)),
+              ],
+            ),
+          ),
       ],
     );
 
@@ -367,6 +380,8 @@ class _DashboardScreenBodyState extends State<DashboardScreenBody>
       await _logout(
         switchCompany: true,
       );
+    } else if (kIsWeb && selected == "factory_dashboard") {
+      context.pushNamed(FactoryDashboardScreen.routeName);
     } else if (selected == "notification") {
       // Existing navigation preserved. This currently points to the
       // company-select screen, not an actual notifications screen.
