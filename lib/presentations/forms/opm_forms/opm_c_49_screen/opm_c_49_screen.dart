@@ -1840,7 +1840,10 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
         context.read<LocatorListBloc>().add(LocatorListDeselect());
         setState(() {
           _selectedBatchProduct = null;
-          _bulkSubmissionProgress = '$newlySaved confirmed product(s) submitted. '
+          _bulkSubmissionProgress = pending.any((p) => p.isByProduct)
+              ? 'Success! $newlySaved confirmed Product/Byproduct item(s) submitted. '
+              '$remainingCount product(s) not submitted.'
+              : '$newlySaved confirmed product(s) submitted. '
               '$remainingCount product(s) not submitted.';
         });
         _showMessage(_bulkSubmissionProgress);
@@ -1870,9 +1873,11 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       ));
       ScaffoldMessenger.of(context).showSnackBar(
         CustomSnackBar.successSnackber(
-            message: '$newlySaved confirmed product(s) submitted successfully. '
+            message: (snapshot.any((p) => p.isByProduct)
+                ? 'Success! $newlySaved confirmed Product/Byproduct item(s) submitted. '
+                : '$newlySaved confirmed product(s) submitted successfully. ') +
                 'All required Products and Byproducts are now submitted.'
-                '${skipped.isEmpty ? '' : ' ${skipped.length} zero-plan product(s) skipped.'}'),
+                    '${skipped.isEmpty ? '' : ' ${skipped.length} zero-plan product(s) skipped.'}'),
       );
       // Preserve existing post-Save Batch Complete navigation.
       _openBatchCompleteAfterSave(batchNo);
@@ -3782,7 +3787,9 @@ class _OpmC49ScreenBodyState extends State<OpmC49ScreenBody>
       }
       if (!mounted) return;
       setState(() { _clearStagedBatchProductActions(); });
-      _showMessage('Material changes saved successfully. Refreshing batch...');
+      _showMessage(actions.any((a) => a['line_type'] == 2)
+          ? 'Success! By Product changes saved. Refreshing batch...'
+          : 'Material changes saved successfully. Refreshing batch...');
       if (!hasProductChanges) {
         // Ingredient/Byproduct-only saves must not reset the Production form.
         setState(() {
