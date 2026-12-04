@@ -14,6 +14,7 @@ import 'factory_dashboard_data.dart';
 
 const _blue = Color(0xFF0868D9);
 const _green = Color(0xFF0BA65B);
+const _completedColor = Color(0xFF0891B2);
 const _orange = Color(0xFFF58B16);
 const _purple = Color(0xFF8148DB);
 const _red = Color(0xFFE54552);
@@ -174,7 +175,7 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
               final cardHeight = fit ? 86.0 : 112.0;
               return Wrap(spacing:gap,runSpacing:gap,children:[
                 _Kpi(width:cardWidth,height:cardHeight,label:'Total Batch',value:data?.total,total:null,color:_blue,icon:Icons.factory_outlined,animationMs:anim),
-                _Kpi(width:cardWidth,height:cardHeight,label:'Completed Batch',value:data?.completed,total:data?.total,color:_green,icon:Icons.check_circle_outline,animationMs:anim),
+                _Kpi(width:cardWidth,height:cardHeight,label:'Completed Batch',value:data?.completed,total:data?.total,color:_completedColor,icon:Icons.check_circle_outline,animationMs:anim),
                 _Kpi(width:cardWidth,height:cardHeight,label:'Pending Batch',value:data?.pending,total:data?.total,color:_orange,icon:Icons.hourglass_top,animationMs:anim),
                 _Kpi(width:cardWidth,height:cardHeight,label:'QC Passed Batch',value:data?.qcPassed,total:data?.total,color:_purple,icon:Icons.science_outlined,animationMs:anim),
               ]);
@@ -184,8 +185,8 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
               icon:Icons.show_chart,child:_trend(data,anim));
             final batch = _Panel(fill:fit,title:'Batch Status',icon:Icons.donut_large,
               child:_donut(data==null?null:[
-                _Slice('Completed',data.completed,_green),_Slice('Pending',data.pending,_orange),
-                _Slice('WIP',data.wip,_blue),_Slice('Closed',data.closed,_gray),
+                _Slice('Completed',data.completed,_completedColor),_Slice('Pending',data.pending,_orange),
+                _Slice('WIP',data.wip,_blue),_Slice('Closed',data.closed,_green),
                 if(data.cancelled>0) _Slice('Cancelled',data.cancelled,_red),
                 if(data.other>0) _Slice('Other',data.other,_purple),
               ],data?.total,anim));
