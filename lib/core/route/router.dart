@@ -1,3 +1,4 @@
+import 'package:pran_rfl_erp/presentations/factory_dashboard/factory_dashboard_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:pran_rfl_erp/app_dependency/di_container.dart';
 import 'package:pran_rfl_erp/app_data/repositories/local_data_repository/local_data_repository.dart';
@@ -202,6 +203,13 @@ class AppNavigation {
           ),
         ],
       ),
+      if (kIsWeb)
+        GoRoute(
+          parentNavigatorKey: _rootNavigatorKey,
+          path: FactoryDashboardScreen.routePath,
+          name: FactoryDashboardScreen.routeName,
+          builder: (context, state) => const FactoryDashboardScreen(),
+        ),
       GoRoute(
         parentNavigatorKey: _rootNavigatorKey,
         path: ModuleScreen.routePath,
