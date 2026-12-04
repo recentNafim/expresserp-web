@@ -446,7 +446,20 @@ class _KpiState extends State<_Kpi> {
             borderRadius:BorderRadius.circular(15),boxShadow:const [BoxShadow(color:Color(0x33000000),blurRadius:7,offset:Offset(0,4))]),
             child:Icon(widget.icon,color:Colors.white,size:28)),
           const SizedBox(width:12),
-          Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Fit label and counter together within the card's real
+                // inner height, including padding, border and text scaling.
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: constraints.maxWidth,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
             Text(widget.label,maxLines:2,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700,fontSize:14)),
             SizedBox(height:widget.height<100?2:5),
             FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerLeft,child:Row(children:[
@@ -460,7 +473,13 @@ class _KpiState extends State<_Kpi> {
                   child:Text('${(widget.value!*100/widget.total!).toStringAsFixed(1)}%',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700,fontSize:12))),
               ],
             ])),
-          ])),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ]),
       ),
     );
