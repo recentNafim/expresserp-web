@@ -1,41 +1,23 @@
 # Web-only Factory Dashboard
 
-Menu: existing main dashboard > three-dot menu > Notifications > Factory Dashboard.
-Only registered in GoRouter and displayed in the popup menu when kIsWeb is true.
-No native UI changes or new dependencies. Uses existing Syncfusion charts.
-Demo Preview is explicitly labeled and never used as a fallback for unavailable live data.
+The Factory Dashboard now uses the existing OPM-C-1 Batch Status endpoint:
+GET {selected company base URL}/ords/rpro/batch/batch_status?p_organization_id=274
 
-## Required ORDS endpoint (proposed, not yet deployed or verified)
-GET {selected company HTTPS base URL}/ords/rpro/opm/batch/factory_dashboard
-Query parameters: p_user_id, p_organization_id, p_from_date, p_to_date (YYYY-MM-DD, inclusive).
-Existing DataRepo.getUserOrg supplies the permitted factory choices. Server must independently
-authenticate the caller and authorize dashboard access and the requested organization; never
-trust a supplied user ID as proof of identity. Use the same approved ERP authorization model.
-Do not expose the data to unauthenticated callers. Do not enable permissive CORS for credentials.
-
-Response example (illustrative only):
-```json
-{
-  "status_code": 200,
-  "organization_id": 274,
-  "from_date": "2026-11-04",
-  "to_date": "2026-12-03",
-  "summary": {
-    "total_batch": 1248, "completed_batch": 870, "pending_batch": 258,
-    "wip_batch": 96, "closed_batch": 24, "qc_passed_batch": 812,
-    "qc_failed_batch": 136, "qc_pending_batch": 300
-  },
-  "production_trend": [{"date":"2026-12-03","completed":34,"pending":14}],
-  "batch_completion": [{"date":"2026-12-03","completed":42,"pending":0}],
-  "store_summary": [{"subinventory_code":"G01.RM","on_hand_qty":1245780,"uom":"KG"}]
-}
-```
-Batch status counts are mutually exclusive. QC counts should count distinct batches,
-not samples; count untested/recheck separately as pending. Production trend should
-use agreed daily metrics, batch_completion the last seven dates ending on to_date
-within the requested range. Store is current on-hand, grouped by subinventory AND UOM;
-never add mixed units. No fabricated zeros on HTTP failure or mismatched scope.
-The old user-level batch summary API is deliberately not used as factory-level data.
-Client expects response scope to match selection; stale responses discarded.
-Before production: verify server authorization, date semantics, data definitions,
-CORS, Flutter build, mobile/tablet regression and web charts. No server access available.
+Only the organization parameter is sent, as in the supplied OPM-C-1 source.
+The returned batches list provides batch_id, organization_id, batch_status,
+actual_cmplt_date and plan_start_date. Status codes follow the source:
+1 Pending, 2 WIP, 3 Completed, 4 Closed, -1 Cancelled, others Other.
+Counts are derived from returned unique records (the source page's fallback
+summary logic). They are an organization snapshot, not historical counts.
+Client-side date range filters the charts only. Actual completion uses the
+recorded actual_cmplt_date, including closed batches with recorded completion.
+Current pending is grouped by plan_start_date, not historical backlog.
+The last seven-day chart ends at the selected end date within the range.
+Missing/unrecognized dates are reported; chart values count recorded dates only.
+Verify API returns the complete list, and confirm date formats against real JSON.
+QC and Store APIs are separate, not yet connected; unavailable is not zero.
+Demo preview remains explicitly labeled and never a fallback for live data.
+The obsolete factory_dashboard endpoint is no longer called.
+Existing logged-in user organization list and session checks remain in place.
+Server-side organization authorization must still be enforced by ORDS.
+No changes to mobile/tablet, existing OPM-C-1, navigation or dependencies.

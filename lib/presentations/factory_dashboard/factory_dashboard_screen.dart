@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -20,7 +21,6 @@ const _navy = Color(0xFF103361);
 const _muted = Color(0xFF64748B);
 const _gray = Color(0xFF9AA8BC);
 final _number = NumberFormat.decimalPattern('en_US');
-final _date = DateFormat('yyyy-MM-dd');
 
 class FactoryDashboardScreen extends StatefulWidget {
   const FactoryDashboardScreen({super.key});
@@ -68,7 +68,7 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
           .timeout(const Duration(seconds:30));
       if (!_current(revision)) return;
       final seen = <int>{};
-      final orgs = list.where((x) => x.organizationId != null &&
+      final orgs = list.where((x) => x.organizationId != null && x.organizationId! > 0 &&
           seen.add(x.organizationId!)).toList();
       setState(() {
         _orgs = orgs; _org = orgs.isEmpty ? null : orgs.first.organizationId;
@@ -88,7 +88,7 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
     final revision = ++_revision;
     final user = _session.userInfoModel;
     final base = _session.companyModel?.baseUrl.trim().replaceFirst(RegExp(r'/+$'),'');
-    final from = _date.format(_range.start), to = _date.format(_range.end);
+    final start = _range.start, end = _range.end;
     setState(() { _loading = true; _error = null; _data = null; });
     try {
       if (user == null || base == null || base.isEmpty) throw StateError('No session');
@@ -96,25 +96,25 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
       if (origin.scheme != 'https' || !origin.hasAuthority || origin.userInfo.isNotEmpty) {
         throw StateError('Invalid company HTTPS URL');
       }
-      final uri = Uri.parse('$base/ords/rpro/opm/batch/factory_dashboard').replace(
-        queryParameters: {'p_user_id':user.userId,'p_organization_id':'$org',
-          'p_from_date':from,'p_to_date':to});
+      final uri = Uri.parse('$base/ords/rpro/batch/batch_status').replace(
+        queryParameters: {'p_organization_id':'$org'});
       final response = await http.get(uri,headers:const {'Accept':'application/json'})
-          .timeout(const Duration(seconds:30));
+          .timeout(const Duration(seconds:45));
       if (!_current(revision)) return;
-      if (response.statusCode != 200) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         setState(() { _loading = false;
-          _error = 'Factory dashboard API unavailable (HTTP ${response.statusCode}). Contact ERP support.'; });
+          _error = 'Batch Status API unavailable (HTTP ${response.statusCode}). Please retry.'; });
         return;
       }
-      final data = FactoryDashboardData.fromResponse(response.body,
-          organizationId:org,from:from,to:to);
+      final data = FactoryDashboardData.fromBatchStatus(
+          utf8.decode(response.bodyBytes), organizationId:org,
+          start:start,end:end);
       if (!_current(revision)) return;
       setState(() { _data = data; _loading = false; });
     } catch (_) {
       if (!_current(revision)) return;
       setState(() { _loading = false;
-        _error = 'Factory data unavailable. Check network access or contact ERP support to configure the dashboard API.'; });
+        _error = 'Unable to load batch status. Check network permission and the existing Batch Status API, then retry.'; });
     }
   }
 
@@ -173,6 +173,11 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
                     _notice(_error!,Icons.warning_amber_rounded,action:_load)
                   else if (_loading || _loadingOrgs)
                     const LinearProgressIndicator(),
+                  if (!_demo && data != null) ...[
+                    _notice('Batch totals reflect all records returned for the selected factory. Date range applies to charts only. QC and Store APIs are not connected yet.',Icons.info_outline),
+                    if (data.chartDateWarning)
+                      _notice('Some batch dates are missing or unrecognized. Charts include only recorded, readable dates.',Icons.info_outline),
+                  ],
                   const SizedBox(height:12),
                   LayoutBuilder(builder:(context,c) {
                     final columns = wide ? 4 : medium ? 2 : 1;
@@ -190,13 +195,17 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
                     final half = (w-14)/2;
                     final quarter = (w-42)/4;
                     return Wrap(spacing:14,runSpacing:14,children:[
-                      SizedBox(width:wide ? (w-14)/2 : w,child:_Panel(title:'Production Trend (Batch)',icon:Icons.show_chart,child:_trend(data,anim))),
+                      SizedBox(width:wide ? (w-14)/2 : w,child:_Panel(title:'Production Trend (Actual / Planned)',icon:Icons.show_chart,child:_trend(data,anim))),
                       SizedBox(width:wide ? quarter : medium ? half : w,child:_Panel(title:'Batch Status',icon:Icons.donut_large,child:_donut(data==null?null:[
                         _Slice('Completed',data.completed,_green),_Slice('Pending',data.pending,_orange),
-                        _Slice('WIP',data.wip,_blue),_Slice('Closed',data.closed,_gray)],data?.total,anim))),
-                      SizedBox(width:wide ? quarter : medium ? half : w,child:_Panel(title:'QC Result',icon:Icons.verified_outlined,child:_donut(data==null?null:[
-                        _Slice('Passed',data.qcPassed,_green),_Slice('Failed',data.qcFailed,_red),
-                        _Slice('Pending',data.qcPending,_gray)],data==null?null:data.qcPassed+data.qcFailed+data.qcPending,anim))),
+                        _Slice('WIP',data.wip,_blue),_Slice('Closed',data.closed,_gray),
+                        if(data.cancelled>0) _Slice('Cancelled',data.cancelled,_red),
+                        if(data.other>0) _Slice('Other',data.other,_purple)],data?.total,anim))),
+                      SizedBox(width:wide ? quarter : medium ? half : w,child:_Panel(title:'QC Result',icon:Icons.verified_outlined,child:data==null||data.qcPassed==null||data.qcFailed==null||data.qcPending==null
+                        ? const SizedBox(height:245,child:Center(child:Text('QC API not connected',style:TextStyle(color:_muted))))
+                        : _donut([
+                        _Slice('Passed',data.qcPassed!,_green),_Slice('Failed',data.qcFailed!,_red),
+                        _Slice('Pending',data.qcPending!,_gray)],data.qcPassed!+data.qcFailed!+data.qcPending!,anim))),
                     ]);
                   }),
                   const SizedBox(height:16),
@@ -208,7 +217,7 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
                     ]);
                   }),
                   const SizedBox(height:18),
-                  Text(_demo ? 'Illustrative figures • Demo mode' : 'ExpressERP • Factory data for selected organization and date range',
+                  Text(_demo ? 'Illustrative figures • Demo mode' : 'ExpressERP • Factory batch snapshot; charts by selected date range',
                     textAlign:TextAlign.center,style:const TextStyle(color:_navy,fontSize:12)),
                 ]),
               )),
@@ -266,15 +275,16 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
       primaryXAxis:const CategoryAxis(majorGridLines:MajorGridLines(width:0),labelIntersectAction:AxisLabelIntersectAction.hide),
       primaryYAxis:const NumericAxis(minimum:0),
       series:<CartesianSeries<FactoryTrend,String>>[
-        SplineAreaSeries<FactoryTrend,String>(name:'Completed',dataSource:d.trend,xValueMapper:(x,_)=>x.label,yValueMapper:(x,_)=>x.completed,
+        SplineAreaSeries<FactoryTrend,String>(name:'Actual completion',dataSource:d.trend,xValueMapper:(x,_)=>x.label,yValueMapper:(x,_)=>x.completed,
           color:_blue.withOpacity(.21),borderColor:_blue,borderWidth:2.5,animationDuration:anim.toDouble(),markerSettings:const MarkerSettings(isVisible:true)),
-        SplineAreaSeries<FactoryTrend,String>(name:'Pending',dataSource:d.trend,xValueMapper:(x,_)=>x.label,yValueMapper:(x,_)=>x.pending,
+        SplineAreaSeries<FactoryTrend,String>(name:'Current pending by planned start',dataSource:d.trend,xValueMapper:(x,_)=>x.label,yValueMapper:(x,_)=>x.pending,
           color:_orange.withOpacity(.16),borderColor:_orange,borderWidth:2,animationDuration:anim.toDouble(),markerSettings:const MarkerSettings(isVisible:true)),
       ],
     ));
   }
   Widget _donut(List<_Slice>? slices,int? total,int anim) {
-    if(slices==null||total==null||total==0)return SizedBox(height:245,child:_empty());
+    if(slices==null||total==null)return SizedBox(height:245,child:_empty());
+    if(total==0)return const SizedBox(height:245,child:Center(child:Text('0 batches',style:TextStyle(color:_muted))));
     return SizedBox(height:245,child:Column(children:[
       Expanded(child:Stack(alignment:Alignment.center,children:[
         Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
@@ -294,7 +304,7 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
     ]));
   }
   Widget _store(FactoryDashboardData? d) {
-    if(d==null||d.store.isEmpty)return SizedBox(height:190,child:_empty());
+    if(d==null||d.store.isEmpty)return const SizedBox(height:190,child:Center(child:Text('Store API not connected',style:TextStyle(color:_muted))));
     return ConstrainedBox(constraints:const BoxConstraints(minHeight:190,maxHeight:250),
       child:Row(children:[
         Container(width:64,height:64,decoration:BoxDecoration(
