@@ -174,7 +174,6 @@ class _FactoryDashboardScreenState extends State<FactoryDashboardScreen> {
                   else if (_loading || _loadingOrgs)
                     const LinearProgressIndicator(),
                   if (!_demo && data != null) ...[
-                    _notice('Batch totals reflect all records returned for the selected factory. Date range applies to charts only. QC and Store APIs are not connected yet.',Icons.info_outline),
                     if (data.chartDateWarning)
                       _notice('Some batch dates are missing or unrecognized. Charts include only recorded, readable dates.',Icons.info_outline),
                   ],
