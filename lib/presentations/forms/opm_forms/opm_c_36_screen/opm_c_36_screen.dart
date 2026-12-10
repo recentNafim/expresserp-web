@@ -728,6 +728,12 @@ extension _OpmC36CoreExtension on _OpmC36BodyState {
   // INT PARSER
   // ============================================================
 
+  String _formatItemStock(_OrgItemOption? item) {
+    final num? stock = item?.onHandStock;
+    if (stock == null || !stock.isFinite) return 'Unavailable';
+    return '${_formatNumber(stock)} ${item?.uom ?? ''}'.trim();
+  }
+
   int? _toInt(
       dynamic value,
       ) {
@@ -1073,6 +1079,15 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
         );
 
         final String uom = _readItemUom(map);
+        final dynamic rawStock = _readAnyValue(
+          map,
+          const ['ONHAND_STOCK'],
+        );
+        final num? parsedStock = rawStock is num
+            ? rawStock
+            : num.tryParse(rawStock?.toString().trim() ?? '');
+        final num? onHandStock =
+        parsedStock != null && parsedStock.isFinite ? parsedStock : null;
 
         seenIds.add(inventoryItemId);
 
@@ -1082,6 +1097,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
             itemCode: itemCode,
             itemName: itemName,
             uom: uom,
+            onHandStock: onHandStock,
           ),
         );
       }
@@ -1388,15 +1404,19 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
     }
   }
 
-  Future<bool> _ensureOrganizationItemsLoaded({bool activeOnly = true}) async {
+  Future<bool> _ensureOrganizationItemsLoaded({
+    bool activeOnly = true,
+    bool refresh = false,
+  }) async {
     final organization = _selectedOrganization;
     if (organization == null) {
       _showMessage('Please select Organization first');
       return false;
     }
 
-    if ((activeOnly ? _itemsForOrganizationId : _legacyItemsForOrganizationId) !=
-        organization.organizationId ||
+    if (refresh ||
+        (activeOnly ? _itemsForOrganizationId : _legacyItemsForOrganizationId) !=
+            organization.organizationId ||
         (activeOnly ? _organizationItems : _legacyOrganizationItems).isEmpty) {
       await _fetchOrganizationItems(
         force: true,
@@ -1434,6 +1454,7 @@ extension _OpmC36DataExtension on _OpmC36BodyState {
           itemCode: item.itemCode,
           itemName: item.itemName,
           uom: active.uom,
+          onHandStock: item.onHandStock,
         );
       }
     }
@@ -1979,6 +2000,7 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
   Future<_OrgItemOption?> _showItemPicker({
     String title = 'Select Item',
     bool activeOnly = true,
+    bool showOnHandStock = false,
   }) async {
     final bool ready =
     await _ensureOrganizationItemsLoaded(activeOnly: activeOnly);
@@ -2100,8 +2122,10 @@ extension _OpmC36PickerExtension on _OpmC36BodyState {
                             ),
                             subtitle: Text(
                               'Inventory Item ID: ${item.inventoryItemId}'
-                                  '${item.uom.isNotEmpty ? ' • UOM: ${item.uom}' : ''}',
+                                  '${item.uom.isNotEmpty ? ' • UOM: ${item.uom}' : ''}'
+                                  '${showOnHandStock ? '\nOn-hand Stock: ${_formatItemStock(item)}' : ''}',
                             ),
+                            isThreeLine: showOnHandStock,
                             onTap: () async {
                               await _safeCloseBottomSheet<
                                   _OrgItemOption>(
@@ -3084,8 +3108,9 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
       return;
     }
 
+    // Refresh the organization-wide stock snapshot when opening this form.
     final bool itemsReady =
-    await _ensureOrganizationItemsLoaded();
+    await _ensureOrganizationItemsLoaded(refresh: true);
 
     if (!itemsReady || !mounted) {
       return;
@@ -3165,6 +3190,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         final _OrgItemOption? item =
                         await _showItemPicker(
                           title: 'Select Ingredient',
+                          showOnHandStock: true,
                         );
 
                         if (item == null ||
@@ -3178,6 +3204,16 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                         });
                       },
                     ),
+
+                    if (selectedItem != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'On-hand Stock: ${_formatItemStock(selectedItem)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
 
                     const SizedBox(height: 12),
 
@@ -5777,7 +5813,9 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
     final String name = item?.itemDescription ?? itemName;
     final String lineNo = item?.lineNo?.toString() ?? '-';
     final String stock = item == null
-        ? '-'
+        ? _formatItemStock(
+      _findOrganizationItemById(pending?.inventoryItemId),
+    )
         : '${_formatNumber(item.currentStock)} ${item.primaryUom}'.trim();
     final String planQty =
     _formatNumber(item?.planQty ?? pending!.planQty);
@@ -6833,6 +6871,9 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                 Text(
                   'Plan Qty: ${_formatNumber(item.planQty)} ${item.uom}',
                 ),
+                Text(
+                  'On-hand Stock: ${_formatItemStock(_findOrganizationItemById(item.inventoryItemId))}',
+                ),
               ],
             ),
           ),
@@ -7459,12 +7500,14 @@ class _OrgItemOption {
   final String itemCode;
   final String itemName;
   final String uom;
+  final num? onHandStock;
 
   const _OrgItemOption({
     required this.inventoryItemId,
     required this.itemCode,
     required this.itemName,
     required this.uom,
+    this.onHandStock,
   });
 
   String get label {
