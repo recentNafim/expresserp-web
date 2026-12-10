@@ -629,8 +629,7 @@ extension _OpmC36CoreExtension on _OpmC36BodyState {
       ) {
     return _pendingActions.any(
           (action) =>
-      action['action'] ==
-          'UPDATE_QTY' &&
+      action['action'] == 'UPDATE_QTY' &&
           _toInt(
             action[
             'material_detail_id'],
@@ -2468,6 +2467,29 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
   bool _requiresIngredientOnHandLimit(int? status) =>
       status == 2 || status == 3;
 
+  // Completed ingredient edits are staged separately from Plan Qty.
+  // Keep the API-loaded actualQty unchanged until the server saves/reloads.
+  num? _pendingActualQty(BatchMaterial item) {
+    if (item.materialDetailId == null ||
+        _ingredientBatchStatus(_batchData) != 3) return null;
+    for (final action in _pendingActions) {
+      if (action['action'] == 'UPDATE_QTY' &&
+          _toInt(action['material_detail_id']) == item.materialDetailId) {
+        return num.tryParse(action['plan_qty']?.toString() ?? '');
+      }
+    }
+    return null;
+  }
+
+  bool _ingredientStockWarning(BatchMaterial item) {
+    if (item.lineType == -1 && _ingredientBatchStatus(_batchData) == 3) {
+      final target = _pendingActualQty(item);
+      if (target == null) return false;
+      return _ingredientQuantityError(item: item, qty: target, status: 3) != null;
+    }
+    return item.planQty > item.currentStock;
+  }
+
   String? _ingredientQuantityError({
     required BatchMaterial item,
     required num qty,
@@ -2489,6 +2511,22 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     final primary = item.primaryUom.trim().toUpperCase();
     if (uom.isEmpty || primary.isEmpty || uom != primary) {
       return 'Cannot validate on-hand: quantity and stock UOM must match.';
+    }
+    // qty is a new total actual quantity for a Completed batch.
+    // For WIP, retain the existing Plan Qty validation.
+    if (status == 3) {
+      if (!item.hasValidActualQty || !item.actualQty.isFinite || item.actualQty < 0) {
+        return 'Actual quantity unavailable. Reload the batch and try again.';
+      }
+      final additionalQty = qty - item.actualQty;
+      if (additionalQty < 0) {
+        return 'Completed batch: only additional quantity is allowed.';
+      }
+      if (additionalQty > 0 && additionalQty > item.currentStock) {
+        return 'Additional quantity cannot exceed On-hand Stock: '
+            '${_formatNumber(item.currentStock)} ${item.primaryUom}';
+      }
+      return null;
     }
     if (qty > item.currentStock) {
       return 'Quantity cannot exceed On-hand Stock: '
@@ -2520,9 +2558,16 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     }
     final int? batchStatus = _ingredientBatchStatus(_batchData);
     final bool limitOnHand = _requiresIngredientOnHandLimit(batchStatus);
-
+    final bool isCompleted = batchStatus == 3;
+    if (isCompleted && (!item.hasValidActualQty || !item.actualQty.isFinite || item.actualQty < 0)) {
+      _showMessage('Actual quantity unavailable. Reload the batch and try again.');
+      return;
+    }
+    final pendingActual = _pendingActualQty(item);
     final TextEditingController qtyController = TextEditingController(
-      text: _formatNumber(item.planQty),
+      text: isCompleted
+          ? (pendingActual == null ? '' : (pendingActual - item.actualQty).toString())
+          : _formatNumber(item.planQty),
     );
 
     String? error;
@@ -2538,6 +2583,10 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
               BuildContext context,
               StateSetter setModalState,
               ) {
+            final enteredQty = num.tryParse(qtyController.text.trim());
+            final previewActual = item.actualQty + (enteredQty ?? 0);
+            final previewValid = (enteredQty == null && qtyController.text.trim().isEmpty) ||
+                (enteredQty != null && enteredQty.isFinite && enteredQty >= 0 && previewActual.isFinite);
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -2579,10 +2628,16 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       height: 20,
                     ),
 
+                    if (isCompleted) ...[
+                      Text('Planned Qty: ${_formatNumber(item.planQty)} ${item.uom}'),
+                      const SizedBox(height: 4),
+                      Text('Current Actual Qty: ${_formatNumber(item.actualQty)} ${item.uom}'),
+                      const SizedBox(height: 12),
+                    ],
                     TextField(
                       controller: qtyController,
                       onChanged: (_) {
-                        if (error != null) {
+                        if (error != null || isCompleted) {
                           setModalState(() => error = null);
                         }
                       },
@@ -2590,8 +2645,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       const TextInputType.numberWithOptions(decimal: true, signed: true),
                       decoration:
                       InputDecoration(
-                        labelText:
-                        'Quantity',
+                        labelText: isCompleted ? 'Additional Quantity' : 'Quantity',
                         suffixText:
                         item.uom,
                         errorText: error,
@@ -2606,6 +2660,15 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       ),
                     ),
 
+                    if (isCompleted) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        previewValid
+                            ? 'New Actual Qty: ${_formatNumber(previewActual)} ${item.uom}'
+                            : 'New Actual Qty: -',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
                     const SizedBox(
                       height: 16,
                     ),
@@ -2635,9 +2698,14 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             return;
                           }
 
+                          if (isCompleted && qty < 0) {
+                            setModalState(() => error = 'Additional quantity cannot be negative.');
+                            return;
+                          }
+                          final targetQty = isCompleted ? item.actualQty + qty : qty;
                           final validationError = _ingredientQuantityError(
                             item: item,
-                            qty: qty,
+                            qty: targetQty,
                             status: batchStatus,
                           );
                           if (validationError != null) {
@@ -2647,7 +2715,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
 
                           await _safeCloseBottomSheet<num>(
                             sheetContext,
-                            qty,
+                            targetQty,
                           );
                         },
                         icon:
@@ -2686,7 +2754,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
       ],
     );
 
-    if (newQty == null) {
+    if (newQty == null || !mounted) {
       return;
     }
 
@@ -2967,10 +3035,11 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     if (item.lineType != -1 || _isSubmitting || _isLoading ||
         _loadedBatchNo != _batchNoController.text.trim()) return;
 
+    final status = _ingredientBatchStatus(_batchData);
     final validationError = _ingredientQuantityError(
       item: item,
       qty: newQty,
-      status: _ingredientBatchStatus(_batchData),
+      status: status,
     );
     if (validationError != null) {
       _showMessage(validationError);
@@ -2979,14 +3048,23 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
 
     _pendingActions.removeWhere(
           (action) =>
-      action['action'] ==
-          'UPDATE_QTY' &&
-          _toInt(
-            action[
-            'material_detail_id'],
-          ) ==
-              materialDetailId,
+      action['action'] == 'UPDATE_QTY' &&
+          _toInt(action['material_detail_id']) == materialDetailId,
     );
+
+    if (status == 3) {
+      // Preserve the existing API contract: the completed-batch handler
+      // is expected to interpret plan_qty as the requested total actual qty.
+      if (newQty != item.actualQty) {
+        _pendingActions.add({
+          'action': 'UPDATE_QTY',
+          'material_detail_id': materialDetailId,
+          'plan_qty': newQty,
+        });
+      }
+      setState(() {});
+      return;
+    }
 
     _pendingActions.add({
       'action': 'UPDATE_QTY',
@@ -4534,6 +4612,10 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
       throw Exception(data['message']?.toString() ?? 'Unable to verify latest batch stock.');
     }
     final status = _ingredientBatchStatus(data);
+    final originalStatus = _ingredientBatchStatus(_batchData);
+    if ((originalStatus == 3) != (status == 3)) {
+      throw Exception('Batch status changed. Discard changes and reload the batch.');
+    }
     final rawMaterials = data['materials'];
     if (rawMaterials is! List) throw Exception('Latest ingredient list unavailable.');
     final materials = <int, BatchMaterial>{};
@@ -4543,15 +4625,41 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
       final id = item.materialDetailId;
       if (id != null && item.lineType == -1) materials[id] = item;
     }
+    final requestedByItem = <String, num>{};
+    final availableByItem = <String, num>{};
     for (final action in updates) {
       final id = _toInt(action['material_detail_id']);
       final item = materials[id];
+      final isActual = status == 3;
       final qty = num.tryParse(action['plan_qty']?.toString() ?? '');
       if (item == null || qty == null) {
         throw Exception('Ingredient $id changed or is unavailable. Reload the batch.');
       }
+      if (isActual) {
+        final original = _ingredients.where((line) => line.materialDetailId == id);
+        if (!item.hasValidActualQty || original.length != 1 ||
+            !original.single.hasValidActualQty ||
+            original.single.actualQty != item.actualQty) {
+          throw Exception('${item.itemCode}: Actual quantity changed. Discard changes and reload.');
+        }
+      }
       final error = _ingredientQuantityError(item: item, qty: qty, status: status);
       if (error != null) throw Exception('${item.itemCode}: $error');
+      if (isActual) {
+        if (item.inventoryItemId == null) {
+          throw Exception('${item.itemCode}: Inventory Item ID unavailable. Reload the batch.');
+        }
+        final key = '${item.inventoryItemId}:${item.primaryUom.trim().toUpperCase()}';
+        final total = (requestedByItem[key] ?? 0) + (qty - item.actualQty);
+        requestedByItem[key] = total;
+        final previous = availableByItem[key];
+        final available = previous == null || item.currentStock < previous
+            ? item.currentStock : previous;
+        availableByItem[key] = available;
+        if (total > available) {
+          throw Exception('${item.itemCode}: Combined additional quantity exceeds on-hand stock.');
+        }
+      }
     }
   }
 
@@ -4787,6 +4895,32 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
       setState(() {
         _isSubmitting = false;
       });
+
+      final actualUpdates = _ingredientBatchStatus(_batchData) == 3
+          ? actions.where((a) => a['action'] == 'UPDATE_QTY').toList()
+          : <Map<String, dynamic>>[];
+      if (actualUpdates.isNotEmpty) {
+        final originalPlans = <int?, num>{
+          for (final item in _ingredients) item.materialDetailId: item.planQty,
+        };
+        await _loadBatchData();
+        if (!mounted) return;
+        final actualUpdatesConfirmed = _loadedBatchNo == batchNo &&
+            _errorMessage == null && actualUpdates.every((action) {
+          final id = _toInt(action['material_detail_id']);
+          final target = num.tryParse(action['plan_qty']?.toString() ?? '');
+          return target != null && _ingredients.any((item) =>
+          item.materialDetailId == id && item.hasValidActualQty &&
+              (item.actualQty - target).abs() <= 1e-9 &&
+              item.planQty == originalPlans[id]);
+        });
+        if (!actualUpdatesConfirmed) {
+          _showMessage('Actual quantity update could not be verified. Check the batch and ORDS handler before retrying.');
+          return;
+        }
+        _showMessage('Success! Actual ingredient quantity updated.');
+        return;
+      }
 
       _showMessage(
         actions.any((action) =>
@@ -5282,8 +5416,8 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
   }
 
   List<BatchMaterial> _sortIngredients(List<BatchMaterial> items) {
-    // Retain the existing shortage rule used by the stock-warning UI.
-    bool isShort(BatchMaterial item) => item.currentStock < item.planQty;
+    // Use the same shortage rule as the ingredient card/table.
+    bool isShort(BatchMaterial item) => _ingredientStockWarning(item);
 
     switch (_ingredientSort) {
       case _IngredientSort.AsPerRecipe:
@@ -5801,8 +5935,7 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
     final bool isPending = pending != null;
     final bool qtyEdited = item?.materialDetailId != null &&
         _hasPendingQtyChange(item!.materialDetailId!);
-    final bool stockWarning = item != null &&
-        item.planQty > item.currentStock;
+    final bool stockWarning = item != null && _ingredientStockWarning(item);
     final Color background = isPending
         ? const Color(0xFFFFF7E9)
         : qtyEdited
@@ -5819,8 +5952,10 @@ extension _OpmC36IngredientViewExtension on _OpmC36BodyState {
         : '${_formatNumber(item.currentStock)} ${item.primaryUom}'.trim();
     final String planQty =
     _formatNumber(item?.planQty ?? pending!.planQty);
-    final String actualQty =
-    item == null ? '-' : _formatNumber(item.actualQty);
+    final pendingActual = item == null ? null : _pendingActualQty(item);
+    final String actualQty = item == null ? '-' : pendingActual == null
+        ? _formatNumber(item.actualQty)
+        : '${_formatNumber(item.actualQty)} → ${_formatNumber(pendingActual)}';
     final String uom = item?.uom ?? pending!.uom;
 
     return Material(
@@ -6418,7 +6553,8 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
     // Same-unit Plan Qty is above currently available inventory.
     // The API supplies currentStock in primaryUom. When UOMs differ,
     // a business-approved conversion is required before comparison.
-    final bool stockWarning = item.planQty > item.currentStock;
+    final bool stockWarning = _ingredientStockWarning(item);
+    final pendingActual = isIngredient ? _pendingActualQty(item) : null;
 
     // Ingredient title: Item Code - Item Name (normal) - Current Stock (bold).
     final String ingredientName = [
@@ -6641,11 +6777,11 @@ extension _OpmC36CardViewExtension on _OpmC36BodyState {
                   Expanded(
                     child:
                     _buildInfoItem(
-                      title:
-                      'Actual Qty',
+                      title: pendingActual == null ? 'Actual Qty' : 'Actual Qty (Pending)',
 
-                      value:
-                      '${_formatNumber(item.actualQty)} ${item.uom}',
+                      value: pendingActual == null
+                          ? '${_formatNumber(item.actualQty)} ${item.uom}'
+                          : '${_formatNumber(item.actualQty)} → ${_formatNumber(pendingActual)} ${item.uom}',
 
                       icon:
                       Icons.check_circle_outline,
@@ -7548,6 +7684,7 @@ class BatchMaterial {
 
   final num planQty;
   final num actualQty;
+  final bool hasValidActualQty;
 
   final String uom;
   final String primaryUom;
@@ -7573,6 +7710,7 @@ class BatchMaterial {
     required this.itemDescription,
     required this.planQty,
     required this.actualQty,
+    this.hasValidActualQty = true,
     required this.uom,
     required this.primaryUom,
     required this.currentStock,
@@ -7587,6 +7725,9 @@ class BatchMaterial {
   factory BatchMaterial.fromJson(
       Map<String, dynamic> json,
       ) {
+    final rawActual = json['actual_qty'];
+    final parsedActual = rawActual is num
+        ? rawActual : num.tryParse(rawActual?.toString().trim() ?? '');
     final rawStock = json['current_stock'];
     final parsedStock = rawStock is num
         ? rawStock
@@ -7632,10 +7773,8 @@ class BatchMaterial {
         json['plan_qty'],
       ),
 
-      actualQty:
-      _parseNum(
-        json['actual_qty'],
-      ),
+      actualQty: parsedActual != null && parsedActual.isFinite ? parsedActual : 0,
+      hasValidActualQty: parsedActual != null && parsedActual.isFinite,
 
       uom:
       json['uom']
@@ -7705,8 +7844,8 @@ class BatchMaterial {
       planQty:
       planQty ?? this.planQty,
 
-      actualQty:
-      actualQty,
+      actualQty: actualQty,
+      hasValidActualQty: hasValidActualQty,
 
       uom:
       uom,
