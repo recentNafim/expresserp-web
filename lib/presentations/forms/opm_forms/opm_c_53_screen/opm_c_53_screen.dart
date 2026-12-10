@@ -385,8 +385,8 @@ class _OpmC53ScreenState extends State<OpmC53Screen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${item.code} — ${item.name}', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text('Item ID: ${item.inventoryItemId}', style: theme.textTheme.bodySmall),
+            // const SizedBox(height: 4),
+            // Text('Item ID: ${item.inventoryItemId}', style: theme.textTheme.bodySmall),
             const SizedBox(height: 8),
             Wrap(
               spacing: 12,
