@@ -2518,12 +2518,11 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
       if (!item.hasValidActualQty || !item.actualQty.isFinite || item.actualQty < 0) {
         return 'Actual quantity unavailable. Reload the batch and try again.';
       }
-      final additionalQty = qty - item.actualQty;
-      if (additionalQty < 0) {
-        return 'Completed batch: only additional quantity is allowed.';
-      }
-      if (additionalQty > 0 && additionalQty > item.currentStock) {
-        return 'Additional quantity cannot exceed On-hand Stock: '
+      // The entered qty is the replacement actual qty. Only an increase
+      // consumes more stock; a reduction is also permitted.
+      final increase = qty - item.actualQty;
+      if (increase > 0 && increase > item.currentStock) {
+        return 'Quantity increase cannot exceed On-hand Stock: '
             '${_formatNumber(item.currentStock)} ${item.primaryUom}';
       }
       return null;
@@ -2566,7 +2565,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
     final pendingActual = _pendingActualQty(item);
     final TextEditingController qtyController = TextEditingController(
       text: isCompleted
-          ? (pendingActual == null ? '' : (pendingActual - item.actualQty).toString())
+          ? (pendingActual ?? item.actualQty).toString()
           : _formatNumber(item.planQty),
     );
 
@@ -2584,9 +2583,8 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
               StateSetter setModalState,
               ) {
             final enteredQty = num.tryParse(qtyController.text.trim());
-            final previewActual = item.actualQty + (enteredQty ?? 0);
-            final previewValid = (enteredQty == null && qtyController.text.trim().isEmpty) ||
-                (enteredQty != null && enteredQty.isFinite && enteredQty >= 0 && previewActual.isFinite);
+            final previewValid =
+                enteredQty != null && enteredQty.isFinite && enteredQty >= 0;
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -2645,7 +2643,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       const TextInputType.numberWithOptions(decimal: true, signed: true),
                       decoration:
                       InputDecoration(
-                        labelText: isCompleted ? 'Additional Quantity' : 'Quantity',
+                        labelText: isCompleted ? 'Actual Quantity' : 'Quantity',
                         suffixText:
                         item.uom,
                         errorText: error,
@@ -2664,7 +2662,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                       const SizedBox(height: 8),
                       Text(
                         previewValid
-                            ? 'New Actual Qty: ${_formatNumber(previewActual)} ${item.uom}'
+                            ? 'New Actual Qty: ${_formatNumber(enteredQty)} ${item.uom}'
                             : 'New Actual Qty: -',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
@@ -2698,11 +2696,7 @@ extension _OpmC36IngredientActionExtension on _OpmC36BodyState {
                             return;
                           }
 
-                          if (isCompleted && qty < 0) {
-                            setModalState(() => error = 'Additional quantity cannot be negative.');
-                            return;
-                          }
-                          final targetQty = isCompleted ? item.actualQty + qty : qty;
+                          final targetQty = qty;
                           final validationError = _ingredientQuantityError(
                             item: item,
                             qty: targetQty,
@@ -4645,7 +4639,9 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
       }
       final error = _ingredientQuantityError(item: item, qty: qty, status: status);
       if (error != null) throw Exception('${item.itemCode}: $error');
-      if (isActual) {
+      // Aggregate only stock-consuming increases. Do not rely on stock
+      // returned by other reductions in the same request.
+      if (isActual && qty > item.actualQty) {
         if (item.inventoryItemId == null) {
           throw Exception('${item.itemCode}: Inventory Item ID unavailable. Reload the batch.');
         }
@@ -4657,7 +4653,7 @@ extension _OpmC36SubmitActionExtension on _OpmC36BodyState {
             ? item.currentStock : previous;
         availableByItem[key] = available;
         if (total > available) {
-          throw Exception('${item.itemCode}: Combined additional quantity exceeds on-hand stock.');
+          throw Exception('${item.itemCode}: Combined quantity increases exceed on-hand stock.');
         }
       }
     }
