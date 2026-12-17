@@ -105,6 +105,11 @@
 // class _OpmC51BodyState extends State<_OpmC51Body> {
 //   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 //
+//   // Keep only the last organization for each user/company in this app session.
+//   static final Map<String, int> _lastOrganizationIds = <String, int>{};
+//   String? _organizationCacheKey;
+//   int _itemRequestId = 0;
+//
 //   final TextEditingController _quantityController = TextEditingController();
 //
 //   final TextEditingController _shiftController = TextEditingController();
@@ -153,8 +158,16 @@
 //     loggedUser =
 //         context.read<LoggedUserInfoCubit>().state.userInfoModel;
 //
+//     final userId = loggedUser?.userId;
+//     if (userId != null) {
+//       _organizationCacheKey = '$_baseUrl|$userId';
+//     }
+//
 //     WidgetsBinding.instance.addPostFrameCallback((_) async {
 //       if (!mounted) return;
+//
+//       // BlocListener does not receive an already-loaded initial state.
+//       _restoreOrganization(context.read<UserOrgBloc>().state);
 //
 //       // Company login user model theke na, CompanySelectScreen-e
 //       // select kore local database-e save kora CompanyModel theke load hobe.
@@ -315,10 +328,13 @@
 //   }
 //
 //   Future<void> _loadItemsForOrganization(int organizationId) async {
+//     if (!mounted) return;
+//     final int requestId = ++_itemRequestId;
 //     if (organizationId <= 0) {
 //       setState(() {
 //         _itemList = [];
 //         _selectedItem = null;
+//         _isItemLoading = false;
 //         _itemErrorMessage = 'Invalid organization ID.';
 //       });
 //       return;
@@ -374,7 +390,7 @@
 //           .where((item) => item.itemCode.isNotEmpty)
 //           .toList();
 //
-//       if (!mounted) return;
+//       if (!mounted || requestId != _itemRequestId) return;
 //       setState(() {
 //         _itemList = items;
 //         if (items.isEmpty) {
@@ -382,33 +398,49 @@
 //         }
 //       });
 //     } catch (e) {
-//       if (!mounted) return;
+//       if (!mounted || requestId != _itemRequestId) return;
 //       setState(() {
 //         _itemErrorMessage = e.toString().replaceFirst('Exception: ', '');
 //       });
 //     } finally {
-//       if (mounted) setState(() => _isItemLoading = false);
+//       if (mounted && requestId == _itemRequestId) {
+//         setState(() => _isItemLoading = false);
+//       }
+//     }
+//   }
+//
+//   void _restoreOrganization(UserOrgState state) {
+//     if (!mounted || state is! UserOrgSuccess) return;
+//
+//     final key = _organizationCacheKey;
+//     if (key == null) return;
+//     final savedId = _lastOrganizationIds[key];
+//     if (savedId == null) return;
+//
+//     final cubit = context.read<VariableStateHandlerCubit<UserOrg>>();
+//     if (cubit.state != null) return;
+//
+//     // Restore only an organization present in the current user's list.
+//     for (final org in state.userOrg) {
+//       if (org.organizationId == savedId) {
+//         _onOrganizationChanged(org);
+//         return;
+//       }
 //     }
 //   }
 //
 //   Future<void> _onOrganizationChanged(UserOrg? value) async {
-//     if (value == null) return;
+//     if (!mounted || value == null) return;
 //
-//     context
-//         .read<VariableStateHandlerCubit<UserOrg>>()
-//         .update(value);
-//
-//     await _loadItemsForOrganization(value.organizationId ?? 0);
-//
-//     if (mounted) {
-//       setState(() {
-//         _recipeList = [];
-//         _recipeErrorMessage = null;
-//         _recipeSuccessMessage = null;
-//         _fpoCreateSuccessMessage = null;
-//         _fpoCreateErrorMessage = null;
-//       });
+//     final key = _organizationCacheKey;
+//     final orgId = value.organizationId;
+//     if (key != null && orgId != null && orgId > 0) {
+//       _lastOrganizationIds[key] = orgId;
 //     }
+//
+//     context.read<VariableStateHandlerCubit<UserOrg>>().update(value);
+//     _clearDependentResults();
+//     await _loadItemsForOrganization(orgId ?? 0);
 //   }
 //
 //   Future<void> _submitRecipeData() async {
@@ -1095,6 +1127,9 @@
 //   }
 //
 //   Widget _manualProductionFields() {
+//     final UserOrg? selectedOrganization =
+//         context.watch<VariableStateHandlerCubit<UserOrg>>().state;
+//
 //     return Card(
 //       elevation: 2,
 //       margin: EdgeInsets.zero,
@@ -1110,19 +1145,21 @@
 //                 fontWeight: FontWeight.bold,
 //               ),
 //             ),
-//             const SizedBox(height: 4),
-//             const Text(
-//               "Select organization and item, then enter batch quantity.",
-//               style: TextStyle(
-//                 fontSize: 12,
-//                 color: Colors.blueGrey,
-//               ),
-//             ),
+//             // const SizedBox(height: 4),
+//             // const Text(
+//             //   "Select organization and item, then enter batch quantity.",
+//             //   style: TextStyle(
+//             //     fontSize: 12,
+//             //     color: Colors.blueGrey,
+//             //   ),
+//             // ),
 //             const SizedBox(height: 14),
 //
-//             BlocBuilder<UserOrgBloc, UserOrgState>(
+//             BlocConsumer<UserOrgBloc, UserOrgState>(
+//               listener: (context, state) => _restoreOrganization(state),
 //               builder: (context, state) {
 //                 return CustomDropdownSearch<UserOrg>(
+//                   value: selectedOrganization,
 //                   hintText: "Select Org",
 //                   enabled: state is UserOrgSuccess
 //                       ? state.userOrg.isNotEmpty
@@ -2414,16 +2451,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
         ? recipe.pHr.trim()
         : _hrController.text.trim();
 
-    if (shift.isEmpty) {
-      _showSnackBar("Shift not found.");
-      return;
-    }
-
-    if (hr.isEmpty) {
-      _showSnackBar("HR not found.");
-      return;
-    }
-
     if (!mounted) return;
 
     _isFpoConfirmDialogOpen = true;
@@ -2981,13 +3008,28 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<ShiftItem>(
+          key: ValueKey<ShiftItem?>(currentValue),
           value: currentValue,
           isExpanded: true,
           itemHeight: null,
           menuMaxHeight: 350,
           decoration: _inputDecoration(
-            label: "Shift",
+            label: "Shift (Optional)",
             hintText: _isShiftLoading ? "Loading shift..." : "Select Shift",
+          ).copyWith(
+            suffixIcon: currentValue == null
+                ? null
+                : IconButton(
+              tooltip: "Clear Shift",
+              icon: const Icon(Icons.clear),
+              onPressed: _isRecipeLoading || _isFpoCreateLoading
+                  ? null
+                  : () {
+                _selectedShift = null;
+                _shiftController.clear();
+                _clearDependentResults();
+              },
+            ),
           ),
           selectedItemBuilder: (BuildContext context) {
             return _shiftList.map((ShiftItem item) {
@@ -3048,13 +3090,6 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
               _fpoCreateErrorMessage = null;
             });
           },
-          validator: (ShiftItem? value) {
-            if (value == null || value.categoryName.trim().isEmpty) {
-              return "Please select shift";
-            }
-
-            return null;
-          },
         ),
         if (_shiftErrorMessage != null) ...[
           const SizedBox(height: 8),
@@ -3105,16 +3140,10 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
                     decoration: _inputDecoration(
-                      label: "HR",
+                      label: "HR (Optional)",
                       hintText: "2",
                     ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return "Please enter HR";
-                      }
-
-                      return null;
-                    },
+                    onChanged: (_) => _clearDependentResults(),
                   ),
                 ),
               ],
@@ -3345,3 +3374,4 @@ class _OpmC51BodyState extends State<_OpmC51Body> {
     );
   }
 }
+
