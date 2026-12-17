@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -8,8 +9,6 @@ import 'package:http/http.dart' as http;
 import 'package:pran_rfl_erp/app_data/models/user_info_model.dart';
 import 'package:pran_rfl_erp/common_widgets/custom_dropdown_search.dart';
 import 'package:pran_rfl_erp/global_blocs/cubit/logged_user_info_cubit.dart';
-import 'package:pran_rfl_erp/app_dependency/di_container.dart';
-import 'package:pran_rfl_erp/config/app_config.dart';
 import 'package:pran_rfl_erp/common_widgets/common_app_bar_widget.dart';
 
 
@@ -27,11 +26,7 @@ extension SampleTypeExtension on SampleType {
     SampleType.supplier => 'SUPPLIER',
   };
 
-  // item_management supports INVENTORY and BATCH only.
-  // Supplier sample creation still uses sample_type=SUPPLIER, but selects
-  // an inventory item (and a PO) instead of calling p_type=SUPPLIER.
-  String get itemListApiType =>
-      this == SampleType.batch ? 'BATCH' : 'INVENTORY';
+  String get itemListApiType => apiValue;
 }
 
 // =====================================================
@@ -164,36 +159,70 @@ class _OpmC52Item {
 }
 
 // =====================================================
-// PO HEADER MODEL (same API fields as PO-C-8)
+// SUPPLIER PO MODEL (item_management?p_type=SUPPLIER)
 // =====================================================
 
 class _OpmC52PoHeader {
-  const _OpmC52PoHeader({
-    required this.poHeaderId,
-    required this.poNumber,
-    required this.supplier,
-  });
+  const _OpmC52PoHeader({required this.poNumber});
 
-  final int poHeaderId;
   final String poNumber;
-  final String supplier;
 
   factory _OpmC52PoHeader.fromJson(Map<dynamic, dynamic> json) {
-    // PO-C-8 returns po_header_id, po_number and Supplier/supplier.
     final fields = <String, dynamic>{};
     json.forEach((key, value) => fields[key.toString().toLowerCase()] = value);
-
     return _OpmC52PoHeader(
-      poHeaderId: int.tryParse('${fields['po_header_id'] ?? ''}') ?? 0,
-      poNumber: (fields['po_number'] ?? '').toString().trim(),
-      supplier: (fields['supplier'] ?? fields['supplier_name'] ?? '')
-          .toString()
-          .trim(),
+      poNumber: (fields['po_number'] ?? fields['r'] ?? fields['d'] ?? '')
+          .toString().trim(),
     );
   }
 
   @override
-  String toString() => supplier.isEmpty ? poNumber : '$poNumber - $supplier';
+  String toString() => poNumber;
+}
+
+// A receipt choice identifies a specific shipment line, not just a receipt number.
+class _OpmC52Receipt {
+  const _OpmC52Receipt({
+    required this.organizationId,
+    required this.inventoryItemId,
+    required this.poNumber,
+    required this.poLineId,
+    required this.poLineNumber,
+    required this.receiptNumber,
+    required this.receiptLineId,
+  });
+
+  final int organizationId;
+  final int inventoryItemId;
+  final String poNumber;
+  final int poLineId;
+  final String poLineNumber;
+  final String receiptNumber;
+  final int receiptLineId;
+
+  factory _OpmC52Receipt.fromJson(Map<dynamic, dynamic> json) {
+    final fields = <String, dynamic>{};
+    json.forEach((key, value) => fields[key.toString().toLowerCase()] = value);
+    String read(String key) => (fields[key] ?? '').toString().trim();
+    int id(String key) => int.tryParse(read(key)) ?? 0;
+    return _OpmC52Receipt(
+      organizationId: id('organization_id'),
+      inventoryItemId: id('inventory_item_id'),
+      poNumber: read('po_number'),
+      poLineId: id('po_line_id'),
+      poLineNumber: read('po_line_number'),
+      receiptNumber: read('receipt_number'),
+      receiptLineId: id('receipt_line_id'),
+    );
+  }
+
+  bool matches(int orgId, String po, int itemId) =>
+      organizationId == orgId && inventoryItemId == itemId &&
+          poNumber == po && poLineId > 0 && receiptLineId > 0 &&
+          receiptNumber.isNotEmpty && receiptNumber.toLowerCase() != 'null';
+
+  @override
+  String toString() => '$receiptNumber — PO Line $poLineNumber (Receipt line $receiptLineId)';
 }
 
 // =====================================================
@@ -220,12 +249,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
 
-  late final AppConfig _config;
-  late final String _baseUrl;
   late final UserInfoModel? loggedUser;
 
-  // Sample POST must use the exact deployed endpoint in the supplied cURL.
-  // Keep this independent of AppConfig used by other APIs on this screen.
+  // Sample POST uses the existing deployed endpoint.
   static const String _sampleCreateApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/quality_management';
 
@@ -233,7 +259,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   static const String _organizationApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/org_management';
 
-  // Item API: dynamic p_organization_id and p_type (INVENTORY/BATCH).
+  // Item/PO API: p_organization_id, p_type and optional p_po_number.
   static const String _itemApiUrl =
       'https://e501.sihirbox.com:8071/ords/rpro/quality_management/item_management';
 
@@ -357,6 +383,167 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   String? _poHeaderError;
   int _poRequestVersion = 0;
 
+  List<_OpmC52Receipt> _receiptList = [];
+  _OpmC52Receipt? _selectedReceipt;
+  bool _receiptLoading = false;
+  String? _receiptError;
+  int _receiptRequestVersion = 0;
+
+  // Call inside setState when organization, PO or item changes.
+  void _resetReceipts() {
+    _receiptRequestVersion++;
+    _receiptList = [];
+    _selectedReceipt = null;
+    _receiptLoading = false;
+    _receiptError = null;
+    _fillReceiptControllers(null);
+  }
+
+  void _fillReceiptControllers(_OpmC52Receipt? receipt) {
+    final fields = _controllers[SampleType.supplier]!;
+    fields['po_line_id']!.text = receipt?.poLineId.toString() ?? '';
+    fields['receipt_number']!.text = receipt?.receiptNumber ?? '';
+    fields['receipt_line_id']!.text = receipt?.receiptLineId.toString() ?? '';
+  }
+
+  bool get _hasValidReceipt {
+    final receipt = _selectedReceipt;
+    final type = SampleType.supplier;
+    final orgId = _selectedOrganizations[type]?.organizationId;
+    final itemId = _selectedItems[type]?.inventoryItemId;
+    final po = _selectedPoHeader?.poNumber;
+    return !_receiptLoading && receipt != null &&
+        orgId != null && itemId != null && po != null &&
+        _receiptList.contains(receipt) && receipt.matches(orgId, po, itemId);
+  }
+
+  Future<void> _loadSupplierReceipts() async {
+    if (!mounted || _loading) return;
+    const type = SampleType.supplier;
+    final orgId = _selectedOrganizations[type]?.organizationId;
+    final itemId = _selectedItems[type]?.inventoryItemId;
+    final po = _selectedPoHeader?.poNumber;
+    if (orgId == null || itemId == null || po == null) return;
+
+    setState(() {
+      _resetReceipts();
+      _receiptLoading = true;
+      _results.remove(type);
+    });
+    final request = _receiptRequestVersion;
+    bool isCurrent() => mounted && request == _receiptRequestVersion &&
+        _selectedOrganizations[type]?.organizationId == orgId &&
+        _selectedItems[type]?.inventoryItemId == itemId &&
+        _selectedPoHeader?.poNumber == po;
+
+    final uri = Uri.parse(_itemApiUrl).replace(queryParameters: {
+      'p_type': 'RECEIPT',
+      'p_organization_id': orgId.toString(),
+      'p_po_number': po,
+      'p_inventory_item_id': itemId.toString(),
+    });
+    try {
+      debugPrint('[OPM-C-52][RECEIPT] GET $uri');
+      final response = await http.get(uri, headers: const {
+        'Accept': 'application/json',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+      }).timeout(const Duration(seconds: 30));
+      if (!isCurrent()) return;
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Invalid receipt response');
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300 ||
+          int.tryParse('${decoded['status_code']}') != 200) {
+        throw Exception(decoded['error_message'] ?? decoded['message'] ??
+            'Receipt API failed (HTTP ${response.statusCode})');
+      }
+      final raw = decoded['data'];
+      if (raw is! List) throw const FormatException('Receipt data is missing');
+      final byLine = <int, _OpmC52Receipt>{};
+      for (final row in raw) {
+        if (row is! Map) throw const FormatException('Invalid receipt record');
+        final receipt = _OpmC52Receipt.fromJson(row);
+        if (!receipt.matches(orgId, po, itemId)) {
+          throw const FormatException('Receipt record does not match selected PO/item');
+        }
+        final old = byLine[receipt.receiptLineId];
+        if (old != null && (old.poLineId != receipt.poLineId ||
+            old.receiptNumber != receipt.receiptNumber)) {
+          throw const FormatException('Conflicting receipt records');
+        }
+        byLine[receipt.receiptLineId] = receipt;
+      }
+      final receipts = byLine.values.toList();
+      if (!isCurrent()) return;
+      setState(() {
+        _receiptList = receipts;
+        _receiptError = receipts.isEmpty ? 'No eligible receipts found.' : null;
+        if (receipts.length == 1) {
+          _selectedReceipt = receipts.single;
+          _fillReceiptControllers(_selectedReceipt);
+        }
+      });
+    } catch (error) {
+      if (!isCurrent()) return;
+      setState(() {
+        _receiptList = [];
+        _selectedReceipt = null;
+        _fillReceiptControllers(null);
+        _receiptError = error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (isCurrent()) setState(() => _receiptLoading = false);
+    }
+  }
+
+  Widget _buildReceiptDropdown() {
+    const type = SampleType.supplier;
+    final hasItem = _selectedItems[type]?.inventoryItemId != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        KeyedSubtree(
+          key: ValueKey('supplier_receipt_$_receiptRequestVersion'),
+          child: CustomDropdownSearch<_OpmC52Receipt>(
+            hintText: !hasItem ? 'Select Item First' :
+            _receiptLoading ? 'Loading Receipts...' : 'Select Receipt Number',
+            value: _selectedReceipt,
+            enabled: !_loading && hasItem && !_receiptLoading && _receiptList.isNotEmpty,
+            items: _receiptList,
+            onChanged: (value) {
+              if (_loading || _receiptLoading ||
+                  (value != null && !_receiptList.contains(value))) return;
+              setState(() {
+                _selectedReceipt = value;
+                _fillReceiptControllers(value);
+                _results.remove(type);
+              });
+            },
+            validator: (_) => _hasValidReceipt ? null : 'Please Select Receipt',
+          ),
+        ),
+        if (_receiptLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        if (_receiptError != null && !_receiptLoading)
+          Row(children: [
+            Expanded(child: Text(_receiptError!, style: TextStyle(
+              fontSize: 12, color: Theme.of(context).colorScheme.error,
+            ))),
+            IconButton(
+              tooltip: 'Retry loading receipts',
+              onPressed: _loading || !hasItem ? null : () => _loadSupplierReceipts(),
+              icon: const Icon(Icons.refresh),
+            ),
+          ]),
+      ],
+    );
+  }
+
 
   // =====================================================
   // GET FIELDS BASED ON SELECTED SAMPLE TYPE
@@ -389,17 +576,6 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     _tabController = TabController(
       length: SampleType.values.length,
       vsync: this,
-    );
-
-    try {
-      _config = getService<AppConfig>();
-    } catch (_) {
-      _config = AppConfigImplRfl.instance;
-    }
-
-    _baseUrl = _config.baseUrl.replaceFirst(
-      RegExp(r'/$'),
-      '',
     );
 
     // Independent form data for each tab.
@@ -750,6 +926,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       _itemErrors[type] = null;
       _itemLoading[type] = false;
       if (type == SampleType.supplier) {
+        _resetReceipts();
         // Changing org must also invalidate previously selected PO.
         _poHeaderList = [];
         _selectedPoHeader = null;
@@ -768,15 +945,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     final organizationId = value?.organizationId;
     if (organizationId == null || organizationId <= 0) return;
 
-    final pendingLoads = <Future<void>>[
-      _loadItemsForOrganization(type, organizationId, request),
-    ];
     if (type == SampleType.supplier) {
-      pendingLoads.add(
-        _loadPoHeadersForOrganization(organizationId, _poRequestVersion),
-      );
+      await _loadPoHeadersForOrganization(organizationId, _poRequestVersion);
+    } else {
+      await _loadItemsForOrganization(type, organizationId, request);
     }
-    await Future.wait(pendingLoads);
   }
 
   // Load the selected organization's items from quality_management/item_management.
@@ -784,11 +957,13 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   Future<void> _loadItemsForOrganization(
       SampleType type,
       int organizationId,
-      int request,
-      ) async {
-    if (!mounted) return;
+      int request, {
+        String? poNumber,
+      }) async {
+    if (!mounted || (type == SampleType.supplier &&
+        (poNumber == null || poNumber.isEmpty))) return;
     setState(() {
-      // Never keep a previous organization's item list visible.
+      // Never keep a previous organization or PO's item list visible.
       _itemLists[type] = [];
       _selectedItems[type] = null;
       _itemErrors[type] = null;
@@ -799,13 +974,17 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       queryParameters: {
         'p_organization_id': organizationId.toString(),
         'p_type': type.itemListApiType,
+        if (type == SampleType.supplier && poNumber != null)
+          'p_po_number': poNumber,
       },
     );
     debugPrint('[OPM-C-52][ITEM] GET $uri | tab=${type.apiValue}');
 
     bool isCurrent() => mounted &&
         _itemRequestVersion[type] == request &&
-        _selectedOrganizations[type]?.organizationId == organizationId;
+        _selectedOrganizations[type]?.organizationId == organizationId &&
+        (type != SampleType.supplier ||
+            _selectedPoHeader?.poNumber == poNumber);
 
     try {
       final response = await http.get(
@@ -893,6 +1072,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         _itemErrors[type] = items.isEmpty
             ? (type == SampleType.batch
             ? 'No eligible batches found for this organization.'
+            : type == SampleType.supplier
+            ? 'No eligible items found for this PO.'
             : 'No matching active items found for this organization.')
             : null;
       });
@@ -913,7 +1094,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
   }
 
   // =====================================================
-  // SUPPLIER PO NUMBER LIST (same DELETE endpoint as PO-C-8)
+  // SUPPLIER PO NUMBER LIST (GET item_management?p_type=SUPPLIER)
   // =====================================================
 
   Future<void> _loadPoHeadersForOrganization(
@@ -935,20 +1116,20 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     });
 
     try {
-      // AppConfig can contain just the host or already end with /ords/rpro.
-      final poBaseUrl = _baseUrl.toLowerCase().endsWith('/ords/rpro')
-          ? _baseUrl
-          : '$_baseUrl/ords/rpro';
-      final uri = Uri.parse('$poBaseUrl/po/Multiple_Item_GRN_List').replace(
+      final uri = Uri.parse(_itemApiUrl).replace(
         queryParameters: {
           'p_organization_id': organizationId.toString(),
+          'p_type': 'SUPPLIER',
         },
       );
-
-      debugPrint('OPM-C-52 Supplier PO list DELETE: $uri');
-      final response = await http.delete(
+      debugPrint('[OPM-C-52][PO] GET $uri');
+      final response = await http.get(
         uri,
-        headers: const {'Accept': 'application/json'},
+        headers: const {
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
       ).timeout(const Duration(seconds: 30));
 
       if (!isCurrent()) return;
@@ -978,30 +1159,30 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         );
       }
 
-      final rawItems = decoded['items'];
+      final rawItems = decoded['data'];
       if (rawItems is! List) {
-        throw Exception('PO list items array was not found in response.');
+        throw Exception('PO list data array was not found.');
       }
 
       final poHeaders = rawItems
           .whereType<Map>()
           .map(_OpmC52PoHeader.fromJson)
-          .where((po) => po.poHeaderId > 0 && po.poNumber.isNotEmpty)
-          .toList()
-        ..sort((a, b) => a.poNumber.compareTo(b.poNumber));
+          .where((po) => po.poNumber.isNotEmpty &&
+          po.poNumber.toLowerCase() != 'null')
+          .toList(); // Preserve API's descending PO order.
 
       debugPrint('OPM-C-52 Supplier PO: org=$organizationId, '
           'raw=${rawItems.length}, parsed=${poHeaders.length}');
 
       if (rawItems.isNotEmpty && poHeaders.isEmpty) {
-        throw Exception('PO records found, but po_header_id / po_number could not be parsed.');
+        throw Exception('PO records found, but D/R could not be parsed.');
       }
       if (!isCurrent()) return;
       setState(() {
         _poHeaderList = poHeaders;
-        // _poHeaderError = poHeaders.isEmpty
-        //     ? 'No PO found for selected organization.'
-        //     : null;
+        _poHeaderError = poHeaders.isEmpty
+            ? 'No eligible PO found for selected organization.'
+            : null;
       });
     } catch (error) {
       if (!isCurrent()) return;
@@ -1041,19 +1222,32 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                 !_poHeaderLoading &&
                 _poHeaderList.isNotEmpty,
             items: _poHeaderList,
-            onChanged: (value) {
+            onChanged: (value) async {
+              if (_loading || organizationId == null ||
+                  _selectedOrganizations[type]?.organizationId != organizationId) return;
+              if (value != null && !_poHeaderList.contains(value)) return;
+              final request = (_itemRequestVersion[type] ?? 0) + 1;
+              _itemRequestVersion[type] = request;
               setState(() {
+                _resetReceipts();
                 _selectedPoHeader = value;
-                // Keep the existing Supplier POST payload: po_number only.
                 _controllers[type]!['po_number']!.text = value?.poNumber ?? '';
-                // Receipt IDs for an old PO must not be submitted with a new PO.
+                _selectedItems[type] = null;
+                _itemLists[type] = [];
+                _itemErrors[type] = null;
+                _itemLoading[type] = false;
                 for (final key in const [
+                  'inventory_item_id', 'sample_qty_uom', 'sample_qty',
                   'po_line_id', 'receipt_number', 'receipt_line_id',
                 ]) {
                   _controllers[type]![key]!.clear();
                 }
                 _results.remove(type);
               });
+              if (value != null) {
+                await _loadItemsForOrganization(type, organizationId, request,
+                    poNumber: value.poNumber);
+              }
             },
             validator: (_) {
               if (!hasOrganization) return 'Select Organization first';
@@ -1126,17 +1320,18 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     final isLoading = _itemLoading[type] ?? false;
     final hasOrganization =
         (_selectedOrganizations[type]?.organizationId ?? 0) > 0;
-    // Item is selectable only after an org is picked AND its items loaded.
+    final hasPo = type != SampleType.supplier || _selectedPoHeader != null;
     final canSelectItem =
-        !_loading && hasOrganization && !isLoading && items.isNotEmpty;
+        !_loading && hasOrganization && hasPo && !isLoading && items.isNotEmpty;
 
     return FormField<_OpmC52Item>(
-      key: ValueKey('item_${type.apiValue}_${_selectedOrganizations[type]?.organizationId}'),
+      key: ValueKey('item_${type.apiValue}_${_selectedOrganizations[type]?.organizationId}_${type == SampleType.supplier ? _selectedPoHeader?.poNumber : ''}'),
       initialValue: _selectedItems[type],
       validator: (_) {
         if (_selectedOrganizations[type] == null) {
           return 'Select Organization first';
         }
+        if (!hasPo) return 'Select PO Number first';
         if (_selectedItems[type]?.inventoryItemId == null ||
             (isBatch && _selectedItems[type]?.batchId == null)) {
           return isBatch ? 'Please Select Batch' : 'Please Select Item';
@@ -1216,7 +1411,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
               ),
             );
 
-            if (!mounted || picked == null) return;
+            if (!mounted || _loading || picked == null) return;
             // Do not apply a result from a dialog opened for an old org.
             final currentItems = _itemLists[type] ?? [];
             if (!currentItems.contains(picked)) return;
@@ -1243,16 +1438,14 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
               // Item/UOM changes invalidate the previously entered qty.
               _controllers[type]!['sample_qty']!.clear();
               if (type == SampleType.supplier) {
-                // PO line / receipt selections belong to a specific item.
-                for (final key in const [
-                  'po_line_id', 'receipt_number', 'receipt_line_id',
-                ]) {
-                  _controllers[type]![key]!.clear();
-                }
+                _resetReceipts();
               }
               _results.remove(type);
             });
             field.didChange(picked);
+            if (type == SampleType.supplier) {
+              await _loadSupplierReceipts();
+            }
           }
               : null,
           child: InputDecorator(
@@ -1291,6 +1484,8 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
               _selectedItems[type]?.displayText ??
                   (!hasOrganization
                       ? 'Select Org First'
+                      : !hasPo
+                      ? 'Select PO Number First'
                       : isLoading
                       ? (isBatch ? 'Loading batches...' : 'Loading items...')
                       : items.isEmpty
@@ -1327,6 +1522,9 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
         field.key != 'sample_qty_uom' &&
         field.key != 'inventory_item_id' &&
         field.key != 'organization_id' &&
+        !(type == SampleType.supplier && const {
+          'po_number', 'po_line_id', 'receipt_number', 'receipt_line_id',
+        }.contains(field.key)) &&
         !(type == SampleType.batch &&
             autoFilledBatchFields.contains(field.key))).toList();
 
@@ -1339,11 +1537,19 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
           children: [
             Expanded(child: _buildOrganizationDropdown(type)),
             const SizedBox(width: 12),
-            Expanded(child: _buildItemDropdown(type)),
+            Expanded(child: type == SampleType.supplier
+                ? _buildPoNumberDropdown()
+                : _buildItemDropdown(type)),
           ],
         ),
+        if (type == SampleType.supplier) ...[
+          const SizedBox(height: 16),
+          _buildItemDropdown(type),
+          const SizedBox(height: 16),
+          _buildReceiptDropdown(),
+        ],
         const SizedBox(height: 16),
-        // STEP 3: Enter Quantity; UOM is read-only and filled from item API.
+        // Enter Quantity; UOM is read-only and filled from item API.
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1352,18 +1558,6 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
             Expanded(child: _buildField(type, _commonFields[1])),
           ],
         ),
-        if (type == SampleType.supplier) ...[
-          const SizedBox(height: 10),
-          Text(
-            'PO Line ID, Receipt Number and Receipt Line ID can be left blank '
-                'only when the selected PO and item match exactly one receipt line. '
-                'Otherwise, enter the correct receipt identifiers.',
-            style: TextStyle(
-              fontSize: 12,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
         if (otherFields.isNotEmpty) const SizedBox(height: 16),
         if (otherFields.isNotEmpty)
           LayoutBuilder(
@@ -1376,9 +1570,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
                 runSpacing: 16,
                 children: otherFields.map((field) => SizedBox(
                   width: width,
-                  child: type == SampleType.supplier && field.key == 'po_number'
-                      ? _buildPoNumberDropdown()
-                      : _buildField(type, field),
+                  child: _buildField(type, field),
                 )).toList(),
               );
             },
@@ -1437,6 +1629,15 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
       payload['oprn_id'] = selected.operationId;
     }
 
+    if (type == SampleType.supplier) {
+      // Use the same receipt row for all identifiers; never accept manual IDs.
+      final receipt = _selectedReceipt!;
+      payload['po_number'] = receipt.poNumber;
+      payload['po_line_id'] = receipt.poLineId;
+      payload['receipt_number'] = receipt.receiptNumber;
+      payload['receipt_line_id'] = receipt.receiptLineId;
+    }
+
     return payload;
   }
 
@@ -1446,6 +1647,11 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
 
   Future<void> _createSample(SampleType type) async {
     if (_loading) return;
+
+    if (type == SampleType.supplier && !_hasValidReceipt) {
+      _setError(type, 'Please select a valid Receipt.');
+      return;
+    }
 
     final samplerId = loggedUser?.userId.toString().trim() ?? '';
     if (samplerId.isEmpty || samplerId.toLowerCase() == 'null') {
@@ -1818,7 +2024,7 @@ class _OpmC52ScreenState extends State<OpmC52Screen>
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
-        onPressed: _loading
+        onPressed: _loading || (type == SampleType.supplier && !_hasValidReceipt)
             ? null
             : () => _createSample(type),
 
